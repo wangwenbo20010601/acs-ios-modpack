@@ -58,7 +58,9 @@ end
 
 local function findWindow()
     local kind = CS.Wnd_A2HCreateAgg
-    return kind and kind.Instance
+    local window = kind and kind.Instance
+    -- xLua may give unknown namespaces a truthy placeholder table.
+    if window and type(window.isShowing) == "boolean" then return window end
 end
 
 function order:OnAfterLoad()
