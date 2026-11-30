@@ -1,4 +1,6 @@
 local mod = GameMain:GetMod("TouchMaxFavour")
+local events = GameMain:GetMod("_Event")
+local selectNpc = CS.XiaWorld.g_emEvent.SelectNpc
 
 function mod:OnEnter()
     local action = GameMain:GetMod("JianghuMgr"):GetTalkAction("TouchMaxFavour_Grant")
@@ -9,7 +11,7 @@ function mod:OnEnter()
         return "将当前交流对象的江湖好感提升到 100，并打开其心防。"
     end
     function action:CheckActive(_, target)
-        return target and target.IsValid and target.JiangHuSeed > 0
+        return target and target.IsValid and type(target.JiangHuSeed) == "number" and target.JiangHuSeed > 0
     end
     function action:CheckEnable(player, target)
         if not self:CheckActive(player, target) then return false end
@@ -27,6 +29,23 @@ function mod:OnEnter()
         if not person then return end
         if person.HeartIsLock then person:UnlockHeart() end
         person.favour = math.max(person.favour, 100)
-        world:ShowMsgBox("已提升当前交流对象的好感并打开心防。", "江湖交流")
+        world:ShowMsgBox("已提升所选人物的好感并打开心防。", "江湖交流")
     end
+    events:RegisterEvent(selectNpc, function(_, target)
+        if not target or not target.IsValid then return end
+        target:RemoveBtnData("满好感与心防")
+        if action:CheckEnable(nil, target) then
+            target:AddBtnData("满好感与心防", "res/Sprs/ui/icon_hand",
+                "GameMain:GetMod('TouchMaxFavour'):ApplySelected(bind)", "将此人的江湖好感提升到 100，并打开其心防。")
+        end
+    end, self)
+end
+
+function mod:ApplySelected(target)
+    local action = GameMain:GetMod("JianghuMgr"):GetTalkAction("TouchMaxFavour_Grant", false)
+    if action then action:Action(nil, target) end
+end
+
+function mod:OnLeave()
+    events:UnRegisterEvent(selectNpc, self)
 end

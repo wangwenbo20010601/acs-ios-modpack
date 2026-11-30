@@ -1,6 +1,6 @@
 # PC 启用模组与 iOS 对照
 
-23 项主包内置、5 项主包依赖、1 项可选手机版、28 项独立适配包、1 项手机原生、26 项尚未适配。
+24 项主包内置、5 项主包依赖、1 项可选手机版、28 项独立适配包、1 项手机原生、25 项尚未适配。
 
 名称链接到对应工坊页面。「部分功能」表示手机实现只覆盖清单中列出的动作。
 
@@ -9,7 +9,7 @@
 | [C系列：小乾坤界自定义规则与自动收纳](https://steamcommunity.com/sharedfiles/filedetails/?id=3812525072) | 主包内置 · 部分功能 | 进入存档后选择已运转的小乾坤界或门户，点「自动收纳」开启。每十个游戏运行秒调用一次游戏自带的收纳，开关随存档保存。自定义收纳白名单、收藏与搜索仍需单独移植。 全新 Lua 和预览图，已对照公开接口；待 iPhone 验证。 |
 | [轮回者阅历](https://steamcommunity.com/sharedfiles/filedetails/?id=3800409836) | 独立适配包 · 部分功能 · [重建补丁](tools/recipes/3800409836.json) | 保留选人面板触摸事件及人数保护；本包依赖游戏选人 UI 私有控件，须实机确认轮回者能选经历。 |
 | [C系列：凶兽战场转移](https://steamcommunity.com/sharedfiles/filedetails/?id=3814881864) | 尚未适配 | 附 C# 源码；凶兽战场创建、切换地图、战斗和存档生命周期由 Harmony 维护，拆出战场 XML 会留下没有转场控制器的地图。 |
-| [C系列：外门敌袭保护](https://steamcommunity.com/sharedfiles/filedetails/?id=3820858336) | 尚未适配 | 附 C# 源码；避难指令、成员状态和敌袭结束恢复依赖引擎补丁，需要在移动版重写完整的事件及任务调度。 |
+| [C系列：外门敌袭保护](https://steamcommunity.com/sharedfiles/filedetails/?id=3820858336) | 主包内置 · 部分功能 | 点选已建好的警钟，点「敌袭自动鸣钟」指定一座钟。敌方修士、首领或来袭精英出现时，借游戏原有警钟安排避难；敌情消失五个游戏秒后解除本模组发起的鸣钟。保留手动鸣钟及现行任务。伤害免疫、锁定需求与强制中止工作未移植。原生指令与 Lua 离线测试已核对；待 iPhone 检查避难调度。 |
 | [C系列：弟子名字排序](https://steamcommunity.com/sharedfiles/filedetails/?id=3816434736) | 尚未适配 | 附 C# 源码；桌面顶部弟子栏、名单排序与按键面板由 DLL 改写，需要接入移动版弟子栏及存档。 |
 | [C系列：更多更快的思绪](https://steamcommunity.com/sharedfiles/filedetails/?id=3814476136) | 主包内置 · 部分功能 | 保留移动版 All 种族父模板，将思绪及缓存上限设为 1000，两个保留时长参数设为 200。电脑端 DLL 的思绪生成加速和界面调整尚缺移动实现。 |
 | [C系列：淬体自动选择与计划管理](https://steamcommunity.com/sharedfiles/filedetails/?id=3814435027) | 尚未适配 | 附 C# 源码；计划管理依赖体修淬体面板、自动选择控制器和存档逻辑，需要移动界面的等价事件。 |
@@ -21,7 +21,7 @@
 | [神修全五+房](https://steamcommunity.com/sharedfiles/filedetails/?id=1955053699) | 独立适配包 · [重建规则](tools/data/data-adaptation-deltas.json) | 1 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。 |
 | [法宝模型修复(2D→3D)](https://steamcommunity.com/sharedfiles/filedetails/?id=3726429026) | 尚未适配 | 含 C# 源码与不同版本的模型 DLL；示例 XML 不能代替运行时的法宝渲染绑定，需要可用的移动模型资源和渲染接口。 |
 | [性能优化Mod - 全面提升游戏流畅度](https://steamcommunity.com/sharedfiles/filedetails/?id=3750387371) | 尚未适配 | 含 C# 性能补丁，涉及引擎渲染、寻路和模拟更新，需要在移动端分析对应瓶颈并分别实现。 |
-| [十度香炉（粗暴版）](https://steamcommunity.com/sharedfiles/filedetails/?id=2316354442) | 尚未适配 | 建筑、设置窗口有 Lua 源码，恒温与隔断房间热传导依赖 temperature.dll；移动 API 的房温公开属性只读。缺少可恢复热交换行为的移动实现。 |
+| [十度香炉（粗暴版）](https://steamcommunity.com/sharedfiles/filedetails/?id=2316354442) | 尚未适配 | 建筑、设置窗口有 Lua 源码，恒温与隔断房间热传导依赖 temperature.dll；移动 API 的房温公开属性只读。缺少可恢复热交换行为的移动实现。 需要温控时可选 [3 Color Souls](https://github.com/ilhamfadheel/3ColorSouls)，它还会增加开局内容与建筑，未列入主包依赖。 |
 | [自动历练管理](https://steamcommunity.com/sharedfiles/filedetails/?id=1859425768) | 独立适配包 · [重建补丁](tools/recipes/1859425768.json) | 保留历练中心建筑和原作者 FGUI 包并修正贴图路径；建历练中心后点建筑入口。 |
 | [MOD版修改器](https://steamcommunity.com/sharedfiles/filedetails/?id=1969434487) | 尚未适配 | 界面含 Lua，核心是 ModifierMain.luac 和 QFLib.dll，主编辑逻辑没有明文，需要逐项重建及验证。 |
 | [杂项助手](https://steamcommunity.com/sharedfiles/filedetails/?id=2006334935) | 尚未适配 | 核心 WebHelperLib.luac 为编译字节码，剩余脚本不能提供完整功能；需可读源或逐项重写。 |
@@ -37,7 +37,7 @@
 | [5格聚灵阵](https://steamcommunity.com/sharedfiles/filedetails/?id=2313430093) | 独立适配包 · [重建规则](tools/data/data-adaptation-deltas.json) | 1 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。 |
 | [自用更多门规和门派消息](https://steamcommunity.com/sharedfiles/filedetails/?id=3590576061) | 独立适配包 · [重建补丁](tools/recipes/3590576061.json) | 保留门规、门派消息、历练事件及大衍神算。含多个原版事件覆盖，与重复终结者等事件类请分别测试。 |
 | [功法数值显示](https://steamcommunity.com/sharedfiles/filedetails/?id=2602497992) | 独立适配包 · [重建规则](tools/data/data-adaptation-deltas.json) | 近似替代：提供秘法数值说明，不能保证中文及原 PC 模组所覆盖的无上功法范围。 [移动版 1.4](https://github.com/ilhamfadheel/Numeric-Description)；本地另有中文原注解适配包。 |
-| [FPS帧数显示](https://steamcommunity.com/sharedfiles/filedetails/?id=2130278253) | 主包内置 | 对可见游戏画面的渲染帧采样，每半秒显示一次平均 FPS。文字不拦截点按。 |
+| [FPS帧数显示](https://steamcommunity.com/sharedfiles/filedetails/?id=2130278253) | 主包内置 | 对可见游戏画面的渲染帧采样，每半秒显示一次平均 FPS。文字不拦截点按；手机界面无法创建或挂接文字时停止显示。 |
 | [显示实际效果](https://steamcommunity.com/sharedfiles/filedetails/?id=3044462249) | 尚未适配 | Lua 入口加载 RealDataEntry.dll 和 Harmony，数值读取与桌面说明面板需要分别改写。 |
 | [更好的警钟](https://steamcommunity.com/sharedfiles/filedetails/?id=3358101864) | 尚未适配 | 只有警钟插件 DLL 提供核心逻辑，需重建移动警钟交互及弟子响应规则。 |
 | [地图助手](https://steamcommunity.com/sharedfiles/filedetails/?id=1989988254) | 尚未适配 | 地图助手的 FileWRManager.luac 使用编译字节码；地图文件读取和桌面交互需要按移动版沙盒与触屏规则重做。 |
@@ -51,11 +51,11 @@
 | [更多的角色名字](https://steamcommunity.com/sharedfiles/filedetails/?id=2642099136) | 独立适配包 · [重建规则](tools/data/data-adaptation-deltas.json) | 保留手机内置名称及 PC 的额外姓氏和名字，去除重复条目。大名库需验证首次加载耗时。 |
 | [体修信息显示](https://steamcommunity.com/sharedfiles/filedetails/?id=2127228585) | 独立适配包 · [重建补丁](tools/recipes/2127228585.json) | 保留帮助条目生成脚本和配套帮助配置；打开游戏帮助检查体修各族条目。 |
 | [代理点资源仓库上限变为两百万](https://steamcommunity.com/sharedfiles/filedetails/?id=2001663023) | 主包内置 | 进入地图后将六个代理区域的仓储上限至少提高到两百万。 |
-| [斗鱼叁子藏经阁1000倍](https://steamcommunity.com/sharedfiles/filedetails/?id=2058029279) | 主包内置 | 每次读档后等待藏经阁管理器就绪，按 PC 功能目标提高容量。 |
+| [斗鱼叁子藏经阁1000倍](https://steamcommunity.com/sharedfiles/filedetails/?id=2058029279) | 主包内置 · 部分功能 | 此功能依赖仅在 PC 版本确认的 WaitMemorySize 字段，iPhone 实际效果待验证。每次入图最多检查 8 次；手机端缺少对应字段、拒绝写入或回读不符时自动停止。 |
 | [移动合并拆分](https://steamcommunity.com/sharedfiles/filedetails/?id=2816773903) | 主包内置 · 部分功能 | 点选地面物品，选择「移动物品」或「拆分一个」，再点可通行的空地。已被占用的物品保持原位。跨堆合并需单独处理，不提供该按钮。 全新 Lua 和预览图，已对照公开接口；待 iPhone 验证。 |
 | [符咒可全激活](https://steamcommunity.com/sharedfiles/filedetails/?id=3001553936) | 主包内置 | 选中己方非傀儡角色后补足三个额外激活槽；已获得更多槽位的角色保留原数。 |
 | [显示功法匹配度](https://steamcommunity.com/sharedfiles/filedetails/?id=2550287524) | 主包依赖 | 同用途：开局功法匹配显示；移动版一次显示五套基础功法。 [移动版 1.1](https://github.com/ilhamfadheel/ShowLawStatsV2) |
-| [思绪排序](https://steamcommunity.com/sharedfiles/filedetails/?id=2911313442) | 主包内置 · 部分功能 | 打开化形思绪窗口时，按游戏内碎片顺序排列。重复项保留原相对次序，新增未知类型排在末尾。 |
+| [思绪排序](https://steamcommunity.com/sharedfiles/filedetails/?id=2911313442) | 主包内置 · 部分功能 | 读档后检查化形思绪窗口，存在时订阅打开事件并按游戏内碎片顺序排列；缺少窗口时停用。重复项保留原相对次序，新增未知类型排在末尾。 |
 | [修炼辅助——道淬幽淬灵淬按钮](https://steamcommunity.com/sharedfiles/filedetails/?id=2610744975) | 尚未适配 | Lua 外壳调用 SoulCrystal.dll；三种淬炼的材料消耗、限制与结果需要分别对照移动版流程重做。 |
 | [修仙辅助——自动治疗](https://steamcommunity.com/sharedfiles/filedetails/?id=2598792597) | 独立适配包 · [重建补丁](tools/recipes/2598792597.json) | 从快捷键连接器点“自动治疗设置”；保留原作者自动治疗逻辑、窗口和存档选项。 内置依赖「极乐世界」已提供自动治疗带「灵」标签的伤势，可先使用其中的对应开关。 |
 | [拍卖助手](https://steamcommunity.com/sharedfiles/filedetails/?id=1955382078) | 尚未适配 | 文件虽标为 Lua，主体是加密／预编译载荷；工坊署名禁止未经许可整合。需要可读源码或作者移动版。 |
@@ -86,7 +86,7 @@
 | [批量操作](https://steamcommunity.com/sharedfiles/filedetails/?id=1866576765) | 尚未适配 | 批量选择、数量、绘符与操作窗口主要是编译 Lua，需在移动端实现多选流程与触控窗口。 |
 | [葵花手册更新](https://steamcommunity.com/sharedfiles/filedetails/?id=2546598335) | 独立适配包 · [重建规则](tools/data/data-adaptation-deltas.json) | 保留 57 条工坊攻略与原图文引用；请在移动端帮助入口检查图文布局。 |
 | [自动搬运弥留/尸体](https://steamcommunity.com/sharedfiles/filedetails/?id=1873789439) | 尚未适配 | 自动搬运、弥留与尸体规则和设置窗口均为编译 Lua，需重新实现条件、工作队列与目标选择。 |
-| [一键满好感度\|OneClickFavour](https://steamcommunity.com/sharedfiles/filedetails/?id=1954986802) | 主包内置 | 与有江湖身份的人物交流时，点「满好感与心防」。该人物好感达到 100 并打开心防，再次打开交流可查看变化。 全新 Lua 和预览图，已对照公开接口；待 iPhone 验证。 |
+| [一键满好感度\|OneClickFavour](https://steamcommunity.com/sharedfiles/filedetails/?id=1954986802) | 主包内置 | 与有江湖身份的人物交流时点「满好感与心防」，也可在地图上点选该人物后使用同名按钮。该人物好感达到 100 并打开心防。 全新 Lua 和预览图，已对照公开接口；待 iPhone 验证。 |
 | [王萝卜](https://steamcommunity.com/sharedfiles/filedetails/?id=2952574622) | 独立适配包 · [重建规则](tools/data/data-adaptation-deltas.json) | 保留工坊轮回者及三份身世资料。 |
 | 自制轮回者 | 独立适配包 | 已处理与工坊身世数据的编号冲突，个人资料保存在本地单项包。 |
 | 自制建筑蓝图 | 独立适配包 | 7 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。 |

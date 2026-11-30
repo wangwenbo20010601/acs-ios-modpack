@@ -29,8 +29,7 @@ local function arrange(items, ranks)
     end
 end
 
-local function windowChanged(_, thing, event)
-    if not event or event[1] ~= 1 or event[0] ~= CS.Wnd_A2HCreateAgg.Instance then return end
+local function sortThoughts()
     local ranks = rankByName()
     for _, animal in pairs(Map.Things:GetPlayerActiveNpcs(g_emNpcRaceType.Animal)) do
         local mind = animal.A2H
@@ -41,6 +40,31 @@ local function windowChanged(_, thing, event)
     end
 end
 
-function order:OnInit()
+local function stop(self)
+    if self.disabled then return end
+    self.disabled = true
+    if self.window then
+        self.window = nil
+        GameMain:GetMod("_Event"):UnRegisterEvent(g_emEvent.WindowEvent, self)
+    end
+    print("[MobileThoughtOrder] 当前版本缺少思绪窗口或排序接口，已停用。")
+end
+
+local function windowChanged(self, thing, event)
+    if not self.disabled and event and event[1] == 1 and event[0] == self.window then
+        if not pcall(sortThoughts) then stop(self) end
+    end
+end
+
+local function findWindow()
+    local kind = CS.Wnd_A2HCreateAgg
+    return kind and kind.Instance
+end
+
+function order:OnAfterLoad()
+    if self.disabled then return end
+    local ok, window = pcall(findWindow)
+    if not ok or not window then stop(self) return end
+    self.window = window
     GameMain:GetMod("_Event"):RegisterEvent(g_emEvent.WindowEvent, windowChanged, self)
 end
