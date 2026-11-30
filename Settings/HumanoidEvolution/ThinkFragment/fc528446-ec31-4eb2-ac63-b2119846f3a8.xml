@@ -1,0 +1,30 @@
+﻿<!--  -->
+
+<Defs xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <List>
+    <Def Name="fc528446-ec31-4eb2-ac63-b2119846f3a8" Parent="Target_Template">
+      <NotRandom>1</NotRandom>
+      <Type>Target</Type>
+      <Tag>Mod</Tag>
+      <DisplayName>灵巧牛</DisplayName>
+      <Level>1</Level>
+      <FeatureTag>Cognition</FeatureTag>
+      <FeatureValue>1</FeatureValue>
+      <Skills>
+        <li Name="Manual" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="Building" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="Farming" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="SocialContact" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="Mining" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="DanQi" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="Medicine" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="Qi" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="Cooking" Level="15" LevelOver="0" Exp="0" Type="1" />
+        <li Name="Art" Level="15" LevelOver="0" Exp="0" Type="1" />
+      </Skills>
+      <BaseFive>10,10,10,10,10</BaseFive>
+      <OtherWorld>1</OtherWorld>
+      <DownMod>-2147483648</DownMod>
+    </Def>
+  </List>
+</Defs>

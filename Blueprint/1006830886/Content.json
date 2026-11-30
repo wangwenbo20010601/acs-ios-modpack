@@ -1,0 +1,1272 @@
+{
+  "id": 1006830886,
+  "displayname": "普通弟子",
+  "minx": 48,
+  "miny": 60,
+  "maxx": 63,
+  "maxy": 64,
+  "blueprintBuildDatas": [
+    {
+      "x": 0,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 0,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 1,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 2,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 3,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 4,
+      "name": "Floor30",
+      "stuffname": "Item_BrownRockLeftover",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 1,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 2,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 3,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 0,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 2,
+      "name": "Building_SmallCenser",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 3,
+      "name": "Lantern1",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 1,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 0,
+      "name": "Door",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 3,
+      "name": "Bed",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 2,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 3,
+      "name": "Building_ShuZhuangTai",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 3,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 1,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 2,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 3,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 4,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 2,
+      "name": "Building_SmallCenser",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 3,
+      "name": "Lantern1",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 5,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 0,
+      "name": "Door",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 3,
+      "name": "Bed",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 6,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 3,
+      "name": "Building_ShuZhuangTai",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 7,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 1,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 2,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 3,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 8,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 2,
+      "name": "Building_SmallCenser",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 3,
+      "name": "Lantern1",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 9,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 0,
+      "name": "Door",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 3,
+      "name": "Bed",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 10,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 3,
+      "name": "Building_ShuZhuangTai",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 11,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 1,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 2,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 3,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 12,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 2,
+      "name": "Building_SmallCenser",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 3,
+      "name": "Lantern1",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 13,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 0,
+      "name": "Door",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 3,
+      "name": "Bed",
+      "stuffname": "Item_IronBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 14,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 0,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 3,
+      "name": "Building_ShuZhuangTai",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    },
+    {
+      "x": 15,
+      "y": 4,
+      "name": "Wall",
+      "stuffname": "Item_BrownRockBlock",
+      "dir": 3,
+      "itemdefname": null,
+      "m_sMod": null
+    }
+  ],
+  "des": "墙 x 40\n香炉 x 4\n灯笼 x 4\n门 x 4\n床 x 4\n梳妆台 x 4\n地板 x 80",
+  "creat": 1
+}
