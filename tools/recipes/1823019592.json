@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "steam_id": "1823019592",
+  "files": [
+    {
+      "file": "Info.json",
+      "sha256": "3d13fc2e6fc8b3a20a12276f51f92b0681a62cd2b0e5e7db02ff3abf941d3910",
+      "parts": [
+        "ew0KICAiTmFtZSI6ICJNb3JlUGxhbnRpbmciLA0KICAiRGlzcGxheU5hbWUiOiAi5pu05aSa55qE56eN5qSNIiwNCiAgIkRlc2MiOiAiW+S9nOiAhV1cclxuICAgIERt4oSiXHJcblvnroDku4tdXHJcbuaWsOWinuenjeakje+8muOAkOeyvuWFg+iNieOAkeWPr+ihpeWFheWwkemHj+eyvuWFg+OAguiNr+eUsOenjeakje+8geWItuiNr+ahjOWPr+eUn+S6p1xu5paw5aKe5Zyw5Zu+77ya5bqf5byD54G15bGx77yM5Lqn5Ye65aSn6YeP55+/55+zXG7mlrDlop7nrKblkpLvvJrlhoXpl6jjgIHlpJbpl6jjgIHkuLnlmajkuInnp43nroDljZXnrKblkpLjgIJcbuWcn+WcsOaUuemAoO+8mua3u+WKoOS6hueBteWcn++8jOeBteawtO+8jOWyqeefs+WcsOmdouaUuemAoOOAguenjeakjemAn+W6puaPkOWNhzPlgI3jgIJcbjEuOFxu5o+Q5Y2H5LiJ5YCN5Y+C5oKf5a2m5LmgXG4xLjczXG7lnJ/lnLDnp43mpI3pgJ/luqbmj5DljYcz5YCNXG4xLjdcbuWHj+WwkeWcn+WcsOaUuemAoOW3peS9nOmHj1xuXG5baU9TIOacrOWcsOmAgumFjV0g5L+d55WZ56eN5qSN5LiO5Zyw5Zu+6YWN572u77yb5b+r5o236ZSu6L+e5o6l5Zmo5Y+v54K55byA5bGA5YKA5YSh44CB5bu66YCg5qih5byP5ZKM5b+r6YCf5bel5L2c44CC5byA5bGA5YKA5YSh5Lya5pS55Y+Y5a2Y5qGj77yM5oyJ6ZyA54K544CCIiwNCiAgIkF1dGhvciI6ICJEbSIsDQogICJVSVBhY2thZ2UiOiBudWxsLA0KICAiRGVwZW5kZW5jaWVzIjogWw0KICAgICJodHRwczovL2dpdGh1Yi5jb20vSmFpLUFDUy9Nb2QtSG90a2V5QWRhcHRlciINCiAgXQ0KfQ0K"
+      ]
+    },
+    {
+      "file": "Preview.png",
+      "cover": true,
+      "sha256": "8ad3d4ef272c15b6001ee3ac001ea3438e08ff23c1994a0d0240a4797f2f747b"
+    },
+    {
+      "file": "Resources/Spr/plant/jingyuancao.png",
+      "sha256": "5cc802815054799f19c20de5c27b1baeece9c46d0b6510af3ddd3af6620bc804",
+      "source": "Resources/Spr/plant/jingyuancao.png",
+      "base": "5cc802815054799f19c20de5c27b1baeece9c46d0b6510af3ddd3af6620bc804"
+    },
+    {
+      "file": "Resources/Spr/plant/jingyuancao2.png",
+      "sha256": "20739bfc7301b23ce287d354a0ffc0663633da940935b652691ee16369760545",
+      "source": "Resources/Spr/plant/jingyuancao2.png",
+      "base": "20739bfc7301b23ce287d354a0ffc0663633da940935b652691ee16369760545"
+    },
+    {
+      "file": "Scripts/MOREPUPPET.lua",
+      "sha256": "c891b4f493aa47e3563ce7a19eb63d3082134925cc797b3fda8e44d4ecd37ee7",
+      "source": "Scripts/MOREPUPPET.lua",
+      "base": "0c016bdac756f9f78f20ad86aaf0abfca34f874a9818eb99476fc51949e83491",
+      "parts": [
+        "bG9jYWwgTU9SRVBVUFBFVCA9IEdhbWVNYWluOkdldE1vZCgiTU9SRVBVUFBFVCIpOw0K",
+        [
+          54,
+          1499
+        ],
+        "DQpmdW5jdGlvbiBNT1JFUFVQUEVUOk9uSW5pdCgpDQogICAgbG9jYWwgdG91Y2ggPSBHYW1lTWFpbjpHZXRNb2QoIkphaV9Ib3RrZXlBZGFwdGVyIikNCiAgICBpZiB0b3VjaCBhbmQgdG91Y2gucmVnaXN0ZXIgdGhlbg0KICAgICAgICB0b3VjaDpyZWdpc3Rlcigi5pu05aSa55qE56eN5qSNIiwgIuW8gOWxgOWCgOWEoSIsIGZ1bmN0aW9uKCkNCiAgICAgICAgICAgIE1PUkVQVVBQRVQ6T25Ib3RLZXkoIk1PUkVQVVBQRVQiLCAiZG93biIpDQogICAgICAgIGVuZCkNCiAgICBlbmQNCmVuZA0K"
+      ]
+    },
+    {
+      "file": "Scripts/NiaoYoo.lua",
+      "sha256": "954a1ab46f6ec94395c96e3e50f2f029d9b128c6d9097dfeb6f5071b8a92ab41",
+      "source": "Scripts/NiaoYoo.lua",
+      "base": "abf03072ca991aadfdce13728c109cf3a356de20c97b4f780307b1919a78283c",
+      "parts": [
+        [
+          0,
+          199
+        ],
+        "ICAgIGxvY2FsIHRvdWNoID0gR2FtZU1haW46R2V0TW9kKCJKYWlfSG90a2V5QWRhcHRlciIpDQogICAgaWYgdG91Y2ggYW5kIHRvdWNoLnJlZ2lzdGVyIHRoZW4NCiAgICAgICAgdG91Y2g6cmVnaXN0ZXIoIuabtOWkmueahOenjeakjSIsICLliIfmjaLlu7rpgKDmqKHlvI8iLCBmdW5jdGlvbigpDQogICAgICAgICAgICBOaWFvWW9vOk9uSG90S2V5KCJRdWlja0J1aWxkIiwgImRvd24iKQ0KICAgICAgICBlbmQpDQogICAgICAgIHRvdWNoOnJlZ2lzdGVyKCLmm7TlpJrnmoTnp43mpI0iLCAi5YiH5o2i5b+r6YCf5bel5L2cIiwgZnVuY3Rpb24oKQ0KICAgICAgICAgICAgTmlhb1lvbzpPbkhvdEtleSgiUXVpY2tXb3JrIiwgImRvd24iKQ0KICAgICAgICBlbmQpDQogICAgZW5kDQo=",
+        [
+          199,
+          1977
+        ]
+      ]
+    },
+    {
+      "file": "Settings/MapStories/NY_灵山.xml",
+      "sha256": "0efb36468c8636a25d1bb3d308519825346b0e4faa81ead6ac5ec107240b5199",
+      "source": "Settings/MapStories/NY_灵山.xml",
+      "base": "0efb36468c8636a25d1bb3d308519825346b0e4faa81ead6ac5ec107240b5199"
+    },
+    {
+      "file": "Settings/PlantGroups/PlantGroup.txt",
+      "sha256": "832e2b9973881b65e8710f22deb1ddaa69b9cbb3c312f77d989afa570368f6e8",
+      "source": "Settings/PlantGroups/PlantGroup.txt",
+      "base": "832e2b9973881b65e8710f22deb1ddaa69b9cbb3c312f77d989afa570368f6e8"
+    },
+    {
+      "file": "Settings/Practice/Spell/Spell.xml",
+      "sha256": "aa890c35daecf824ea098dd04a00962396835ae6be0ac67e5eea09d0b8689a64",
+      "source": "Settings/Practice/Spell/Spell.xml",
+      "base": "aa890c35daecf824ea098dd04a00962396835ae6be0ac67e5eea09d0b8689a64"
+    },
+    {
+      "file": "Settings/Property/RoleProperty.xml",
+      "sha256": "db98b0e5fc1c4dcd9b6270a4d117af7438d18aac7f6756a5f69dfd00c5840b2e",
+      "source": "Settings/Property/RoleProperty.xml",
+      "base": "db98b0e5fc1c4dcd9b6270a4d117af7438d18aac7f6756a5f69dfd00c5840b2e"
+    },
+    {
+      "file": "Settings/Secrets/Secrets.txt",
+      "sha256": "e44407e85e827ecf1803685daaa178948b916c856110cdd36d1bc2206623cd9a",
+      "source": "Settings/Secrets/Secrets.txt",
+      "base": "e44407e85e827ecf1803685daaa178948b916c856110cdd36d1bc2206623cd9a"
+    },
+    {
+      "file": "Settings/TerrainDef/NY_土地.xml",
+      "sha256": "a9b799994eeab347c7851e636732687c388ce712715de9bc1235fe916a5953be",
+      "source": "Settings/TerrainDef/NY_土地.xml",
+      "base": "bbaa32441d6e7c6e3538024c02ea672e604af6c14326aab68852ba46ae7bb4fc",
+      "parts": [
+        "PFRlcnJhaW5EZWZzPjxMaXN0Pg0K",
+        [
+          24,
+          7133
+        ]
+      ]
+    },
+    {
+      "file": "Settings/ThingDef/Building/NY_土地改造.xml",
+      "sha256": "48c51ad465b558ffca59c8e50af9191925e09dcddd43bd4bfc57bc1b9582ee68",
+      "source": "Settings/ThingDef/Building/NY_土地改造.xml",
+      "base": "48c51ad465b558ffca59c8e50af9191925e09dcddd43bd4bfc57bc1b9582ee68"
+    },
+    {
+      "file": "Settings/ThingDef/Building/NY_工作.xml",
+      "sha256": "35da01644522495d710a2f0643abad0274d84488e79ea1f07121035f68e67f12",
+      "source": "Settings/ThingDef/Building/NY_工作.xml",
+      "base": "35da01644522495d710a2f0643abad0274d84488e79ea1f07121035f68e67f12"
+    },
+    {
+      "file": "Settings/ThingDef/Item/NY_物品.xml",
+      "sha256": "3e360d62078a9bdfeff0212598ae3f79129eee333b278eac6c60fe388c5e9b00",
+      "source": "Settings/ThingDef/Item/NY_物品.xml",
+      "base": "3e360d62078a9bdfeff0212598ae3f79129eee333b278eac6c60fe388c5e9b00"
+    },
+    {
+      "file": "Settings/ThingDef/Plant/NY_种植.xml",
+      "sha256": "86a081be558cc08c3a8df671815a22deb12416ef943c72f3bd4cdac134778445",
+      "source": "Settings/ThingDef/Plant/NY_种植.xml",
+      "base": "86a081be558cc08c3a8df671815a22deb12416ef943c72f3bd4cdac134778445"
+    },
+    {
+      "file": "Settings/Ui/MainList/MainList.xml",
+      "sha256": "e7e5708cdd216f7cb6ca4cae25cdf76039082b1a64b3a31206084b1943dd447e",
+      "source": "Settings/Ui/MainList/MainList.xml",
+      "base": "e7e5708cdd216f7cb6ca4cae25cdf76039082b1a64b3a31206084b1943dd447e"
+    },
+    {
+      "file": "Settings/World/Places/NY_地点.xml",
+      "sha256": "b8bea47727448fb43a27d7d8c15646923f2b25c7dff7f5309f5011422e5aceec",
+      "source": "Settings/World/Places/NY_地点.xml",
+      "base": "b8bea47727448fb43a27d7d8c15646923f2b25c7dff7f5309f5011422e5aceec"
+    }
+  ]
+}

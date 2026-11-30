@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "steam_id": "3590576061",
+  "files": [
+    {
+      "file": "Info.json",
+      "sha256": "3015e4964d36848b49c7acaa7f32232d3f3e2586d15df476b8a38f49bb2bee99",
+      "parts": [
+        "ew0KICAiTmFtZSI6ICJTZWN0UnVsZXNBbmRFdmVudHMiLA0KICAiRGlzcGxheU5hbWUiOiAi6Ieq55So5pu05aSa6Zeo6KeE5ZKM6Zeo5rS+5raI5oGvIiwNCiAgIkRlc2MiOiAiW+S9nOiAhV1cclxuICAgIDQxNjc5Mzg4N1xyXG5b566A5LuLXVxyXG7mm7TlpJrnmoTpl6jop4Tlkozpl6jmtL7mtojmga/vvIzlh4/lsJHlvLnnqpfvvIzkv67mlLnlrpjmlrnpgInpobnkuK3lh6Hpl7TmuLjljobvvIzpgInmuKnlkozlr7nlvoXvvIzlrp7pmYXpm7fpnIbplYfmnYBidWdcclxuXHJcbuaUueiHqui9u+e+veeahOabtOWkmueahOmXqOinhOWSjOmXqOa0vua2iOaBr1xyXG7mlrDlop7lpKfooY3npZ7nrpflj6rlh7rlj6TkuablkozpgZPnu59cblxuW2lPUyDmnKzlnLDpgILphY1dIOS/neeVmemXqOinhOOAgemXqOa0vua2iOaBr+OAgeWOhue7g+S6i+S7tuWPiuWkp+ihjeelnueul+OAguWQq+WkmuS4quWOn+eJiOS6i+S7tuimhueblu+8jOS4jumHjeWkjee7iOe7k+iAheetieS6i+S7tuexu+ivt+WIhuWIq+a1i+ivleOAgiIsDQogICJBdXRob3IiOiAiTmljZSIsDQogICJVSVBhY2thZ2UiOiBudWxsLA0KICAiRGVwZW5kZW5jaWVzIjogbnVsbA0KfQ0K"
+      ]
+    },
+    {
+      "file": "Preview.png",
+      "cover": true,
+      "sha256": "8ad3d4ef272c15b6001ee3ac001ea3438e08ff23c1994a0d0240a4797f2f747b"
+    },
+    {
+      "file": "Scripts/Magic_MapStory1.lua",
+      "sha256": "8b6c366c4ff4fe1afa6fe7c738f410ab1f41203d3e1ad7b0ab078deb1fbce423",
+      "source": "Scripts/Magic_MapStory1.lua",
+      "base": "b2fe998ebbf3f22c182db62cf0d3e13ed023ee40907126dd08710952d33f41d4",
+      "parts": [
+        [
+          0,
+          14
+        ],
+        "DQo=",
+        [
+          15,
+          47
+        ],
+        "DQo=",
+        [
+          63,
+          51
+        ],
+        "DQoNCg==",
+        [
+          116,
+          22
+        ],
+        "DQoNCg0K",
+        [
+          141,
+          23
+        ],
+        "DQo=",
+        [
+          165,
+          3
+        ],
+        "DQoNCg==",
+        [
+          170,
+          35
+        ],
+        "DQo=",
+        [
+          206,
+          13
+        ],
+        "DQo=",
+        [
+          220,
+          3
+        ],
+        "DQoNCg==",
+        [
+          225,
+          41
+        ],
+        "DQo=",
+        [
+          267,
+          3
+        ],
+        "DQoNCg==",
+        [
+          272,
+          97
+        ],
+        "DQo=",
+        [
+          370,
+          46
+        ],
+        "DQo=",
+        [
+          417,
+          39
+        ],
+        "DQo=",
+        [
+          457,
+          12
+        ],
+        "DQo=",
+        [
+          470,
+          4
+        ],
+        "DQo=",
+        [
+          475,
+          10
+        ],
+        "DQo=",
+        [
+          486,
+          3
+        ],
+        "DQoNCg==",
+        [
+          491,
+          36
+        ],
+        "DQo=",
+        [
+          528,
+          51
+        ],
+        "DQo=",
+        [
+          580,
+          24
+        ],
+        "DQo=",
+        [
+          605,
+          40
+        ],
+        "DQo=",
+        [
+          646,
+          41
+        ],
+        "DQo=",
+        [
+          688,
+          84
+        ],
+        "DQo=",
+        [
+          773,
+          22
+        ],
+        "DQo=",
+        [
+          796,
+          11
+        ],
+        "DQo=",
+        [
+          808,
+          22
+        ],
+        "DQo=",
+        [
+          831,
+          19
+        ],
+        "DQo=",
+        [
+          851,
+          7
+        ],
+        "DQo=",
+        [
+          859,
+          19
+        ],
+        "DQo=",
+        [
+          879,
+          5
+        ],
+        "DQoNCg==",
+        [
+          886,
+          31
+        ],
+        "DQo=",
+        [
+          918,
+          62
+        ],
+        "DQo=",
+        [
+          981,
+          99
+        ],
+        "DQo=",
+        [
+          1081,
+          15
+        ],
+        "DQo=",
+        [
+          1097,
+          3
+        ],
+        "DQo=",
+        [
+          1101,
+          55
+        ],
+        "DQo=",
+        [
+          1157,
+          27
+        ],
+        "DQo=",
+        [
+          1185,
+          20
+        ],
+        "DQo=",
+        [
+          1206,
+          9
+        ],
+        "DQo=",
+        [
+          1216,
+          37
+        ],
+        "DQo=",
+        [
+          1254,
+          6
+        ],
+        "DQo=",
+        [
+          1261,
+          62
+        ],
+        "DQo=",
+        [
+          1324,
+          78
+        ],
+        "DQo=",
+        [
+          1403,
+          15
+        ],
+        "DQo=",
+        [
+          1419,
+          5
+        ],
+        "DQo=",
+        [
+          1425,
+          4
+        ],
+        "DQo=",
+        [
+          1430,
+          3
+        ],
+        "DQoNCg==",
+        [
+          1435,
+          32
+        ],
+        "DQo=",
+        [
+          1468,
+          13
+        ],
+        "DQo=",
+        [
+          1482,
+          3
+        ],
+        "DQoNCg==",
+        [
+          1487,
+          49
+        ],
+        "DQoNCg==",
+        [
+          1538,
+          3
+        ],
+        "DQo="
+      ]
+    },
+    {
+      "file": "Settings/MapStories/MapStory_Curb1.xml",
+      "sha256": "ba130692182bd10af63d8554b9a9f09399a9defe693f79ca687521789a17b5e6",
+      "source": "Settings/MapStories/MapStory_Curb1.xml",
+      "base": "ba130692182bd10af63d8554b9a9f09399a9defe693f79ca687521789a17b5e6"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_FillingLv1.xml",
+      "sha256": "c23f96fc43e4f9abe92eed1b3557dcac2fcb47c31b0cf41a767162877fdfb337",
+      "source": "Settings/MapStories/MapStory_FillingLv1.xml",
+      "base": "c23f96fc43e4f9abe92eed1b3557dcac2fcb47c31b0cf41a767162877fdfb337"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_FillingLv2.xml",
+      "sha256": "d530852d0abedd892c484dd0b647911b5401bdc594ddd8dace554496b74d2501",
+      "source": "Settings/MapStories/MapStory_FillingLv2.xml",
+      "base": "d530852d0abedd892c484dd0b647911b5401bdc594ddd8dace554496b74d2501"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_GodStory.xml",
+      "sha256": "a1c9fa788c8f8e817f22bde202da3c354ce9342a1384e5a419325c76a2382cee",
+      "source": "Settings/MapStories/MapStory_GodStory.xml",
+      "base": "a1c9fa788c8f8e817f22bde202da3c354ce9342a1384e5a419325c76a2382cee"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_HotCharacter.xml",
+      "sha256": "7d7503812ae4b862714a9a7f7051de20fca7d1e89e9c96f298d20b511297fa28",
+      "source": "Settings/MapStories/MapStory_HotCharacter.xml",
+      "base": "7d7503812ae4b862714a9a7f7051de20fca7d1e89e9c96f298d20b511297fa28"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_OutSpread.xml",
+      "sha256": "d9770f56f4cc316e7324582120b3b2a8d91875854ce48bea78b64a0b696048f4",
+      "source": "Settings/MapStories/MapStory_OutSpread.xml",
+      "base": "d9770f56f4cc316e7324582120b3b2a8d91875854ce48bea78b64a0b696048f4"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_Policy.xml",
+      "sha256": "93b9a61b8ccd6c9186297071e2c0bdf251b1fb13835599eb2259e53d353e8643",
+      "source": "Settings/MapStories/MapStory_Policy.xml",
+      "base": "93b9a61b8ccd6c9186297071e2c0bdf251b1fb13835599eb2259e53d353e8643"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_Policy2.xml",
+      "sha256": "050c599715c55582618feedd38fdfa3502ddfda6787020b8a6983fddc70d8acf",
+      "source": "Settings/MapStories/MapStory_Policy2.xml",
+      "base": "050c599715c55582618feedd38fdfa3502ddfda6787020b8a6983fddc70d8acf"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_Special.xml",
+      "sha256": "49a821bfaed84fd3d16f043983a24f56f61b8f2500a8d0f3645bb18483dbb2ed",
+      "source": "Settings/MapStories/MapStory_Special.xml",
+      "base": "49a821bfaed84fd3d16f043983a24f56f61b8f2500a8d0f3645bb18483dbb2ed"
+    },
+    {
+      "file": "Settings/MapStories/MapStory_SpecialGong.xml",
+      "sha256": "9c64077d2e5f7d2532f5e78cc0ca171eef2f33b611538609a71a79759460828b",
+      "source": "Settings/MapStories/MapStory_SpecialGong.xml",
+      "base": "9c64077d2e5f7d2532f5e78cc0ca171eef2f33b611538609a71a79759460828b"
+    },
+    {
+      "file": "Settings/MsgShow/Event/EventShow.xml",
+      "sha256": "f6616a1a8c76ee5f09f14efe35ad4e307574f3595ebcd1f500a72bea113987ad",
+      "source": "Settings/MsgShow/Event/EventShow.xml",
+      "base": "f6616a1a8c76ee5f09f14efe35ad4e307574f3595ebcd1f500a72bea113987ad"
+    },
+    {
+      "file": "Settings/MsgShow/Rule/Rule.xml",
+      "sha256": "88c8db8142a070fc05a543ef773ba5c49bcd5693b73ae5f919c98375bf6302b6",
+      "source": "Settings/MsgShow/Rule/Rule.xml",
+      "base": "88c8db8142a070fc05a543ef773ba5c49bcd5693b73ae5f919c98375bf6302b6"
+    }
+  ]
+}

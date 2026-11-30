@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "steam_id": "3003097557",
+  "files": [
+    {
+      "file": "Info.json",
+      "sha256": "9671ff395944365c38200ec6bed648d11ff7794ba20fc3d3ffd340d3c1813941",
+      "parts": [
+        "ew0KICAiTmFtZSI6ICJCYXRjaEh1bnQiLA0KICAiRGlzcGxheU5hbWUiOiAi5om56YeP5Ye75p2AIiwNCiAgIkRlc2MiOiAiW+S9nOiAhV1cclxuICAgIHplbnRvblxyXG5b566A5LuLXVxyXG7mibnph4/lh7vmnYDlsI/liqjnianvvJpcbjEuIOmAieaLqeinkuiJsuWinuWKoOS4gOmUruWHu+adgOaMiemSrlxuMi4g6YCJ5Lit6KeS6Imy5ZCO77yM5YaN6YCJ5Lit5bCP5Yqo54mp5aKe5Yqg5Ye75p2A5oyJ6ZKuXG4zLiDpgInkuK3op5LoibLlkI7vvIzlho3lpJrpgInlsI/liqjnianvvIzmjIlhbHQrYOWHu+adgFxuXG5baU9TIOacrOWcsOmAgumFjV0g5L+d55WZ6KeS6Imy5pON5L2c5oyJ6ZKu77yM5bm25oqK5om56YeP5pON5L2c55qEIEFsdCDnu4TlkIjplK7mjqXkuLrop6bmjqflhaXlj6PvvJvku4XlnKjmuLjmiI/lhoXpgInmi6nnm67moIflkI7kvb/nlKjjgIIiLA0KICAiQXV0aG9yIjogInplbnRvbiIsDQogICJVSVBhY2thZ2UiOiBudWxsLA0KICAiRGVwZW5kZW5jaWVzIjogWw0KICAgICJodHRwczovL2dpdGh1Yi5jb20vSmFpLUFDUy9Nb2QtSG90a2V5QWRhcHRlciINCiAgXQ0KfQ0K"
+      ]
+    },
+    {
+      "file": "Preview.png",
+      "cover": true,
+      "sha256": "8ad3d4ef272c15b6001ee3ac001ea3438e08ff23c1994a0d0240a4797f2f747b"
+    },
+    {
+      "file": "Scripts/mymod.lua",
+      "sha256": "e646d7f618e7d57f4bc35c5cb3d6390f78fab73a5e8686c1948e41e501f656d6",
+      "source": "Scripts/mymod.lua",
+      "base": "59a3c88e454d48e877e1f38a8907579754843f5774329e3f0686f2c9981b0c3d",
+      "parts": [
+        [
+          0,
+          5161
+        ],
+        "DQpmdW5jdGlvbiBtdWx0aUtpbGw6T25Jbml0KCkNCiAgICBsb2NhbCB0b3VjaCA9IEdhbWVNYWluOkdldE1vZCgiSmFpX0hvdGtleUFkYXB0ZXIiKQ0KICAgIGlmIHRvdWNoIGFuZCB0b3VjaC5yZWdpc3RlciB0aGVuDQogICAgICAgIHRvdWNoOnJlZ2lzdGVyKCLmibnph4/lh7vmnYAiLCAi5aSE55CG5bey6YCJ55uu5qCHIiwgZnVuY3Rpb24oKQ0KICAgICAgICAgICAgbXVsdGlLaWxsOk9uSG90S2V5KCJLaWxsU2VsZWN0ZWRBbmltYWxzIiwgImRvd24iKQ0KICAgICAgICBlbmQpDQogICAgZW5kDQplbmQNCg=="
+      ]
+    }
+  ]
+}

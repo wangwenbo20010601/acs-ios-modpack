@@ -1,0 +1,118 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<ThingDefs>
+  <List>
+    <ThingDef Type="Building" Name="Cushion" Parent="FurnitureBase">
+      <ThingName>蒲团</ThingName>
+      <Desc>一张柔软的坐垫。</Desc>
+      <Tags>
+        <Tag Name="Sitable" Level="1"/>
+        <Tag Name="Practice" Level="15"/>
+      </Tags>
+      <Frags>
+        <li Frag="SeeTrain"/>
+      </Frags>
+      <TexScale>0.9</TexScale>
+      <NoElementKind>1</NoElementKind>
+      <TexPath>res/Sprs/buildingnew/building_putuan1a</TexPath>
+      <SelectAble>1</SelectAble>
+      <CastShadow>0</CastShadow>
+      <BlockLight>0</BlockLight>
+      <Collider>
+        <Data>
+		[6],
+		</Data>
+        <WorkOffset>
+          <li Index="0" X="0" Y="0" Ang="181"/>
+        </WorkOffset>
+      </Collider>
+      <Building>
+        <OwnerCount>1</OwnerCount>
+        <NoFengshui>1</NoFengshui>
+        <TerrainAffordanceNeeded>Ground</TerrainAffordanceNeeded>
+        <BePackage>1</BePackage>
+        <WorkTexPath>res/Sprs/buildingnew/building_putuan1a</WorkTexPath>
+        <PracticeEffectiveness>0.5</PracticeEffectiveness>
+        <BeMade>
+          <WorkToMake>50</WorkToMake>
+          <Quality>0</Quality>
+          <StuffCategories>
+            <Stuff name="Cloth"/>
+          </StuffCategories>
+          <CostStuffCount>10</CostStuffCount>
+        </BeMade>
+        <SnowRenderData>
+          <x>3.2</x>
+          <y>3.5</y>
+          <z>1</z>
+        </SnowRenderData>
+      </Building>
+      <Ling>
+        <AddionLing>1200</AddionLing>
+        <AddionRadius>2</AddionRadius>
+        <AddionFailing>1</AddionFailing>
+        <AddionFailRadius>0</AddionFailRadius>
+        <Attenuation>0</Attenuation>
+        <Absorption>0</Absorption>
+        <Accommodate>0</Accommodate>
+      </Ling>
+    </ThingDef>
+    <ThingDef Type="Building" Name="Building_MagicCushion" Parent="FurnitureBase">
+      <ThingName>法座</ThingName>
+      <Desc>修炼专用的法座，能聚集灵气。</Desc>
+      <Tags>
+        <Tag Name="Sitable" Level="1"/>
+        <Tag Name="Practice" Level="15"/>
+      </Tags>
+      <Frags>
+        <li Frag="SeeTrain"/>
+      </Frags>
+      <TexScale>0.9</TexScale>
+      <TexPath>res/Sprs/buildingnew/building_fazuo01</TexPath>
+      <SelectAble>1</SelectAble>
+      <CastShadow>0</CastShadow>
+      <BlockLight>0</BlockLight>
+      <Collider>
+        <Data>
+		[6],
+		</Data>
+        <WorkOffset>
+          <li Index="0" X="0" Y="0" Ang="181"/>
+        </WorkOffset>
+      </Collider>
+      <Building>
+        <OwnerCount>1</OwnerCount>
+        <TerrainAffordanceNeeded>Ground</TerrainAffordanceNeeded>
+        <BePackage>1</BePackage>
+        <WorkTexPath>res/Sprs/buildingnew/building_fazuo01</WorkTexPath>
+        <PracticeEffectiveness>1</PracticeEffectiveness>
+        <BeMade>
+          <WorkToMake>50</WorkToMake>
+          <Quality>0</Quality>
+          <StuffCategories>
+            <Stuff name="MetalBlock"/>
+            <Stuff name="WoodBlock"/>
+            <Stuff name="RockBlock"/>
+          </StuffCategories>
+          <CostStuffCount>20</CostStuffCount>
+          <CostItems>
+            <Item name="Item_LingStone" count="25"/>
+          </CostItems>
+        </BeMade>
+        <SnowRenderData>
+          <x>2.4</x>
+          <y>3.55</y>
+          <z>1</z>
+        </SnowRenderData>
+      </Building>
+      <Ling>
+        <AddionLing>3600</AddionLing>
+        <AddionRadius>2</AddionRadius>
+        <AddionFailing>1</AddionFailing>
+        <AddionFailRadius>0</AddionFailRadius>
+        <Attenuation>0</Attenuation>
+        <Absorption>0</Absorption>
+        <Accommodate>0</Accommodate>
+      </Ling>
+    </ThingDef>
+  </List>
+</ThingDefs>

@@ -1,0 +1,71 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<Stories>
+  <List>
+    <Story Name="Story_SoulSeach">
+      <DisplayName>搜魂</DisplayName>
+      <Desc>[NAME]对这个弥留的修行者施展了搜魂大法，试图获得一些有用的信息。</Desc>
+      <Kind>None</Kind>
+      <GlobleOKResult><![CDATA[	
+			local tnpc = story:GetBindNpc();
+			local rs = false;
+			local nK = 1 
+			if tnpc ~= nil then
+				if me:GetRoomFengshui() == 4 then
+					nK = 1.2
+				elseif me:GetRoomFengshui() == 5 then
+					nK = 1.5
+				elseif me:GetRoomFengshui() == 6 then
+					nK = 2
+				end
+				if tnpc.npcObj.GongKind ~= CS.XiaWorld.g_emGongKind.Body then
+					if tnpc.npcObj.bDaNeng == true then
+						if rs == false then
+							--获得秘籍
+							for i = 1, world:RandomInt(2,6) do
+								me:DropEsotericCustomize(XT("上古秘术-"), world:RandomInt(0,6), 0, world:RandomFloat(0.75,1.5), 9, 4, XT("巨量的"));
+							end
+							rs = true;
+						end
+					elseif (tnpc.npcObj.IsEliteEnemy) then
+						rs = false
+					else
+						if rs == false and world:CheckRate(1 * nK) then
+							--获得功法
+							local gname = tnpc:GetGongName();
+							if gname ~= nil then
+								me:UnLockGong(gname);
+								rs = true;
+							end
+						end
+						if world:CheckRate(0.25 * nK) then
+							--获得秘闻
+							me:AddSecret(me:RandomInt(1, 23));
+							rs = true;
+						end
+						if rs == false and world:CheckRate(0.5 * nK) then
+							--获得秘籍
+							local ename = tnpc:GetRandomEsotericName();
+							if ename ~= nil then
+								me:DropEsoteric(ename);
+								rs = true;
+							end
+						end
+					end
+				else
+					if rs == false and world:CheckRate(1 * nK) then
+						--获得功法
+						local gname = tnpc:GetGongName();
+						if gname ~= nil then
+							me:UnLockGong(gname);
+							rs = true;
+						end
+					end
+				end
+			end
+			if rs == false then
+				me:AddMsg(XT("一无所获"));
+			end
+		]]></GlobleOKResult>
+    </Story>
+  </List>
+</Stories>

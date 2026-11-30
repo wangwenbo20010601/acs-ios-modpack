@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "steam_id": "1819929584",
+  "files": [
+    {
+      "file": "Info.json",
+      "sha256": "e28b498ce8130fd3362d4ffecedfed89c25a6823964bd579ef09747d544a048d",
+      "parts": [
+        "ew0KICAiTmFtZSI6ICJTcGlyaXRTdG9uZUV4Y2hhbmdlIiwNCiAgIkRpc3BsYXlOYW1lIjogIueBteefs+S6pOaYk+WkhO+8iOmdkuiKsemxvOWHuuWTge+8iSIsDQogICJEZXNjIjogIlvkvZzogIVdXHJcbiAgICDpnZLoirFRVVFcclxuW+eugOS7i11cclxu6L+Z5piv5LiA5Liq6K6p5L2g6IO955So54G155+z5Lqk5piT54mp6LWE55qEbW9kXG7ljIXmi6zkuJTkuI3pmZDkuo7mma7pgJrnmoTnn7/nn7Pnsq7po5/nrYnnianlk4HvvIzov5jmnInpq5jnuqfnmoTkv67ku5nntKDmnZDvvIzkupTooYznpZ7niannrYnnrYnvvIznlJroh7Pov5jmnInlppblhb3ntKDmnZDvvIzom5/pvpnom4vkuYvnsbvnmoTjgIJcbuaJgOacieeahOS4gOWIh+mDveS4jemcgOimgeWGjeWOu+iIlOmCo+S6m+eLl+mXqOa0vuS6huOAglxu5Y+q6KaB5pyJ6Laz5aSf55qE54G155+z77yM6L+Z5LiA5YiH55qE6I635Y+W6YO95piv6YKj5LmI55qE6ZqP5b+D5omA5qyyXG4yMDI1LjIuMTnlpKfmm7TmlrDvvIzmiYDmnInku6PnoIHlhajpg6jph43lhpnvvIzku6XliY3nmoRidWfpg73msqHmnInllabvvIzkuqTmmJPmiYDmnInlsZ7kuo7oh6rlt7HnmoR1aeS6hu+8jOWPr+S7peebtOaOpXVp5Lqk5LqS6LSt5Lmw54mp5ZOB5LqG77yM55Sa6Iez5pSv5oyB55m+5YCN5Y2B5YCN6LSt5Lmw77yM5q+U5LmL5YmN5pu05Yqg5pa55L6/5ZWm77yM5Lu35qC85Lmf5oyJ54Wn5ri45oiP6KGM5ZWG55qE5Lu35qC86YeN5paw5a6J5o6S5ZWm77yB6L+Y5re75Yqg5LqG5bu6562R54mp55qE5Zu+54mH77yBXG5cbltpT1Mg5pys5Zyw6YCC6YWNXSDkv53nlZnkuqTmmJPmiYDjgIHlhZHmjaLnlYzpnaLlkozljp/kvZzogIUgRkdVSSDljIXvvJvkv67mraPlj4LogIPotLTlm77nmoTot6/lvoTliIbpmpTnrKbjgILlu7rlpb3kuqTmmJPmiYDlkI7ngrnigJzlhZHmjaLigJ3jgIIiLA0KICAiQXV0aG9yIjogIumdkuiKsemxvCIsDQogICJVSVBhY2thZ2UiOiAiVUkvSllTVUkiLA0KICAiRGVwZW5kZW5jaWVzIjogbnVsbA0KfQ0K"
+      ]
+    },
+    {
+      "file": "Preview.png",
+      "cover": true,
+      "sha256": "8ad3d4ef272c15b6001ee3ac001ea3438e08ff23c1994a0d0240a4797f2f747b"
+    },
+    {
+      "file": "Resources/Spr/Building/ExchangePlace.png",
+      "sha256": "c8bbe0895379662f302330db90bfff897caf1b6c4bef9d55ee15fbb851fb62c6",
+      "source": "Resources/Spr/Building/ExchangePlace.png",
+      "base": "c8bbe0895379662f302330db90bfff897caf1b6c4bef9d55ee15fbb851fb62c6"
+    },
+    {
+      "file": "Scripts/jiaoyisuo.lua",
+      "sha256": "d496e6d0b4ad6bd3439a51b6f132c37ac6f1b6e338a88d133485d67580fc47cc",
+      "source": "Scripts/jiaoyisuo.lua",
+      "base": "d496e6d0b4ad6bd3439a51b6f132c37ac6f1b6e338a88d133485d67580fc47cc"
+    },
+    {
+      "file": "Settings/Practice/Spell/JYS-Spell.xml",
+      "sha256": "93645c6c78c0efd4c93ac9f1c2385f28e4cdbdc81415e174bf4ff8797dce56fd",
+      "source": "Settings/Practice/Spell/JYS-Spell.xml",
+      "base": "93645c6c78c0efd4c93ac9f1c2385f28e4cdbdc81415e174bf4ff8797dce56fd"
+    },
+    {
+      "file": "Settings/ThingDef/Building/Building_Production.xml",
+      "sha256": "06de6a2491d3a058f35d8235e95ed9bd77ff4e59f4307c2d174b450e3eb5ccd8",
+      "source": "Settings/ThingDef/Building/Building_Production.xml",
+      "base": "e5b6ccef7a9e9479be900e3a2e12c2d89270fb5fb867ed1a636f4141f3fcee63",
+      "parts": [
+        [
+          0,
+          188
+        ],
+        "CQk8VGV4UGF0aD5TcHIvQnVpbGRpbmcvRXhjaGFuZ2VQbGFjZS5wbmc8L1RleFBhdGg+DQo=",
+        [
+          241,
+          951
+        ]
+      ]
+    },
+    {
+      "file": "Settings/Ui/MainList/MainList.xml",
+      "sha256": "c5bb6990d6b22b38fc6e8bea55796e31736f317f0e7ceaf7ff6a3bf12f637317",
+      "source": "Settings/Ui/MainList/MainList.xml",
+      "base": "c5bb6990d6b22b38fc6e8bea55796e31736f317f0e7ceaf7ff6a3bf12f637317"
+    },
+    {
+      "file": "UI/JYSUI_atlas0.png",
+      "sha256": "9036ca6c469a8632ea0d9debec651882b6ea1cc1959e2d8aa1e1cac03463c73b",
+      "source": "UI/JYSUI_atlas0.png",
+      "base": "9036ca6c469a8632ea0d9debec651882b6ea1cc1959e2d8aa1e1cac03463c73b"
+    },
+    {
+      "file": "UI/JYSUI_fui.bytes",
+      "sha256": "33250f4fe0803d007e67d52688c3e6c9522b066f078feb0ba405056b690882c4",
+      "source": "UI/JYSUI_fui.bytes",
+      "base": "33250f4fe0803d007e67d52688c3e6c9522b066f078feb0ba405056b690882c4"
+    }
+  ]
+}

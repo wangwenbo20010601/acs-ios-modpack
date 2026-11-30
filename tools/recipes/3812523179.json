@@ -1,0 +1,1668 @@
+{
+  "version": 1,
+  "steam_id": "3812523179",
+  "files": [
+    {
+      "file": "Info.json",
+      "sha256": "477567b2dbc502bea2a22614888dd9cac9bad9ad61d2e72b51b4040f31edef58",
+      "parts": [
+        "ew0KICAiTmFtZSI6ICJDaGluZXNlRGV0YWlsU3RhdGljIiwNCiAgIkRpc3BsYXlOYW1lIjogIuS4reaWh+aWh+acrOe7huWMliDCtyDpnZnmgIHpg6jliIYiLA0KICAiRGVzYyI6ICLkv53nlZkgMjc0IOS7veenu+WKqOWfuue6v+acieWQjOWQjeaWh+S7tueahOS4reaWh+mdmeaAgee/u+ivke+8jOimhueblueJqeWTgeOAgeenmOexjeOAgeWlh+mBh+etieWIhuexu+OAgui/m+WFpeivreiogOiuvue9rumAieaLqeOAjEPns7vliJfvvJrkuK3mlofmlofmnKznu4bljJbjgI3jgILliqjmgIHmlbDlgLzjgIHnlLXohJHnlYzpnaLlj4ogRExMIOazqOWFpeivtOaYjuacquenu+akjeOAgiIsDQogICJBdXRob3IiOiAi5Zyw5Y2S5bm85a2Q77yI5Y6f5L2c77yJ44CB55+r5oOF55qE5piT5aSn5biI77yIQyDns7vliJfmlLnnvJbvvInvvI/np7vliqjniYjmlbTnkIYiLA0KICAiVUlQYWNrYWdlIjogbnVsbCwNCiAgIkRlcGVuZGVuY2llcyI6IG51bGwNCn0NCg=="
+      ]
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Book.xml",
+      "sha256": "29a52fb67179521ca383a02582f24293372e00c9a6d3308365bc028cba5d2dd1",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Book.xml",
+      "base": "29a52fb67179521ca383a02582f24293372e00c9a6d3308365bc028cba5d2dd1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_FightSkill.xml",
+      "sha256": "8a936687e8d11a4cf4177744770fbbe3adb1e72ec538f8822a02d13356ad95cd",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_FightSkill.xml",
+      "base": "8a936687e8d11a4cf4177744770fbbe3adb1e72ec538f8822a02d13356ad95cd"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Gong.xml",
+      "sha256": "f20fb5073e7094459f0cbaa9626f9f7510d82ae6edc64a4ec01956fa6153d817",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Gong.xml",
+      "base": "f20fb5073e7094459f0cbaa9626f9f7510d82ae6edc64a4ec01956fa6153d817"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Gong_DLC_WuDang.xml",
+      "sha256": "835db2e3cb42c4be7acb0cfd33dcc388239bfbf53caa18a0733fd489ef14cb16",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Gong_DLC_WuDang.xml",
+      "base": "835db2e3cb42c4be7acb0cfd33dcc388239bfbf53caa18a0733fd489ef14cb16"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_GongLvUp.xml",
+      "sha256": "4bbdc06064bc4784c316269774faba3bc1729efa5ba638e5eb2658c399568b86",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_GongLvUp.xml",
+      "base": "4bbdc06064bc4784c316269774faba3bc1729efa5ba638e5eb2658c399568b86"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_LingZhi.xml",
+      "sha256": "34ca53e2fe0f4677d0ad7b09d38359c1e109194194e779a347058a6bafe56826",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_LingZhi.xml",
+      "base": "34ca53e2fe0f4677d0ad7b09d38359c1e109194194e779a347058a6bafe56826"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Magic.xml",
+      "sha256": "e316f136ff4238b902bf0f68784883b1c4a2e9269a137d9d711678b7404b545f",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Magic.xml",
+      "base": "e316f136ff4238b902bf0f68784883b1c4a2e9269a137d9d711678b7404b545f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Magic2.xml",
+      "sha256": "b55c937f3387270141c812433e677ae0c66876baa0beb07be33fe89b843df2e9",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Magic2.xml",
+      "base": "b55c937f3387270141c812433e677ae0c66876baa0beb07be33fe89b843df2e9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_MiBao.xml",
+      "sha256": "4f06cde34be694c7f529177de8ffd3d72a62e88fef9ee2188e2d1c75bed4cc51",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_MiBao.xml",
+      "base": "4f06cde34be694c7f529177de8ffd3d72a62e88fef9ee2188e2d1c75bed4cc51"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Other.xml",
+      "sha256": "8143d9e2b1e0c51de657c861d21b77cee4d514b686f6ce75e35ed96b67079730",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Other.xml",
+      "base": "8143d9e2b1e0c51de657c861d21b77cee4d514b686f6ce75e35ed96b67079730"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Spell.xml",
+      "sha256": "7ab93bc621f4c46b645550aeda938cd8df99878aa206a47fbbe788af1ec50f19",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Spell.xml",
+      "base": "7ab93bc621f4c46b645550aeda938cd8df99878aa206a47fbbe788af1ec50f19"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Zhen.xml",
+      "sha256": "06b109f365cf8510e3eb3cbb2b35f0897c5691a480e11176fdde80df28bae772",
+      "source": "Language/cnpls_easy/Settings/Esoterica/Esoterica_Zhen.xml",
+      "base": "06b109f365cf8510e3eb3cbb2b35f0897c5691a480e11176fdde80df28bae772"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/LingShou/Action/lsaction.xml",
+      "sha256": "434050aa80631a23be511153587b298f1cad7d08de836a7cc5b1ea1053d10028",
+      "source": "Language/cnpls_easy/Settings/LingShou/Action/lsaction.xml",
+      "base": "434050aa80631a23be511153587b298f1cad7d08de836a7cc5b1ea1053d10028"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/LingShou/ActionType/ActionType.xml",
+      "sha256": "fbecd68606b9f086aecbb904759b56ef70ddb786f24086bc49d355c40a4dd13c",
+      "source": "Language/cnpls_easy/Settings/LingShou/ActionType/ActionType.xml",
+      "base": "fbecd68606b9f086aecbb904759b56ef70ddb786f24086bc49d355c40a4dd13c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/LingShou/Extra/extrap.xml",
+      "sha256": "9c38ee7a585fb0bb45584adbe648040c9496aa194ec099375cdf4ce936dcab74",
+      "source": "Language/cnpls_easy/Settings/LingShou/Extra/extrap.xml",
+      "base": "9c38ee7a585fb0bb45584adbe648040c9496aa194ec099375cdf4ce936dcab74"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/LingShou/LsRace/LsRace.xml",
+      "sha256": "721c237a0387f27b5bf46d835b709d91e44da39d5b891e805cf43c7ee793b86b",
+      "source": "Language/cnpls_easy/Settings/LingShou/LsRace/LsRace.xml",
+      "base": "721c237a0387f27b5bf46d835b709d91e44da39d5b891e805cf43c7ee793b86b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/LingShou/LsRace/LsRace_DLC.xml",
+      "sha256": "e76cf1d99a835a6417b765e434575e9b1b8234e753f712e8ab3552e79655b117",
+      "source": "Language/cnpls_easy/Settings/LingShou/LsRace/LsRace_DLC.xml",
+      "base": "e76cf1d99a835a6417b765e434575e9b1b8234e753f712e8ab3552e79655b117"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/LingShou/LsRace/LsRace_DLC_WuDang.xml",
+      "sha256": "bb21db65d20091574bab9dd933a223f7a43e27ca722a69c384bc1f4219990798",
+      "source": "Language/cnpls_easy/Settings/LingShou/LsRace/LsRace_DLC_WuDang.xml",
+      "base": "bb21db65d20091574bab9dd933a223f7a43e27ca722a69c384bc1f4219990798"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Arena.xml",
+      "sha256": "14a80770ccd7b01fadf33f55f892cb347b4383b4e7a929919b544b0dc1ee82eb",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Arena.xml",
+      "base": "14a80770ccd7b01fadf33f55f892cb347b4383b4e7a929919b544b0dc1ee82eb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Auction.xml",
+      "sha256": "cc730d99c6efe9360f3de9fd602f484de68190ddb749f05b8887f293e27b25c9",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Auction.xml",
+      "base": "cc730d99c6efe9360f3de9fd602f484de68190ddb749f05b8887f293e27b25c9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_BuildMode.xml",
+      "sha256": "3c758fd87b83f9e54b69a00498ec6ba5a6bf01c355b8c278bb29dc1504dd5ba8",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_BuildMode.xml",
+      "base": "3c758fd87b83f9e54b69a00498ec6ba5a6bf01c355b8c278bb29dc1504dd5ba8"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Curb1.xml",
+      "sha256": "bd3c05baca0d55eedeae4384579f9d942a6afb9e721d82777a71fd978cda646b",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Curb1.xml",
+      "base": "bd3c05baca0d55eedeae4384579f9d942a6afb9e721d82777a71fd978cda646b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Disasters.xml",
+      "sha256": "721e3d93aede60284052eecffc59eaf6657bcbe6442304609144b0195b0dcecc",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Disasters.xml",
+      "base": "721e3d93aede60284052eecffc59eaf6657bcbe6442304609144b0195b0dcecc"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_DLC_WuDang.xml",
+      "sha256": "e0e0e2432cbedf3373c2b090259913b0094fd7307e4026aca08b2cf13c532505",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_DLC_WuDang.xml",
+      "base": "e0e0e2432cbedf3373c2b090259913b0094fd7307e4026aca08b2cf13c532505"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Env.xml",
+      "sha256": "aadd70d8eb2a31cd295c106ea7ad98b66de9e69b3538a9092c94bfb87211be95",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Env.xml",
+      "base": "aadd70d8eb2a31cd295c106ea7ad98b66de9e69b3538a9092c94bfb87211be95"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_FillingLv1.xml",
+      "sha256": "cc2524be62b07901d9f4ba82fadeb04cd18025331a7f90493bfcb5e33de56855",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_FillingLv1.xml",
+      "base": "cc2524be62b07901d9f4ba82fadeb04cd18025331a7f90493bfcb5e33de56855"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_FillingLv2.xml",
+      "sha256": "ceb80aa5975cfadaa45ff8315173954020767e0c7a072169cb08222e0868aaa1",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_FillingLv2.xml",
+      "base": "ceb80aa5975cfadaa45ff8315173954020767e0c7a072169cb08222e0868aaa1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_GodStory.xml",
+      "sha256": "751c94c8173f36d319781d7ec0c928b52e0d14ad39adac8e28c159035210530a",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_GodStory.xml",
+      "base": "751c94c8173f36d319781d7ec0c928b52e0d14ad39adac8e28c159035210530a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_HotCharacter.xml",
+      "sha256": "6f9c09ce2de41782fb7a24b059bd22ad0faa2357feb6a718f478f3e26c5c754b",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_HotCharacter.xml",
+      "base": "6f9c09ce2de41782fb7a24b059bd22ad0faa2357feb6a718f478f3e26c5c754b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Item.xml",
+      "sha256": "711607d005db099829b23b4fe67fefba77f4fa275a03288e2047804d9e66b104",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Item.xml",
+      "base": "711607d005db099829b23b4fe67fefba77f4fa275a03288e2047804d9e66b104"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_LingPlant.xml",
+      "sha256": "bd202e8ed4880b0a17de19f128233b19f5c2f44ebc8f5e06133ad509f7916a5b",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_LingPlant.xml",
+      "base": "bd202e8ed4880b0a17de19f128233b19f5c2f44ebc8f5e06133ad509f7916a5b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_LS.xml",
+      "sha256": "59ac63096caecaf018f53f54aaea226ded988d6553add944e68dc6bf6a7a6257",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_LS.xml",
+      "base": "59ac63096caecaf018f53f54aaea226ded988d6553add944e68dc6bf6a7a6257"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_OutSpread.xml",
+      "sha256": "9e932a3864028d77e43de63bef7805dddc0b75860cd52b679530b05f45a252ba",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_OutSpread.xml",
+      "base": "9e932a3864028d77e43de63bef7805dddc0b75860cd52b679530b05f45a252ba"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Panda.xml",
+      "sha256": "3cf35be45341ae35cb44c47f3c74dd13a94b5ac4068414bd861563e74934c1b1",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Panda.xml",
+      "base": "3cf35be45341ae35cb44c47f3c74dd13a94b5ac4068414bd861563e74934c1b1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Policy.xml",
+      "sha256": "ca41cd0999aec013eaad067410291a3e9c840618b668ff68cf094ba735c4bb7c",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Policy.xml",
+      "base": "ca41cd0999aec013eaad067410291a3e9c840618b668ff68cf094ba735c4bb7c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Policy2.xml",
+      "sha256": "a7ca92ca63ecf6d5a13f1901cff6d5e7b64f6485b2318e465e72de550e99a29c",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Policy2.xml",
+      "base": "a7ca92ca63ecf6d5a13f1901cff6d5e7b64f6485b2318e465e72de550e99a29c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_QuestStory.xml",
+      "sha256": "5d3eaa2cfaa9179f78429c7c87e2957fdb4ca94f4291bcc0e7b7681ad7cb620f",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_QuestStory.xml",
+      "base": "5d3eaa2cfaa9179f78429c7c87e2957fdb4ca94f4291bcc0e7b7681ad7cb620f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Special.xml",
+      "sha256": "2651eca50346305bda3b1917272264be8c47f56df5e019d6ba289a8f91883f16",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Special.xml",
+      "base": "2651eca50346305bda3b1917272264be8c47f56df5e019d6ba289a8f91883f16"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_SpecialGong.xml",
+      "sha256": "f1ad3cf404807c0124e79803ca7bdec0662654ecbab1ce0b3e6fc379c9cfeeb1",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_SpecialGong.xml",
+      "base": "f1ad3cf404807c0124e79803ca7bdec0662654ecbab1ce0b3e6fc379c9cfeeb1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_System.xml",
+      "sha256": "428e0f6a3a7f25d9c2e738ab406d3b5f26c42d256702d21d84a9e2cc7a9cfcc5",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_System.xml",
+      "base": "428e0f6a3a7f25d9c2e738ab406d3b5f26c42d256702d21d84a9e2cc7a9cfcc5"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Task.xml",
+      "sha256": "01d790a1efe9d6545ffb3184c993f5d67fe6853c7b44baeded240289576c00ab",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Task.xml",
+      "base": "01d790a1efe9d6545ffb3184c993f5d67fe6853c7b44baeded240289576c00ab"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/MapStories/MapStory_Trade.xml",
+      "sha256": "a6ccf941dce6ac2cffcc9cde1582c54fa611abed51c56996dc7c329b41612b73",
+      "source": "Language/cnpls_easy/Settings/MapStories/MapStory_Trade.xml",
+      "base": "a6ccf941dce6ac2cffcc9cde1582c54fa611abed51c56996dc7c329b41612b73"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPractice_QuenchingLabel.xml",
+      "sha256": "95c71218cf2920548e0f7ae40d1332cc602f849bd8c26403aecd959d03455ccb",
+      "source": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPractice_QuenchingLabel.xml",
+      "base": "95c71218cf2920548e0f7ae40d1332cc602f849bd8c26403aecd959d03455ccb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPractice_SuperPart.xml",
+      "sha256": "563c8bbd1c5dd7e564123f26d95637439129c441a1e343fd91616c5d3473e422",
+      "source": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPractice_SuperPart.xml",
+      "base": "563c8bbd1c5dd7e564123f26d95637439129c441a1e343fd91616c5d3473e422"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPractice_System.xml",
+      "sha256": "0bf061e75a39ec59f2172557b8c8c308d784ddfcd7acadf73f0808ee8c2d69ea",
+      "source": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPractice_System.xml",
+      "base": "0bf061e75a39ec59f2172557b8c8c308d784ddfcd7acadf73f0808ee8c2d69ea"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPracticeEnemy.xml",
+      "sha256": "3859cf72d03862d683aa3f9ac098201f2fdb1951e53bf4d4adc191691cb1025a",
+      "source": "Language/cnpls_easy/Settings/Modifiers/BodyPractice/Modifier_BodyPracticeEnemy.xml",
+      "base": "3859cf72d03862d683aa3f9ac098201f2fdb1951e53bf4d4adc191691cb1025a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_jiaolong.xml",
+      "sha256": "647dfced7715301a1c453abf74ed7b97c8916beb4acb4d410ae4071246e6eaa9",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_jiaolong.xml",
+      "base": "647dfced7715301a1c453abf74ed7b97c8916beb4acb4d410ae4071246e6eaa9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_jiaolong_Test.xml",
+      "sha256": "7146a10ca7e4ca4bcf57974107c46a033eb928bb7da579fe85d7fdd4e9b8fd93",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_jiaolong_Test.xml",
+      "base": "7146a10ca7e4ca4bcf57974107c46a033eb928bb7da579fe85d7fdd4e9b8fd93"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_xiongfeng.xml",
+      "sha256": "a0f0b59f935f34befb415bf18a3d169f948abf5ef181b9f930c8f7655b630b84",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_xiongfeng.xml",
+      "base": "a0f0b59f935f34befb415bf18a3d169f948abf5ef181b9f930c8f7655b630b84"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_xiongfeng_Test.xml",
+      "sha256": "32587b5add4f11d419c83059e843a4008975fd0b53a4b9865cbb455afcee2d44",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_xiongfeng_Test.xml",
+      "base": "32587b5add4f11d419c83059e843a4008975fd0b53a4b9865cbb455afcee2d44"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_zhulong.xml",
+      "sha256": "ad7ef5892437feb3457f24b13f076835d0bae2649ac056e03d99ee492a2ed860",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Boss/Modifier_zhulong.xml",
+      "base": "ad7ef5892437feb3457f24b13f076835d0bae2649ac056e03d99ee492a2ed860"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/GodPractice/Modifier_GodPractice.xml",
+      "sha256": "4c6da5b88ccf6131ac73a59c6143e20eb969847783a8a1e26028bc57a3c3dfc6",
+      "source": "Language/cnpls_easy/Settings/Modifiers/GodPractice/Modifier_GodPractice.xml",
+      "base": "4c6da5b88ccf6131ac73a59c6143e20eb969847783a8a1e26028bc57a3c3dfc6"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_A2H.xml",
+      "sha256": "3753814e7c38430f4928ddfeb5f158a6ae1f21cfac6f42fa2d0ec271e558f3d3",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_A2H.xml",
+      "base": "3753814e7c38430f4928ddfeb5f158a6ae1f21cfac6f42fa2d0ec271e558f3d3"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Dan.xml",
+      "sha256": "9fcdd2c99f841a9d51b9f9510084f562c1a215c2643e56a209c7742031af0f9f",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Dan.xml",
+      "base": "9fcdd2c99f841a9d51b9f9510084f562c1a215c2643e56a209c7742031af0f9f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_DLC.xml",
+      "sha256": "f9d3ee94bc6d8579e8891cabfde32a29a95e509d141e6c3858770ec48f5d4713",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_DLC.xml",
+      "base": "f9d3ee94bc6d8579e8891cabfde32a29a95e509d141e6c3858770ec48f5d4713"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_DLC_WuDang.xml",
+      "sha256": "2f5ac21f1edbdb0c87f893a4562c7a3223449ecc9a8782031139aa7e79af37fa",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_DLC_WuDang.xml",
+      "base": "2f5ac21f1edbdb0c87f893a4562c7a3223449ecc9a8782031139aa7e79af37fa"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Env.xml",
+      "sha256": "9b6b731f8e55c57a7b8711ff05fdccc9b0d98012aea8cdf35a9ae8c40d157b01",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Env.xml",
+      "base": "9b6b731f8e55c57a7b8711ff05fdccc9b0d98012aea8cdf35a9ae8c40d157b01"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_FeatureBase.xml",
+      "sha256": "c96eaba80961844116a517932eaa3ab652685decdbd3ddca052ffd2597c47679",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_FeatureBase.xml",
+      "base": "c96eaba80961844116a517932eaa3ab652685decdbd3ddca052ffd2597c47679"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_FSZhenWu.xml",
+      "sha256": "9d8dd775e710d666dd6bc262f68335aa7db6d5d6828ee6d8dd5f1b6258e31c1b",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_FSZhenWu.xml",
+      "base": "9d8dd775e710d666dd6bc262f68335aa7db6d5d6828ee6d8dd5f1b6258e31c1b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Gong_Esoteriac_DLC_WuDang.xml",
+      "sha256": "f416b774e7968878ecca9d45ca451ba938a5bbec1451f2536d2295c2cb441d50",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Gong_Esoteriac_DLC_WuDang.xml",
+      "base": "f416b774e7968878ecca9d45ca451ba938a5bbec1451f2536d2295c2cb441d50"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Horse.xml",
+      "sha256": "4e94b4ed41056cf575eaa78e4a2f85e5655a71780754c89cbb92f3c7567d8d99",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Horse.xml",
+      "base": "4e94b4ed41056cf575eaa78e4a2f85e5655a71780754c89cbb92f3c7567d8d99"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_HotStory.xml",
+      "sha256": "ddc47fcc39f00aec8fe357743bbdc9149e6e8979c677fa5b39495074e66e6b11",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_HotStory.xml",
+      "base": "ddc47fcc39f00aec8fe357743bbdc9149e6e8979c677fa5b39495074e66e6b11"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Immortal.xml",
+      "sha256": "77bb94c7019af766d14f72460e511d23fd83b0c1fb006cb632d8067303bd792c",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Immortal.xml",
+      "base": "77bb94c7019af766d14f72460e511d23fd83b0c1fb006cb632d8067303bd792c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_JGToHuman.xml",
+      "sha256": "7563445da00fc3d7c4adb2bf040b38dee49aac15d730af2ca76186b09809689a",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_JGToHuman.xml",
+      "base": "7563445da00fc3d7c4adb2bf040b38dee49aac15d730af2ca76186b09809689a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Lc.xml",
+      "sha256": "ba4aaac3021594d61eaf28346588713a8af6289d4112789cc3790c16c77a5817",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Lc.xml",
+      "base": "ba4aaac3021594d61eaf28346588713a8af6289d4112789cc3790c16c77a5817"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_LingZhi.xml",
+      "sha256": "874b10ec73a6876a515debc15a344103cabc1bcca32a95a84eaa1163d40d45d8",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_LingZhi.xml",
+      "base": "874b10ec73a6876a515debc15a344103cabc1bcca32a95a84eaa1163d40d45d8"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Magic.xml",
+      "sha256": "db89970556a269983ebb9a2c798c251841806a512634275b6d20f7f9325c5b12",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Magic.xml",
+      "base": "db89970556a269983ebb9a2c798c251841806a512634275b6d20f7f9325c5b12"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_MapStory.xml",
+      "sha256": "96a7f0aefdf3e7c9d0282836e290836b0bb697ff07e0202e33286b3e703bb886",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_MapStory.xml",
+      "base": "96a7f0aefdf3e7c9d0282836e290836b0bb697ff07e0202e33286b3e703bb886"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Normal.xml",
+      "sha256": "46d06ee915925a3057c4eca8ea3cd4ced6914689e70c6ef9ef1dcddb5680ed34",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Normal.xml",
+      "base": "46d06ee915925a3057c4eca8ea3cd4ced6914689e70c6ef9ef1dcddb5680ed34"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_RPG.xml",
+      "sha256": "fe6dc87c3969dc5ffc3be79ca3b722644d406765b484bfaaf3c039e16eafa946",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_RPG.xml",
+      "base": "fe6dc87c3969dc5ffc3be79ca3b722644d406765b484bfaaf3c039e16eafa946"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_SpecialNpc.xml",
+      "sha256": "e46d6fb090e052bdcb3c3977999f7a14ce25365aaa667f9eabbde00360fdd56b",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_SpecialNpc.xml",
+      "base": "e46d6fb090e052bdcb3c3977999f7a14ce25365aaa667f9eabbde00360fdd56b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_System.xml",
+      "sha256": "204d061b2298cb9c5a36beb161908960e0eb792a0f510cc2a6444d8718b3e486",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_System.xml",
+      "base": "204d061b2298cb9c5a36beb161908960e0eb792a0f510cc2a6444d8718b3e486"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Tool.xml",
+      "sha256": "4aa24906c45fc4822750d7d4c9ecc79e7a23a7285495d1ac66df68bc607fc704",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Tool.xml",
+      "base": "4aa24906c45fc4822750d7d4c9ecc79e7a23a7285495d1ac66df68bc607fc704"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Tower.xml",
+      "sha256": "980793668966c7b06593e6ed6afcd5ac73892a289af4a2cead0bb358ecb0c148",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Tower.xml",
+      "base": "980793668966c7b06593e6ed6afcd5ac73892a289af4a2cead0bb358ecb0c148"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Trade.xml",
+      "sha256": "ff16abe413dabf3c6818735720501ac09a8740ebe65d9a40e0d81b6897f40e21",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Trade.xml",
+      "base": "ff16abe413dabf3c6818735720501ac09a8740ebe65d9a40e0d81b6897f40e21"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Weather.xml",
+      "sha256": "b17dba0fb46e321a8df9d2f0e3f11210e3f612d7da7db73ecd6237e5cea893a1",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Weather.xml",
+      "base": "b17dba0fb46e321a8df9d2f0e3f11210e3f612d7da7db73ecd6237e5cea893a1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_YaoShou.xml",
+      "sha256": "3a6311161857a312772285c01dfee2a23d2dd5a0a979b84182b0f97245f2a209",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_YaoShou.xml",
+      "base": "3a6311161857a312772285c01dfee2a23d2dd5a0a979b84182b0f97245f2a209"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Modifiers/Modifier_Zhen.xml",
+      "sha256": "649d2ed67fdbb43a14fae54106b112a65b5ca0ecd862d595de715798089f8d4e",
+      "source": "Language/cnpls_easy/Settings/Modifiers/Modifier_Zhen.xml",
+      "base": "649d2ed67fdbb43a14fae54106b112a65b5ca0ecd862d595de715798089f8d4e"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/Attitude/Attitude_Part1.xml",
+      "sha256": "421f6bd3e2d838ec0458c4faf65a516ad95cb17ca9bf4ef8c60ac15df7971a35",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/Attitude/Attitude_Part1.xml",
+      "base": "421f6bd3e2d838ec0458c4faf65a516ad95cb17ca9bf4ef8c60ac15df7971a35"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/Attitude/system.xml",
+      "sha256": "0e7738d831ba8f154f870241e42e9d1a5c239571a65e1671d87376353e07ee79",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/Attitude/system.xml",
+      "base": "0e7738d831ba8f154f870241e42e9d1a5c239571a65e1671d87376353e07ee79"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/QuenchingLabel/QuenchingLabel.xml",
+      "sha256": "cb175b64d711fa8fe91d9ef4844dfb58c03e1893c58110d002ca323406c5cb99",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/QuenchingLabel/QuenchingLabel.xml",
+      "base": "cb175b64d711fa8fe91d9ef4844dfb58c03e1893c58110d002ca323406c5cb99"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/QuenchingMethod/QuenchingMethod.xml",
+      "sha256": "8a72808ec32f87cfa87fdf33c76a879232c820d3d46f85d09a41c40b8b9ea11b",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/QuenchingMethod/QuenchingMethod.xml",
+      "base": "8a72808ec32f87cfa87fdf33c76a879232c820d3d46f85d09a41c40b8b9ea11b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/QuenchingMethod/system.xml",
+      "sha256": "03515755f2d938047bda58c2356c7290dc24ca3805d4894691b8ee6615934e8d",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/QuenchingMethod/system.xml",
+      "base": "03515755f2d938047bda58c2356c7290dc24ca3805d4894691b8ee6615934e8d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong1.xml",
+      "sha256": "e78eb5536dbed413b99677d3469b06a50bc6b3647385419316e4e3c3e639b7c3",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong1.xml",
+      "base": "e78eb5536dbed413b99677d3469b06a50bc6b3647385419316e4e3c3e639b7c3"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong2.xml",
+      "sha256": "09430cf7cc3ba1cab430e5e88513143d2ac085043d2b753ed525e814d5fd4526",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong2.xml",
+      "base": "09430cf7cc3ba1cab430e5e88513143d2ac085043d2b753ed525e814d5fd4526"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong3.xml",
+      "sha256": "d73559d5cf1769bbbce24079a9ce2178bf907ef96fee57eed3e628f9a0272c37",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong3.xml",
+      "base": "d73559d5cf1769bbbce24079a9ce2178bf907ef96fee57eed3e628f9a0272c37"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong5.xml",
+      "sha256": "e66fba06f019d5629c4b0f6f660cc5f8f7989237ab628054127e5e23f338d88d",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_All_Gong5.xml",
+      "base": "e66fba06f019d5629c4b0f6f660cc5f8f7989237ab628054127e5e23f338d88d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Bear.xml",
+      "sha256": "54ec8bbaa3679eed94ee06d56737e899878e097c5b416bc0669a0c89f21e0eaa",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Bear.xml",
+      "base": "54ec8bbaa3679eed94ee06d56737e899878e097c5b416bc0669a0c89f21e0eaa"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Boar.xml",
+      "sha256": "c5334f69a6cfff7d2760e9778aa9b5513e5419ece6eb0fceab3eda07e33b0361",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Boar.xml",
+      "base": "c5334f69a6cfff7d2760e9778aa9b5513e5419ece6eb0fceab3eda07e33b0361"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Cat.xml",
+      "sha256": "f8b5b36670388fad1f04ab55095c4a4eb0fe4b0fc19b8111ed798626f35ca615",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Cat.xml",
+      "base": "f8b5b36670388fad1f04ab55095c4a4eb0fe4b0fc19b8111ed798626f35ca615"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Cattle.xml",
+      "sha256": "cf416cb0c5951ffe1f74de69d2578860f9537c9f484b4ea23351fa73a1a315c2",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Cattle.xml",
+      "base": "cf416cb0c5951ffe1f74de69d2578860f9537c9f484b4ea23351fa73a1a315c2"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Chicken.xml",
+      "sha256": "b3d4b3b6d718f3c443c187bedbd4e64512ac4d812c84efcd1188a0b9a16efdb5",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Chicken.xml",
+      "base": "b3d4b3b6d718f3c443c187bedbd4e64512ac4d812c84efcd1188a0b9a16efdb5"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Forg.xml",
+      "sha256": "0e37120c3a141003fb6ee56a192a32e889cd8a97825aae916f2c648e8283550b",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Forg.xml",
+      "base": "0e37120c3a141003fb6ee56a192a32e889cd8a97825aae916f2c648e8283550b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Human.xml",
+      "sha256": "59927e35872d4d07b1f95bc481aab33ceb98d95655895eff63f588f442a36beb",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Human.xml",
+      "base": "59927e35872d4d07b1f95bc481aab33ceb98d95655895eff63f588f442a36beb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Panda.xml",
+      "sha256": "dcff3dfb8245fe1d9a24eb257b5c0847da63a731a6c99174c77dfdfd4105d197",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Panda.xml",
+      "base": "dcff3dfb8245fe1d9a24eb257b5c0847da63a731a6c99174c77dfdfd4105d197"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Rabbit.xml",
+      "sha256": "b6921a6df2a8e39efc4b8229e4206434df0b0d6ce255d862ef43e5c4f614b6e0",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Rabbit.xml",
+      "base": "b6921a6df2a8e39efc4b8229e4206434df0b0d6ce255d862ef43e5c4f614b6e0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Tiger.xml",
+      "sha256": "1e8b319de639555a5cb28b63743bf6fda7fb800a731d24ab282ccdfa7846744c",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Tiger.xml",
+      "base": "1e8b319de639555a5cb28b63743bf6fda7fb800a731d24ab282ccdfa7846744c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Turtle.xml",
+      "sha256": "c9720443a884f91cabd96f8f592e24e6c452eb06c2a3ac12fe8e769347738e3f",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Turtle.xml",
+      "base": "c9720443a884f91cabd96f8f592e24e6c452eb06c2a3ac12fe8e769347738e3f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Wolf.xml",
+      "sha256": "31737aeac61ce8fe1f8edb787efca3600251054ab4232764ff88c3e93f4f2724",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/SuperPart_Wolf.xml",
+      "base": "31737aeac61ce8fe1f8edb787efca3600251054ab4232764ff88c3e93f4f2724"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/system.xml",
+      "sha256": "0fe3a657db2c00f79868b428044da289d2209dcd0f3f197f88118217520ced57",
+      "source": "Language/cnpls_easy/Settings/Practice/BodyPractice/SuperPart/system.xml",
+      "base": "0fe3a657db2c00f79868b428044da289d2209dcd0f3f197f88118217520ced57"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/GodPractice/City/Building.xml",
+      "sha256": "58d38f17e6edcec8ca16d6aebdda25645c166b89a0b5c9a315907fb24d677933",
+      "source": "Language/cnpls_easy/Settings/Practice/GodPractice/City/Building.xml",
+      "base": "58d38f17e6edcec8ca16d6aebdda25645c166b89a0b5c9a315907fb24d677933"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/GodPractice/City/System.xml",
+      "sha256": "c574b8959b5ca3e1fc4ccbb3fbdb746e2d8e653857ee4c79e6181fcd455745bd",
+      "source": "Language/cnpls_easy/Settings/Practice/GodPractice/City/System.xml",
+      "base": "c574b8959b5ca3e1fc4ccbb3fbdb746e2d8e653857ee4c79e6181fcd455745bd"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/GodPractice/Guard/Guard.xml",
+      "sha256": "e414cef465bc2d19d0b257c730ba1d7e58fa984903f815e9fb2dc3f2994a70e1",
+      "source": "Language/cnpls_easy/Settings/Practice/GodPractice/Guard/Guard.xml",
+      "base": "e414cef465bc2d19d0b257c730ba1d7e58fa984903f815e9fb2dc3f2994a70e1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/GodPractice/Guard/System.xml",
+      "sha256": "f028b62e9fc9bc9f0bce72aab31dd4f728bfdc9a0689f8e3d3ae2958bc6afea5",
+      "source": "Language/cnpls_easy/Settings/Practice/GodPractice/Guard/System.xml",
+      "base": "f028b62e9fc9bc9f0bce72aab31dd4f728bfdc9a0689f8e3d3ae2958bc6afea5"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_1.xml",
+      "sha256": "96a06b2323775ddc5fd6159b279c1b2e98dfba8dc35132ba8800b3caf77d2853",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_1.xml",
+      "base": "96a06b2323775ddc5fd6159b279c1b2e98dfba8dc35132ba8800b3caf77d2853"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_2.xml",
+      "sha256": "4a298c3a1ff61ff3b49606f712b55e121596956f72deaa50444d69c10bfdf7d6",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_2.xml",
+      "base": "4a298c3a1ff61ff3b49606f712b55e121596956f72deaa50444d69c10bfdf7d6"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_3.xml",
+      "sha256": "d03c177456cc3c9f39c852b69f6d19958fb2f11a31193ad258df5d7171e78493",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_3.xml",
+      "base": "d03c177456cc3c9f39c852b69f6d19958fb2f11a31193ad258df5d7171e78493"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_5.xml",
+      "sha256": "729f7b8fef0de0a39b6725764235fc60456ffae402c04aa6ea156427218e291d",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Body/Body_Gong_5.xml",
+      "base": "729f7b8fef0de0a39b6725764235fc60456ffae402c04aa6ea156427218e291d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/God/God_Gong_1.xml",
+      "sha256": "530badb79366099fbc5a43a98606a8a72ca0cf79da3a8d977164bd65c8371be1",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/God/God_Gong_1.xml",
+      "base": "530badb79366099fbc5a43a98606a8a72ca0cf79da3a8d977164bd65c8371be1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/God/God_Gong_2.xml",
+      "sha256": "b64e9dcbb0e1d7ebef0fb010f7155bfca44ff614bdee9be8c7d284155fd42a6d",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/God/God_Gong_2.xml",
+      "base": "b64e9dcbb0e1d7ebef0fb010f7155bfca44ff614bdee9be8c7d284155fd42a6d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/God/God_Gong_3.xml",
+      "sha256": "0ec0ebb2fe76a11b9d500e2ada8ef3d84b842facdd31810783913a152e2da3af",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/God/God_Gong_3.xml",
+      "base": "0ec0ebb2fe76a11b9d500e2ada8ef3d84b842facdd31810783913a152e2da3af"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_1.xml",
+      "sha256": "0812cc853f705bff4174cd41bcaccb202d94ad1319a2d71eb13658e15fa037bf",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_1.xml",
+      "base": "0812cc853f705bff4174cd41bcaccb202d94ad1319a2d71eb13658e15fa037bf"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_10.xml",
+      "sha256": "280ae15a5c1c7a8fafcb8e672407976d804953ee7b153e10299443514cc259a7",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_10.xml",
+      "base": "280ae15a5c1c7a8fafcb8e672407976d804953ee7b153e10299443514cc259a7"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_11.xml",
+      "sha256": "d9b327f24873819cca8bb4df24c254dbac1de4a2138fa2bee5fbcefbc0a630d0",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_11.xml",
+      "base": "d9b327f24873819cca8bb4df24c254dbac1de4a2138fa2bee5fbcefbc0a630d0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_12.xml",
+      "sha256": "a6c8039d8de06103da39dce540622fc0b524513b958df13c121f1f3da7bb5c47",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_12.xml",
+      "base": "a6c8039d8de06103da39dce540622fc0b524513b958df13c121f1f3da7bb5c47"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_13_DLC_WuDang.xml",
+      "sha256": "a8ddc5f96b66b812c6333c4e970acc6fa9ce5daa0bf60a77afee6505335f26fe",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_13_DLC_WuDang.xml",
+      "base": "a8ddc5f96b66b812c6333c4e970acc6fa9ce5daa0bf60a77afee6505335f26fe"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_2.xml",
+      "sha256": "c52f7bfa2c9b53f45f8e01c84885f2f5c70e633dfae9216aea0b7c90379401fc",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_2.xml",
+      "base": "c52f7bfa2c9b53f45f8e01c84885f2f5c70e633dfae9216aea0b7c90379401fc"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_3.xml",
+      "sha256": "39ef86ba0fdfa8e36a77cdc9ac5276f91f6793743da52e38432881884f3e8c64",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_3.xml",
+      "base": "39ef86ba0fdfa8e36a77cdc9ac5276f91f6793743da52e38432881884f3e8c64"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_4.xml",
+      "sha256": "b1b22706df39c7c982928ac95a3c63ae85e634edf97b483c30b79c98737f1570",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_4.xml",
+      "base": "b1b22706df39c7c982928ac95a3c63ae85e634edf97b483c30b79c98737f1570"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_5.xml",
+      "sha256": "5df6b9ac79fc7148ee4e1d78055d2609184afdd36bff9dcf72e7b3a9ec45a3de",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_5.xml",
+      "base": "5df6b9ac79fc7148ee4e1d78055d2609184afdd36bff9dcf72e7b3a9ec45a3de"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_6.xml",
+      "sha256": "a716cd0f6c460afcb282b41ebaa83ad7d03686d3889b6813e44f54a1c3dd502c",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_6.xml",
+      "base": "a716cd0f6c460afcb282b41ebaa83ad7d03686d3889b6813e44f54a1c3dd502c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_7.xml",
+      "sha256": "7f2160aa0d84b2d7c1c8a85350256a7f57619a75364ee86fc4478ae0d451ce27",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_7.xml",
+      "base": "7f2160aa0d84b2d7c1c8a85350256a7f57619a75364ee86fc4478ae0d451ce27"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_8.xml",
+      "sha256": "be2bc128b8f8701a8f54cf9e2d336a4a412ea91a5c6b8649f84596e5c567f805",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_8.xml",
+      "base": "be2bc128b8f8701a8f54cf9e2d336a4a412ea91a5c6b8649f84596e5c567f805"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_9.xml",
+      "sha256": "ba7dff3f3549fe82d9c6f64830ccb77bf16b968182974a14e7569627dcfc7a87",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_9.xml",
+      "base": "ba7dff3f3549fe82d9c6f64830ccb77bf16b968182974a14e7569627dcfc7a87"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_DaNneg.xml",
+      "sha256": "a10438c84c0abb9fb3ebcca862b72c5ae14a876d52a47eaf538a2dfb147722e9",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_DaNneg.xml",
+      "base": "a10438c84c0abb9fb3ebcca862b72c5ae14a876d52a47eaf538a2dfb147722e9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_LingShou.xml",
+      "sha256": "910932176e328bca1d6a12361990be21c2806963a52621f7154d42744b5372cc",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_LingShou.xml",
+      "base": "910932176e328bca1d6a12361990be21c2806963a52621f7154d42744b5372cc"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_Lost.xml",
+      "sha256": "334970b634e8d3109477d9df27bd2991616416f8869ea5ce96003cfc510e35e5",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_Lost.xml",
+      "base": "334970b634e8d3109477d9df27bd2991616416f8869ea5ce96003cfc510e35e5"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Gong/Gong_YaoShou.xml",
+      "sha256": "f9edaf0c0e5468ae27d3e9dd6e6b9bcf2b3747fb0bd42b08f5f03266123ed372",
+      "source": "Language/cnpls_easy/Settings/Practice/Gong/Gong_YaoShou.xml",
+      "base": "f9edaf0c0e5468ae27d3e9dd6e6b9bcf2b3747fb0bd42b08f5f03266123ed372"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic.xml",
+      "sha256": "cbd96e1fd1c112df54f92e357ae752afda391efb2d27f6d847302f4f94d577fc",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic.xml",
+      "base": "cbd96e1fd1c112df54f92e357ae752afda391efb2d27f6d847302f4f94d577fc"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_body.xml",
+      "sha256": "d251d9d39f113669ac15a5bb77cd5a4b61fcad0ab9faadc7dff88a7619d1e6c4",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_body.xml",
+      "base": "d251d9d39f113669ac15a5bb77cd5a4b61fcad0ab9faadc7dff88a7619d1e6c4"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_DLC_WuDang.xml",
+      "sha256": "b9d0a0ba51529309b9ab552cd99e1e6c2f4a8159994b3157a5b80fb65afa39ad",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_DLC_WuDang.xml",
+      "base": "b9d0a0ba51529309b9ab552cd99e1e6c2f4a8159994b3157a5b80fb65afa39ad"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_god.xml",
+      "sha256": "fb408927e1a67b63e7073edbaaf6d830ff1462a09bcf091e161323fa462eaffb",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_god.xml",
+      "base": "fb408927e1a67b63e7073edbaaf6d830ff1462a09bcf091e161323fa462eaffb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Horse.xml",
+      "sha256": "9e7b7b1bebfe6a09be86e9d98908f016b977b6390fcc4e33f06f06990b072c03",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Horse.xml",
+      "base": "9e7b7b1bebfe6a09be86e9d98908f016b977b6390fcc4e33f06f06990b072c03"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Lc.xml",
+      "sha256": "37721695b68349bd8e05f9d59e1e36b4fa7121af3b076f1089c6dacd79153225",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Lc.xml",
+      "base": "37721695b68349bd8e05f9d59e1e36b4fa7121af3b076f1089c6dacd79153225"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_new.xml",
+      "sha256": "c1f60a70c9ad94ac2bf34dbf9202c188a020625599f42f31aafd8e5d8747b554",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_new.xml",
+      "base": "c1f60a70c9ad94ac2bf34dbf9202c188a020625599f42f31aafd8e5d8747b554"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_other.xml",
+      "sha256": "08262c738804ab3f554d1e249eff2109f22353b0a7de0156e2075c9b640bbc65",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_other.xml",
+      "base": "08262c738804ab3f554d1e249eff2109f22353b0a7de0156e2075c9b640bbc65"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Panda.xml",
+      "sha256": "5227bb7c6d76d71332f7ad88a616e3551a2923d8105e92777f724536b9a4b205",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Panda.xml",
+      "base": "5227bb7c6d76d71332f7ad88a616e3551a2923d8105e92777f724536b9a4b205"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Zhen.xml",
+      "sha256": "2e4fb4fe26e17d800bc8ff6c4912a7990e0c373a8d369f0d0cbd249e4d1fb47f",
+      "source": "Language/cnpls_easy/Settings/Practice/Magic/Magic_Zhen.xml",
+      "base": "2e4fb4fe26e17d800bc8ff6c4912a7990e0c373a8d369f0d0cbd249e4d1fb47f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/RandomGong/RandomGong.xml",
+      "sha256": "8bc9a733f82ba5f28f30cb531964a296c1c00202cfb7dc7bb88de6f52e104e00",
+      "source": "Language/cnpls_easy/Settings/Practice/RandomGong/RandomGong.xml",
+      "base": "8bc9a733f82ba5f28f30cb531964a296c1c00202cfb7dc7bb88de6f52e104e00"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Spell/Spell.xml",
+      "sha256": "bf24b1ce3b318f47cc53819be8d394b960e87782c2e0d3682f1a04e6d90edf07",
+      "source": "Language/cnpls_easy/Settings/Practice/Spell/Spell.xml",
+      "base": "bf24b1ce3b318f47cc53819be8d394b960e87782c2e0d3682f1a04e6d90edf07"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong1.xml",
+      "sha256": "6bca10d87b11bf2fc202ea6fe62b6e5fe15a3c29f3f46a927ac51ce5a2ece04c",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong1.xml",
+      "base": "6bca10d87b11bf2fc202ea6fe62b6e5fe15a3c29f3f46a927ac51ce5a2ece04c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong10.xml",
+      "sha256": "98c52042bf36dc8e61972fffb29966a09b3b97dc544fd54293d69763f3d6d01a",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong10.xml",
+      "base": "98c52042bf36dc8e61972fffb29966a09b3b97dc544fd54293d69763f3d6d01a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong11.xml",
+      "sha256": "b1094a9841182be61e5ac208b9a527e719b62b0276a7c56dbf4fade25dc34784",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong11.xml",
+      "base": "b1094a9841182be61e5ac208b9a527e719b62b0276a7c56dbf4fade25dc34784"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong12.xml",
+      "sha256": "6ec926d1753cf94d73bacd31e63318b2e6a4159af80905cc326b45055d413738",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong12.xml",
+      "base": "6ec926d1753cf94d73bacd31e63318b2e6a4159af80905cc326b45055d413738"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong2.xml",
+      "sha256": "975a23da5bdf54670123a895f7ba0dbfc0295da97dda04b8886455579e5dac57",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong2.xml",
+      "base": "975a23da5bdf54670123a895f7ba0dbfc0295da97dda04b8886455579e5dac57"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong3.xml",
+      "sha256": "4e2a960f99a12565564be275b3759b448ce65a4f17cbcf44cb1c30321c86bb56",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong3.xml",
+      "base": "4e2a960f99a12565564be275b3759b448ce65a4f17cbcf44cb1c30321c86bb56"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong4.xml",
+      "sha256": "bdd4000d1e8a6e2e6ecfab23f39aa14fa442e6be543e3f1d1e08ba589573c969",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong4.xml",
+      "base": "bdd4000d1e8a6e2e6ecfab23f39aa14fa442e6be543e3f1d1e08ba589573c969"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong5.xml",
+      "sha256": "41abd5dc74739c85849efe538a7ee2f9b2ce58184015eb281c9e1eafcafa722d",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong5.xml",
+      "base": "41abd5dc74739c85849efe538a7ee2f9b2ce58184015eb281c9e1eafcafa722d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong6.xml",
+      "sha256": "676968d0fb4ea9527f3ab718bcb422f6cc55da5f2d651d0caa4246f68848adf2",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong6.xml",
+      "base": "676968d0fb4ea9527f3ab718bcb422f6cc55da5f2d651d0caa4246f68848adf2"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong7.xml",
+      "sha256": "6e991dbb99791e0db45e49ca67e7504d8cf01926bc360d7e4c2d89f6cdf45719",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong7.xml",
+      "base": "6e991dbb99791e0db45e49ca67e7504d8cf01926bc360d7e4c2d89f6cdf45719"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong8.xml",
+      "sha256": "740baf122232d86e11680110ae68d6e4769d4c220862cdfa03b88318ad5a28fb",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong8.xml",
+      "base": "740baf122232d86e11680110ae68d6e4769d4c220862cdfa03b88318ad5a28fb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong9.xml",
+      "sha256": "92f310136e2639863ad271efacf4413ed298948c3ebad0e2842be94a8ad1681a",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong9.xml",
+      "base": "92f310136e2639863ad271efacf4413ed298948c3ebad0e2842be94a8ad1681a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Practice/Tree/Gong_DLC_WuDang.xml",
+      "sha256": "b95f70d54e4b84ea8fb66bf4afdb3445fb20af9a9a5b4361a51c3ba78d22b160",
+      "source": "Language/cnpls_easy/Settings/Practice/Tree/Gong_DLC_WuDang.xml",
+      "base": "b95f70d54e4b84ea8fb66bf4afdb3445fb20af9a9a5b4361a51c3ba78d22b160"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_2_DLC_WuDang.xml",
+      "sha256": "346f8eb95ea5a8ba1796c8a87aa20d266428bddd85ba2e8655970d82188e988a",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_2_DLC_WuDang.xml",
+      "base": "346f8eb95ea5a8ba1796c8a87aa20d266428bddd85ba2e8655970d82188e988a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_DLC_WuDang.xml",
+      "sha256": "bf9de35739d03d87d334cf57859c56c64166efbc0cdb40d0861765db67f31022",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_DLC_WuDang.xml",
+      "base": "bf9de35739d03d87d334cf57859c56c64166efbc0cdb40d0861765db67f31022"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Env.xml",
+      "sha256": "55bbfa91d9fca96d56ace633c93db9855696f08f48f581361c651e9fefff8cb0",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Env.xml",
+      "base": "55bbfa91d9fca96d56ace633c93db9855696f08f48f581361c651e9fefff8cb0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Floor.xml",
+      "sha256": "e39f341dd46b3753de2ca4dbefbd30c5f28cd8c580e4cbaef8660a153fa22bb6",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Floor.xml",
+      "base": "e39f341dd46b3753de2ca4dbefbd30c5f28cd8c580e4cbaef8660a153fa22bb6"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Furniture.xml",
+      "sha256": "fca345e83dc37e68c0a3293e2f2290af56dc95c379025acf6f1a290f0637f2ff",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Furniture.xml",
+      "base": "fca345e83dc37e68c0a3293e2f2290af56dc95c379025acf6f1a290f0637f2ff"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_LingShou.xml",
+      "sha256": "8a372b30892c29af6a0f6ce94d03166e962310276ac13cf931329b4ea3a2bd25",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_LingShou.xml",
+      "base": "8a372b30892c29af6a0f6ce94d03166e962310276ac13cf931329b4ea3a2bd25"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Magic.xml",
+      "sha256": "18e8eaefea1e51a8267e50c8ca8498a7fea96464c2c26bceea2f7c3a086c098b",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Magic.xml",
+      "base": "18e8eaefea1e51a8267e50c8ca8498a7fea96464c2c26bceea2f7c3a086c098b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Ornament.xml",
+      "sha256": "d4e1781220b76f2c04aaaeb818e6b78d3a99a5db39a9f39d976e1ba8a98e4376",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Ornament.xml",
+      "base": "d4e1781220b76f2c04aaaeb818e6b78d3a99a5db39a9f39d976e1ba8a98e4376"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Ornament2.xml",
+      "sha256": "f47a9c4fc7d7c65b19f6110bf24790c008e8a904ab8ff706ad8cba88d1ad7af0",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Ornament2.xml",
+      "base": "f47a9c4fc7d7c65b19f6110bf24790c008e8a904ab8ff706ad8cba88d1ad7af0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Other.xml",
+      "sha256": "90ca346834c439bc70299884fdba3e2ee16e81173bca0f3fe0b6884fd74042c7",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Other.xml",
+      "base": "90ca346834c439bc70299884fdba3e2ee16e81173bca0f3fe0b6884fd74042c7"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_PANDA.xml",
+      "sha256": "c955b20af80d05f7f3206d78eba85549fa7c7b30b369f42f11c7cdb42700ea68",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_PANDA.xml",
+      "base": "c955b20af80d05f7f3206d78eba85549fa7c7b30b369f42f11c7cdb42700ea68"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Production.xml",
+      "sha256": "9920d17312fd0a3bcec1b1b505b2f59be6e3c82cbeb8856962cb4909dd0898b2",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Production.xml",
+      "base": "9920d17312fd0a3bcec1b1b505b2f59be6e3c82cbeb8856962cb4909dd0898b2"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Roof.xml",
+      "sha256": "56c132c8e32491bb8188e39e87ada88d09ffd9cb024a6f92488c8abf05f827a3",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Roof.xml",
+      "base": "56c132c8e32491bb8188e39e87ada88d09ffd9cb024a6f92488c8abf05f827a3"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_System.xml",
+      "sha256": "986ec5a809d04635388a15d039f2544b0c762453396ed0cdda17f4525c4ae31d",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_System.xml",
+      "base": "986ec5a809d04635388a15d039f2544b0c762453396ed0cdda17f4525c4ae31d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Wall.xml",
+      "sha256": "2a04cd4ce5cb4dc2603b69f364f0260418d46543893d3c7d1b23ef33b0bbd496",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Building/Building_Wall.xml",
+      "base": "2a04cd4ce5cb4dc2603b69f364f0260418d46543893d3c7d1b23ef33b0bbd496"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Base.xml",
+      "sha256": "7db4465651e36c48bccfd0bf24c427cce184496cfca055460431e2b5f526fadb",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Base.xml",
+      "base": "7db4465651e36c48bccfd0bf24c427cce184496cfca055460431e2b5f526fadb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_BodyPracticeItem.xml",
+      "sha256": "e3bd49d3b70b7fb87f99dd80f8312569a3d47aaa3b87a45339eedc29c77ed914",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_BodyPracticeItem.xml",
+      "base": "e3bd49d3b70b7fb87f99dd80f8312569a3d47aaa3b87a45339eedc29c77ed914"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Boss.xml",
+      "sha256": "63bd67ad96b1255b288476890145c581e87bc9aee5776a3077d07f318dc9a107",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Boss.xml",
+      "base": "63bd67ad96b1255b288476890145c581e87bc9aee5776a3077d07f318dc9a107"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Cape.xml",
+      "sha256": "9819c473588699c14949f7404f39668f351bb3adb4411bc79ac421e4c19ba916",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Cape.xml",
+      "base": "9819c473588699c14949f7404f39668f351bb3adb4411bc79ac421e4c19ba916"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Dan.xml",
+      "sha256": "476d4c9a2dd8af50a505dc802388c0cf51a60c82c91615bc303500a22fb27fe8",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Dan.xml",
+      "base": "476d4c9a2dd8af50a505dc802388c0cf51a60c82c91615bc303500a22fb27fe8"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Drug.xml",
+      "sha256": "f37da2921f50c62745c50f4169fc4c8aa9062488e3123e48920d326bef430324",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Drug.xml",
+      "base": "f37da2921f50c62745c50f4169fc4c8aa9062488e3123e48920d326bef430324"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Food.xml",
+      "sha256": "746f98f57b1672488ab34086b3e783738f72c13caa0d99c151070ad5488d0691",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Food.xml",
+      "base": "746f98f57b1672488ab34086b3e783738f72c13caa0d99c151070ad5488d0691"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_SoulCrystal.xml",
+      "sha256": "ab1512332a0c8a64ca9f4efe4203922d88c4a829be9021ebbea63d55abc9228c",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_SoulCrystal.xml",
+      "base": "ab1512332a0c8a64ca9f4efe4203922d88c4a829be9021ebbea63d55abc9228c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Spell.xml",
+      "sha256": "a6a3463293fc103125217e117df62d3142c1428e2d52da3477593a0a078792c3",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Spell.xml",
+      "base": "a6a3463293fc103125217e117df62d3142c1428e2d52da3477593a0a078792c3"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Tool.xml",
+      "sha256": "d13b40779e5907f76565b2ff24dd1f606f2a024b728d76b765e23cea96cfcb02",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Consumable_Tool.xml",
+      "base": "d13b40779e5907f76565b2ff24dd1f606f2a024b728d76b765e23cea96cfcb02"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_DLC.xml",
+      "sha256": "74248321908938662938888711d9cedb4709fafaf31cb13475729f97e0e6f15c",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_DLC.xml",
+      "base": "74248321908938662938888711d9cedb4709fafaf31cb13475729f97e0e6f15c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_DLC_WuDang.xml",
+      "sha256": "02cf726913c956bb2edf4e922e295c8527368a2623e73b3fe33be718fcfbdc5a",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_DLC_WuDang.xml",
+      "base": "02cf726913c956bb2edf4e922e295c8527368a2623e73b3fe33be718fcfbdc5a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Clothes.xml",
+      "sha256": "b84f4a8e26f757d9673ca073110ccb641c0b77f97ef9eaeafc1bfff7640d717c",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Clothes.xml",
+      "base": "b84f4a8e26f757d9673ca073110ccb641c0b77f97ef9eaeafc1bfff7640d717c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Fabao.xml",
+      "sha256": "dd8db9084951b2555c4358a1754f328c44d59811d219335d6971a49799f588f2",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Fabao.xml",
+      "base": "dd8db9084951b2555c4358a1754f328c44d59811d219335d6971a49799f588f2"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_MiBao.xml",
+      "sha256": "1f6569b4b49f835719df4477c8299f0e434676db538de793e31a39650ab803fe",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_MiBao.xml",
+      "base": "1f6569b4b49f835719df4477c8299f0e434676db538de793e31a39650ab803fe"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Trousers.xml",
+      "sha256": "96796dadc520e5b448b48f1fc90a4ef9a8849960a7430543d2b32efde2c0a695",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Trousers.xml",
+      "base": "96796dadc520e5b448b48f1fc90a4ef9a8849960a7430543d2b32efde2c0a695"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Weapon.xml",
+      "sha256": "596449ea7b8ad7cdcbd4b12363ba364c3745d9f31a2b7c5d2f72f2ca9a355da8",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Equipment_Weapon.xml",
+      "base": "596449ea7b8ad7cdcbd4b12363ba364c3745d9f31a2b7c5d2f72f2ca9a355da8"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_FengShuiItem.xml",
+      "sha256": "8bdb050e0ad375bc1652e4cb946a00d5d12ad8bb69572fbddae30e8e3f072afe",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_FengShuiItem.xml",
+      "base": "8bdb050e0ad375bc1652e4cb946a00d5d12ad8bb69572fbddae30e8e3f072afe"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Fish_DLC.xml",
+      "sha256": "026a3bb357d71a487dd11455f5c2bd61ac59567a6a0cdbceff68603d6e2a9068",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Fish_DLC.xml",
+      "base": "026a3bb357d71a487dd11455f5c2bd61ac59567a6a0cdbceff68603d6e2a9068"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Horse.xml",
+      "sha256": "1bd578c53046b3313c2d7c04d926b448f50ed95995eeb145c4786e815bf5b84b",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Horse.xml",
+      "base": "1bd578c53046b3313c2d7c04d926b448f50ed95995eeb145c4786e815bf5b84b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_Ingredient.xml",
+      "sha256": "5443f2f4f9b003f384cc441a556cc0794c54d7702aa7b242f8f16f54307c4574",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_Ingredient.xml",
+      "base": "5443f2f4f9b003f384cc441a556cc0794c54d7702aa7b242f8f16f54307c4574"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_LeftoverMaterial.xml",
+      "sha256": "07667bd6fc635fad073cf7908c82437f87eb3a8a5275899035adfe1926e44aba",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_LeftoverMaterial.xml",
+      "base": "07667bd6fc635fad073cf7908c82437f87eb3a8a5275899035adfe1926e44aba"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_LeftoverMaterial_DLC.xml",
+      "sha256": "e59068621412de2fb399e8711c89cf1f78821064588189cc7b49ef28f2711c9b",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_LeftoverMaterial_DLC.xml",
+      "base": "e59068621412de2fb399e8711c89cf1f78821064588189cc7b49ef28f2711c9b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_Meat.xml",
+      "sha256": "8addf4583c73bd3b6108f14fbba46712625477d2f6cd2d5d295ee1e92ff2fe5b",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_Meat.xml",
+      "base": "8addf4583c73bd3b6108f14fbba46712625477d2f6cd2d5d295ee1e92ff2fe5b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_MetalBlock.xml",
+      "sha256": "72f74b8a9c0d6bdced331e58d84e98a5b8ecbfe068236aa9985ca762fa69b613",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_MetalBlock.xml",
+      "base": "72f74b8a9c0d6bdced331e58d84e98a5b8ecbfe068236aa9985ca762fa69b613"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_RockBlock.xml",
+      "sha256": "da033f6c3a2d9334245abca11e7678dbc3195e68b1a4faf6fcae56a461a19de0",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_RockBlock.xml",
+      "base": "da033f6c3a2d9334245abca11e7678dbc3195e68b1a4faf6fcae56a461a19de0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_WoodBlock.xml",
+      "sha256": "5b5a23c747705db524fee07018cd78bc7ce9f3e497b55729e59524252ab29cfa",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_2_WoodBlock.xml",
+      "base": "5b5a23c747705db524fee07018cd78bc7ce9f3e497b55729e59524252ab29cfa"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Cloth.xml",
+      "sha256": "88985ff1922a073ed530a4498ebdb11565efee69d822ddb5164c45501b9583e7",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Cloth.xml",
+      "base": "88985ff1922a073ed530a4498ebdb11565efee69d822ddb5164c45501b9583e7"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Leather.xml",
+      "sha256": "4aa03e6271a966dd42ea2ae909bbb2e6a4d37607de5cadc143d71b45a1c84d18",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Leather.xml",
+      "base": "4aa03e6271a966dd42ea2ae909bbb2e6a4d37607de5cadc143d71b45a1c84d18"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Metal.xml",
+      "sha256": "ba6258a9ce193f1f7592ca9a8c0b26a403f8682f1da0e1c3a3d3d3df2c51b1d9",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Metal.xml",
+      "base": "ba6258a9ce193f1f7592ca9a8c0b26a403f8682f1da0e1c3a3d3d3df2c51b1d9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Other.xml",
+      "sha256": "2cc90ec36f7a194a0f4914b6314a333faa08c37c96f686a02c97ba66c305e2f0",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Other.xml",
+      "base": "2cc90ec36f7a194a0f4914b6314a333faa08c37c96f686a02c97ba66c305e2f0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Other_Portia.xml",
+      "sha256": "4983f165ee23fa5bd0c4eb4dd637a5bf5ee0a0f0a38f312ad13e6aaed5fd489a",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Other_Portia.xml",
+      "base": "4983f165ee23fa5bd0c4eb4dd637a5bf5ee0a0f0a38f312ad13e6aaed5fd489a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Plant.xml",
+      "sha256": "85d27ddbc5f43340bafac5034ebc19896f98f00f378d4a3c00702eb35065f86f",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Plant.xml",
+      "base": "85d27ddbc5f43340bafac5034ebc19896f98f00f378d4a3c00702eb35065f86f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_PlantProduct.xml",
+      "sha256": "1cbec73f85029330ec39f6ac293beec584e54f2c9a050cc5bfffbf101916d9d9",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_PlantProduct.xml",
+      "base": "1cbec73f85029330ec39f6ac293beec584e54f2c9a050cc5bfffbf101916d9d9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Rock.xml",
+      "sha256": "290da13ebaeb378d6f8210990545d134511e1c5992f8d4d3a48e9c5ec5d9c947",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Rock.xml",
+      "base": "290da13ebaeb378d6f8210990545d134511e1c5992f8d4d3a48e9c5ec5d9c947"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Wood.xml",
+      "sha256": "7b77685e67ddcf23dbd9c135b8908bdaa46fecbfebc33491835ed16100fd2ec4",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_Material_Wood.xml",
+      "base": "7b77685e67ddcf23dbd9c135b8908bdaa46fecbfebc33491835ed16100fd2ec4"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_System.xml",
+      "sha256": "9567f5f0e18337b6380060daa263e7237f31e07bb66745fda7041acb720074c0",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_System.xml",
+      "base": "9567f5f0e18337b6380060daa263e7237f31e07bb66745fda7041acb720074c0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_System2.xml",
+      "sha256": "5a97a2b13b04ccca0f904ca6d2612e01c2d7e78fb19fd6b968204ca73ca7c71a",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_System2.xml",
+      "base": "5a97a2b13b04ccca0f904ca6d2612e01c2d7e78fb19fd6b968204ca73ca7c71a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/Item_System_WanJieTianGong.xml",
+      "sha256": "bd1af6bc234146a6a30b1226f466f80f4a52864141ba9b2d3988d9b6f82dd0b3",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/Item_System_WanJieTianGong.xml",
+      "base": "bd1af6bc234146a6a30b1226f466f80f4a52864141ba9b2d3988d9b6f82dd0b3"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/RaceNormalAttack.xml",
+      "sha256": "6582909d6d639512a0af1548794039bac18087bc87083dec5566b1d472f84eae",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/RaceNormalAttack.xml",
+      "base": "6582909d6d639512a0af1548794039bac18087bc87083dec5566b1d472f84eae"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/RaceNormalAttack_DLC.xml",
+      "sha256": "a1183752e30cdfd7cc7f2c47599f937f01b513b168978734bdc0cd759b1ca543",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/RaceNormalAttack_DLC.xml",
+      "base": "a1183752e30cdfd7cc7f2c47599f937f01b513b168978734bdc0cd759b1ca543"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Item/RaceNormalAttack_DLC_WuDang.xml",
+      "sha256": "3f0f0e09b291d861c5d6c09a5fa04f194bf99994ee0bd14930fcf853d18e944d",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Item/RaceNormalAttack_DLC_WuDang.xml",
+      "base": "3f0f0e09b291d861c5d6c09a5fa04f194bf99994ee0bd14930fcf853d18e944d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Base.xml",
+      "sha256": "6eb818480970915cb9057ff65756ff9c6eba0b8ad7669ca5002623633c49278e",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Base.xml",
+      "base": "6eb818480970915cb9057ff65756ff9c6eba0b8ad7669ca5002623633c49278e"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Beauty.xml",
+      "sha256": "4ff148106a41d7d7a5eb33f54eddf699be2ff574071fe37791645e8486068581",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Beauty.xml",
+      "base": "4ff148106a41d7d7a5eb33f54eddf699be2ff574071fe37791645e8486068581"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Box.xml",
+      "sha256": "2bfa7f65089aae5153e25f1207ec8bde13372feed7b0c2b28fe61350db863857",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Box.xml",
+      "base": "2bfa7f65089aae5153e25f1207ec8bde13372feed7b0c2b28fe61350db863857"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_DLC.xml",
+      "sha256": "27894c5f4112a12f21eea08911199f6216a83e62a57721793a41cc3c4e142360",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_DLC.xml",
+      "base": "27894c5f4112a12f21eea08911199f6216a83e62a57721793a41cc3c4e142360"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_DLC_WuDang.xml",
+      "sha256": "d23449229f74414d45ec9bad8e194e3ad62cbb6a454abeb30e509bd35fe627d8",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_DLC_WuDang.xml",
+      "base": "d23449229f74414d45ec9bad8e194e3ad62cbb6a454abeb30e509bd35fe627d8"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Farm.xml",
+      "sha256": "53355910f815982d1c25a60cc467841cb36a9a4cc53cdc512bf5a437983c5e26",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Farm.xml",
+      "base": "53355910f815982d1c25a60cc467841cb36a9a4cc53cdc512bf5a437983c5e26"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_LingZhi.xml",
+      "sha256": "ffb05e523badbbd724d7a836a0c33eb2a13f73629cdfd023b8f32dc0167547e6",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_LingZhi.xml",
+      "base": "ffb05e523badbbd724d7a836a0c33eb2a13f73629cdfd023b8f32dc0167547e6"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Special.xml",
+      "sha256": "82ddb469df16d3a357d62fb68851d330f82344d3954f14776fd4a2bc5c85075e",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Special.xml",
+      "base": "82ddb469df16d3a357d62fb68851d330f82344d3954f14776fd4a2bc5c85075e"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Tree.xml",
+      "sha256": "c2f4589cd11ad432b70cda5df2ef17da5eefc4057a1b811690341dfaa63cf510",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Tree.xml",
+      "base": "c2f4589cd11ad432b70cda5df2ef17da5eefc4057a1b811690341dfaa63cf510"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Wild.xml",
+      "sha256": "23688c8c7da10bae331543a4c436ee7bc4fae968dface71e7402bdcfc093b35d",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Plant/Plant_Wild.xml",
+      "base": "23688c8c7da10bae331543a4c436ee7bc4fae968dface71e7402bdcfc093b35d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Rock/Metal.xml",
+      "sha256": "200e42e0a6633fb26246cc812cb484966c48306c233ca5a34e62b3019120668a",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Rock/Metal.xml",
+      "base": "200e42e0a6633fb26246cc812cb484966c48306c233ca5a34e62b3019120668a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Rock/Rock.xml",
+      "sha256": "dc46665f5154d687a973965d3339052ac92f985ac40993eaa77b0f8d7bbb995b",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Rock/Rock.xml",
+      "base": "dc46665f5154d687a973965d3339052ac92f985ac40993eaa77b0f8d7bbb995b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/Rock/Special.xml",
+      "sha256": "2472682b0b684b22777971fc51e26805afbcbbb1bedd750628ff3ba80ba7177d",
+      "source": "Language/cnpls_easy/Settings/ThingDef/Rock/Special.xml",
+      "base": "2472682b0b684b22777971fc51e26805afbcbbb1bedd750628ff3ba80ba7177d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/ThingDef/ThingNpc.xml",
+      "sha256": "60bdc57c6d8017329cd779994c5f231562c6cf6b14399646c2e4618d232aa499",
+      "source": "Language/cnpls_easy/Settings/ThingDef/ThingNpc.xml",
+      "base": "60bdc57c6d8017329cd779994c5f231562c6cf6b14399646c2e4618d232aa499"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Auction/auction.xml",
+      "sha256": "772107028a3add2c31cf2f441358763e7a2bf3dcfb463b1fec01c43eb55f5258",
+      "source": "Language/cnpls_easy/Settings/Trade/Auction/auction.xml",
+      "base": "772107028a3add2c31cf2f441358763e7a2bf3dcfb463b1fec01c43eb55f5258"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Auction/auction_Big.xml",
+      "sha256": "a597143665eb3c375ea6512e0e4cada49fe88fb1b8220e5a01dabc1f4f657843",
+      "source": "Language/cnpls_easy/Settings/Trade/Auction/auction_Big.xml",
+      "base": "a597143665eb3c375ea6512e0e4cada49fe88fb1b8220e5a01dabc1f4f657843"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Auction/auction_Normal.xml",
+      "sha256": "0f90a4b8684ca23394c1de9155e0ef9ab4cb4c00fe6925a91c94e6cdc0e311cb",
+      "source": "Language/cnpls_easy/Settings/Trade/Auction/auction_Normal.xml",
+      "base": "0f90a4b8684ca23394c1de9155e0ef9ab4cb4c00fe6925a91c94e6cdc0e311cb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Auction/auction_Unsure.xml",
+      "sha256": "e33b0ecf4609bc9605dfdb4228de83c21049af85fb8dfacb094a46ee32a2677f",
+      "source": "Language/cnpls_easy/Settings/Trade/Auction/auction_Unsure.xml",
+      "base": "e33b0ecf4609bc9605dfdb4228de83c21049af85fb8dfacb094a46ee32a2677f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_Animal.xml",
+      "sha256": "cb1de9c5ab481f93e1185e69280b42a648850b2af044e5bd3777faaf23421f95",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_Animal.xml",
+      "base": "cb1de9c5ab481f93e1185e69280b42a648850b2af044e5bd3777faaf23421f95"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalBaiMan.xml",
+      "sha256": "117473a22d8ef81ac5d7394d5afdfe8506026f0ed788d159d51a5623575bf336",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalBaiMan.xml",
+      "base": "117473a22d8ef81ac5d7394d5afdfe8506026f0ed788d159d51a5623575bf336"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalDanXia.xml",
+      "sha256": "4f165c7080c548bead4d6a299c5535a984730d7f2fb6764b7e10cdbe33b53bd0",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalDanXia.xml",
+      "base": "4f165c7080c548bead4d6a299c5535a984730d7f2fb6764b7e10cdbe33b53bd0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalHeHuan.xml",
+      "sha256": "d737e46334f691397a661fc28cda3eaf5b293a5f6de285e00b689088525b43d0",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalHeHuan.xml",
+      "base": "d737e46334f691397a661fc28cda3eaf5b293a5f6de285e00b689088525b43d0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalHeiShan.xml",
+      "sha256": "90e37faac67cba0ddc5fe1b7e518c24ccd935e3889b7c3f73fbaebe36d2a95b4",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalHeiShan.xml",
+      "base": "90e37faac67cba0ddc5fe1b7e518c24ccd935e3889b7c3f73fbaebe36d2a95b4"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalJiuHua.xml",
+      "sha256": "43e28037b64cffc12dd9a632e8aaf1591f504bddf84c0f645486e8656afa591a",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalJiuHua.xml",
+      "base": "43e28037b64cffc12dd9a632e8aaf1591f504bddf84c0f645486e8656afa591a"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalKunLun.xml",
+      "sha256": "29297a7425ffd8264c2513c46cb1873244d356b8f7a1a9946e785c92d419b676",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalKunLun.xml",
+      "base": "29297a7425ffd8264c2513c46cb1873244d356b8f7a1a9946e785c92d419b676"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalShuShan.xml",
+      "sha256": "3a9c3118f94e38f1354db4e58ea577c4a881aa0d4ae95aa00ab1f796092a6741",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalShuShan.xml",
+      "base": "3a9c3118f94e38f1354db4e58ea577c4a881aa0d4ae95aa00ab1f796092a6741"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalTianJi.xml",
+      "sha256": "0cc201be968ea37a77b064c4d7d14e714b221ba8407ddd8f7bd32b7cde3c656d",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalTianJi.xml",
+      "base": "0cc201be968ea37a77b064c4d7d14e714b221ba8407ddd8f7bd32b7cde3c656d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalWuLian.xml",
+      "sha256": "fa4b38dd2ffd8659756d48985a8ec4fee66c9f3e6f0e8229b4b35fbfee4e4f0b",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalWuLian.xml",
+      "base": "fa4b38dd2ffd8659756d48985a8ec4fee66c9f3e6f0e8229b4b35fbfee4e4f0b"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalXianKong.xml",
+      "sha256": "9266ac948494c2aaff52923d1033c7625992dfcb756fde071ba48c503b0bbc0d",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalXianKong.xml",
+      "base": "9266ac948494c2aaff52923d1033c7625992dfcb756fde071ba48c503b0bbc0d"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalZhengYi.xml",
+      "sha256": "3bb0e84dacffa028bd9846be99606044a635f9e28f9f269e9e99e0655178a373",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_AnimalZhengYi.xml",
+      "base": "3bb0e84dacffa028bd9846be99606044a635f9e28f9f269e9e99e0655178a373"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_BodyAnimal.xml",
+      "sha256": "5998a08c3e7551225c5457142269d54ec0e8aaac3981fcabbb9d5b8683b6f629",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_BodyAnimal.xml",
+      "base": "5998a08c3e7551225c5457142269d54ec0e8aaac3981fcabbb9d5b8683b6f629"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_DLC_WuDang.xml",
+      "sha256": "eb4d6b2808ee7cfea799df1f4d375ea3dfcc090f00ec40d0c2165976d4787336",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_DLC_WuDang.xml",
+      "base": "eb4d6b2808ee7cfea799df1f4d375ea3dfcc090f00ec40d0c2165976d4787336"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_LunarNewYear.xml",
+      "sha256": "9105bb493cca52c2282de8239c419bac47548d4a4a3f6f811c0d810ec913cc3c",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_LunarNewYear.xml",
+      "base": "9105bb493cca52c2282de8239c419bac47548d4a4a3f6f811c0d810ec913cc3c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_MiBao.xml",
+      "sha256": "6d4009ce6d1da0fa8ebb7cc264a89dc3018ff516b85feaf518c8ca03bb87e02c",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_MiBao.xml",
+      "base": "6d4009ce6d1da0fa8ebb7cc264a89dc3018ff516b85feaf518c8ca03bb87e02c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_Trash.xml",
+      "sha256": "4958c7115df3d5e50c3a0f0146ff061ac4c2651a0517cad7fc5ccbb6756fdb06",
+      "source": "Language/cnpls_easy/Settings/Trade/GoodPool/Good_Trash.xml",
+      "base": "4958c7115df3d5e50c3a0f0146ff061ac4c2651a0517cad7fc5ccbb6756fdb06"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/SchoolTask/Task.xml",
+      "sha256": "89ef0b409314d9e8619359e05797678fef558015f2e8739be7bcff6b4d75204f",
+      "source": "Language/cnpls_easy/Settings/Trade/SchoolTask/Task.xml",
+      "base": "89ef0b409314d9e8619359e05797678fef558015f2e8739be7bcff6b4d75204f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_BaiMan.xml",
+      "sha256": "9b1af979595db852a73492e678808fb3f472d32262460d50074dc7fa5e405ead",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_BaiMan.xml",
+      "base": "9b1af979595db852a73492e678808fb3f472d32262460d50074dc7fa5e405ead"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_DanXia.xml",
+      "sha256": "d09678514a2a0ab4d5a17ec0ddb01ab82678ce27f80209c2627b78e13e192e7e",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_DanXia.xml",
+      "base": "d09678514a2a0ab4d5a17ec0ddb01ab82678ce27f80209c2627b78e13e192e7e"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_DLC_WuDang.xml",
+      "sha256": "b848cc221d4645e38474750946b9a6869b20090576cc2cea84cf28a09d699161",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_DLC_WuDang.xml",
+      "base": "b848cc221d4645e38474750946b9a6869b20090576cc2cea84cf28a09d699161"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_HeHuan.xml",
+      "sha256": "155c9addf4e9253076a59999365139b0d8c7696f58c9963951362b9f359374f9",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_HeHuan.xml",
+      "base": "155c9addf4e9253076a59999365139b0d8c7696f58c9963951362b9f359374f9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_HeiShan.xml",
+      "sha256": "f9f74d5979b5a55c3c5d9a6def1c49c02f03f202f31da60baec381578dc49b91",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_HeiShan.xml",
+      "base": "f9f74d5979b5a55c3c5d9a6def1c49c02f03f202f31da60baec381578dc49b91"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_JiuHua.xml",
+      "sha256": "0829c4912ed894502301c90c86c600cd03d3f1baaf324952ea05ba27bfff1ebb",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_JiuHua.xml",
+      "base": "0829c4912ed894502301c90c86c600cd03d3f1baaf324952ea05ba27bfff1ebb"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_KunLun.xml",
+      "sha256": "80331beca18bde278ce977752b4858885e8ffbdeaedcd1723a039a6493d4ddb1",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_KunLun.xml",
+      "base": "80331beca18bde278ce977752b4858885e8ffbdeaedcd1723a039a6493d4ddb1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_ShuShan.xml",
+      "sha256": "8621bfb68d57179727e5e795d4813bdf0294bcaedc00e16c05ac20b523b35120",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_ShuShan.xml",
+      "base": "8621bfb68d57179727e5e795d4813bdf0294bcaedc00e16c05ac20b523b35120"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_TianJi.xml",
+      "sha256": "dd31067dc6647c3283b46f3e7b782007d1be91d58b5c76ddb89b974a7c33074c",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_TianJi.xml",
+      "base": "dd31067dc6647c3283b46f3e7b782007d1be91d58b5c76ddb89b974a7c33074c"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_WanYao.xml",
+      "sha256": "5967885a05aad751508422041b3d8d696eaf27a2cae63669c97fa9a7b583ae68",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_WanYao.xml",
+      "base": "5967885a05aad751508422041b3d8d696eaf27a2cae63669c97fa9a7b583ae68"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_WuLian.xml",
+      "sha256": "54430da78497dfc66a28ba5a81f8e988c4be4e29dbd4048a473a33881aab1917",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_WuLian.xml",
+      "base": "54430da78497dfc66a28ba5a81f8e988c4be4e29dbd4048a473a33881aab1917"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_XianKong.xml",
+      "sha256": "2f2c00f71516ebd882b893665042fcb5711425b5c69e8e4fe1d7998829dfba36",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_XianKong.xml",
+      "base": "2f2c00f71516ebd882b893665042fcb5711425b5c69e8e4fe1d7998829dfba36"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Trade/Talk/Talk_ZhengYi.xml",
+      "sha256": "5ce548b351682d9f1232bd3140a55ca9aafdffc669b2fc93724cf1241e5ec52f",
+      "source": "Language/cnpls_easy/Settings/Trade/Talk/Talk_ZhengYi.xml",
+      "base": "5ce548b351682d9f1232bd3140a55ca9aafdffc669b2fc93724cf1241e5ec52f"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv0.xml",
+      "sha256": "69051aa30f1e81a13a560fee58cd8f51fce756d73e8e3c31b4f95d04b26e53f6",
+      "source": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv0.xml",
+      "base": "69051aa30f1e81a13a560fee58cd8f51fce756d73e8e3c31b4f95d04b26e53f6"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv1.xml",
+      "sha256": "8125ec51f31507160299021da47173f783c0623c5c56ac279ebe709e9e7ca282",
+      "source": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv1.xml",
+      "base": "8125ec51f31507160299021da47173f783c0623c5c56ac279ebe709e9e7ca282"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv2.xml",
+      "sha256": "0584e746b6ade668d476afd5d93359dfa69529a28cfc1222914c40894d560e51",
+      "source": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv2.xml",
+      "base": "0584e746b6ade668d476afd5d93359dfa69529a28cfc1222914c40894d560e51"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv3.xml",
+      "sha256": "7fe85c86db105d5d995ca0f77bdf529899fe12ba83cb97242c2e7271eff15714",
+      "source": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv3.xml",
+      "base": "7fe85c86db105d5d995ca0f77bdf529899fe12ba83cb97242c2e7271eff15714"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv4.xml",
+      "sha256": "ee8930b604eb46cf1dd357ae472df43f707c8240efdb0b79178bbca278aaf5b0",
+      "source": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Lv4.xml",
+      "base": "ee8930b604eb46cf1dd357ae472df43f707c8240efdb0b79178bbca278aaf5b0"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_School.xml",
+      "sha256": "9ab199f663dedd43ccfaffdc93750c344bad01cfb08865f8f54aad815cee9d90",
+      "source": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_School.xml",
+      "base": "9ab199f663dedd43ccfaffdc93750c344bad01cfb08865f8f54aad815cee9d90"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Suit.xml",
+      "sha256": "647da0372afe40b0f74601b1ff333877b84e72598f67f29a663d079d82479c52",
+      "source": "Language/cnpls_easy/Settings/Zhen/Node/ZhenNode_Suit.xml",
+      "base": "647da0372afe40b0f74601b1ff333877b84e72598f67f29a663d079d82479c52"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/NodeLevelInfo/nodelevelinfo.xml",
+      "sha256": "df33ace8e07e5b99f8632f0e1cbb9a626ef4f99e30e158868f48d9113fd41734",
+      "source": "Language/cnpls_easy/Settings/Zhen/NodeLevelInfo/nodelevelinfo.xml",
+      "base": "df33ace8e07e5b99f8632f0e1cbb9a626ef4f99e30e158868f48d9113fd41734"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/NodeTypeInfo/nodetypeinfo.xml",
+      "sha256": "b6f3eba014f1081ebc0802b9c6c754ebc53caa7d4ae8cac623de30c06e87c5a9",
+      "source": "Language/cnpls_easy/Settings/Zhen/NodeTypeInfo/nodetypeinfo.xml",
+      "base": "b6f3eba014f1081ebc0802b9c6c754ebc53caa7d4ae8cac623de30c06e87c5a9"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Props/SlotProperty.xml",
+      "sha256": "f0d3a6c687f6de68bb5bc018d0e0f97f652f58e2a9660afd6410a1f18cd0d706",
+      "source": "Language/cnpls_easy/Settings/Zhen/Props/SlotProperty.xml",
+      "base": "f0d3a6c687f6de68bb5bc018d0e0f97f652f58e2a9660afd6410a1f18cd0d706"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Propvalue/PropertyValue.xml",
+      "sha256": "9236cc9310dca66a16fa026dc013d492db4d76cbcee12fcf10b9d46ef77610b4",
+      "source": "Language/cnpls_easy/Settings/Zhen/Propvalue/PropertyValue.xml",
+      "base": "9236cc9310dca66a16fa026dc013d492db4d76cbcee12fcf10b9d46ef77610b4"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Slot/ZhenSlot.xml",
+      "sha256": "d21eb0b465ba2169c4e143bb288d68500af04bb8c76d89ba55c7b925f057e3cc",
+      "source": "Language/cnpls_easy/Settings/Zhen/Slot/ZhenSlot.xml",
+      "base": "d21eb0b465ba2169c4e143bb288d68500af04bb8c76d89ba55c7b925f057e3cc"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/SlotSuit/SlotSuit.xml",
+      "sha256": "e62c6075a1de023a8742146df84a8105ee7331545a5857ed0735f0ffd0f68eb5",
+      "source": "Language/cnpls_easy/Settings/Zhen/SlotSuit/SlotSuit.xml",
+      "base": "e62c6075a1de023a8742146df84a8105ee7331545a5857ed0735f0ffd0f68eb5"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/SlotSuit/SlotSuit_School.xml",
+      "sha256": "57a23df623de0a87d91d929f1f5cdc7a026accbc865343fb7d996237664bbef1",
+      "source": "Language/cnpls_easy/Settings/Zhen/SlotSuit/SlotSuit_School.xml",
+      "base": "57a23df623de0a87d91d929f1f5cdc7a026accbc865343fb7d996237664bbef1"
+    },
+    {
+      "file": "Language/cnpls_easy/Settings/Zhen/Suit/ZhenSuit.xml",
+      "sha256": "363f9fa7c1f458ea7923cb1d3c1dad72c42769db7d2cc95041c4f11ace6a8d23",
+      "source": "Language/cnpls_easy/Settings/Zhen/Suit/ZhenSuit.xml",
+      "base": "363f9fa7c1f458ea7923cb1d3c1dad72c42769db7d2cc95041c4f11ace6a8d23"
+    },
+    {
+      "file": "Language/Config.xml",
+      "sha256": "ed42b218e69455c3bd0bcefa2daab4b7a28c8b8be16db18637aba2a80e935305",
+      "source": "Language/Config.xml",
+      "base": "ed42b218e69455c3bd0bcefa2daab4b7a28c8b8be16db18637aba2a80e935305"
+    },
+    {
+      "file": "Preview.png",
+      "cover": true,
+      "sha256": "8ad3d4ef272c15b6001ee3ac001ea3438e08ff23c1994a0d0240a4797f2f747b"
+    }
+  ]
+}

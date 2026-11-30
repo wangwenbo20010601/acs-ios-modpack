@@ -1,0 +1,712 @@
+{
+  "version": 1,
+  "official_baseline": "https://github.com/GSQStudio/acs1_mods/blob/master/Docs/Settings.rar",
+  "local_character_background_ids": {
+    "117094569": "1717094569",
+    "544538985": "1744538985"
+  },
+  "packages": [
+    {
+      "id": "2613968514",
+      "name": "灵植基础版",
+      "note": "1 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。",
+      "files": [
+        {
+          "input": "Blueprint/678607137/678607137.png",
+          "output": "Blueprint/678607137/678607137.png",
+          "op": "copy",
+          "source_sha256": "a3de8407261b840393e0e2bf03c0a23cae7704ec231a4041403311a4bac52aa3"
+        },
+        {
+          "input": "Blueprint/678607137/Content.json",
+          "output": "Blueprint/678607137/Content.json",
+          "op": "copy",
+          "source_sha256": "38cdd354c8cc7e1fe8d0c4bc943ea78331c4c064d7de40c4651de1001a802bfe"
+        },
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "ac461cd257281815fdc4bdbe68852066c7e5a39e4103921b5ce12a48ffa107a3"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "a3de8407261b840393e0e2bf03c0a23cae7704ec231a4041403311a4bac52aa3"
+        }
+      ]
+    },
+    {
+      "id": "1948565318",
+      "name": "内门大吉五行小别墅",
+      "note": "5 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。",
+      "files": [
+        {
+          "input": "Blueprint/-638757371/-638757371.png",
+          "output": "Blueprint/-638757371/-638757371.png",
+          "op": "copy",
+          "source_sha256": "d8634cde0b441a5b3cee310cd79a92557f66fa7ac2f82308df3678d7b591abfb"
+        },
+        {
+          "input": "Blueprint/-638757371/Content.json",
+          "output": "Blueprint/-638757371/Content.json",
+          "op": "copy",
+          "source_sha256": "753ec2c750c01b9b9eb59fbee3b42e477d6601a52c4272bd2eaa734d8f3c95a6"
+        },
+        {
+          "input": "Blueprint/2049268946/2049268946.png",
+          "output": "Blueprint/2049268946/2049268946.png",
+          "op": "copy",
+          "source_sha256": "9b0b0928b1829eb1c6406ed7e497925888567c78c9a95538d4d6d8143c9d64b6"
+        },
+        {
+          "input": "Blueprint/2049268946/Content.json",
+          "output": "Blueprint/2049268946/Content.json",
+          "op": "copy",
+          "source_sha256": "e6fd3c19b971cf0b0e4cd60b0d4913cde9e631bced8b3963acd6e51518b76024"
+        },
+        {
+          "input": "Blueprint/818867996/818867996.png",
+          "output": "Blueprint/818867996/818867996.png",
+          "op": "copy",
+          "source_sha256": "4bfe7967ed5343819d9c0d2981241c380e0594abf6180df8489498a3a0c1652a"
+        },
+        {
+          "input": "Blueprint/818867996/Content.json",
+          "output": "Blueprint/818867996/Content.json",
+          "op": "copy",
+          "source_sha256": "52cd3d3ea1a2044dec5d39f86700e7a84f42685144883ca9200440b0664f1aac"
+        },
+        {
+          "input": "Blueprint/934906624/934906624.png",
+          "output": "Blueprint/934906624/934906624.png",
+          "op": "copy",
+          "source_sha256": "e525df639a6c4a9302819ec06d24835738158e3c957d95b89caad2b5d9a4ffd1"
+        },
+        {
+          "input": "Blueprint/934906624/Content.json",
+          "output": "Blueprint/934906624/Content.json",
+          "op": "copy",
+          "source_sha256": "cd648e74cb4a3c68e053aa0fb3ba53f8e350f0fbc8ca747a4e86b72f5d7bc96b"
+        },
+        {
+          "input": "Blueprint/995561526/995561526.png",
+          "output": "Blueprint/995561526/995561526.png",
+          "op": "copy",
+          "source_sha256": "744c60252df38946fab5849dccd1ae23e6db96e218de7acd637bbee7e4accf94"
+        },
+        {
+          "input": "Blueprint/995561526/Content.json",
+          "output": "Blueprint/995561526/Content.json",
+          "op": "copy",
+          "source_sha256": "f3bb72d98fc0c90a62652808690a0cb1acc595c1abdb29757f604111a7e5a37d"
+        },
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "cb463b5d177b2fc0aa1fed1d7ba3667877c352847b558ddc982c1d8b06788526"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "744c60252df38946fab5849dccd1ae23e6db96e218de7acd637bbee7e4accf94"
+        }
+      ]
+    },
+    {
+      "id": "1955053699",
+      "name": "神修全五+房",
+      "note": "1 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。",
+      "files": [
+        {
+          "input": "Blueprint/1447741981/1447741981.png",
+          "output": "Blueprint/1447741981/1447741981.png",
+          "op": "copy",
+          "source_sha256": "4e53b7882e78e794e670dbc4edc1a905eb32f0bcb95dac592f1c34fc7984d36b"
+        },
+        {
+          "input": "Blueprint/1447741981/Content.json",
+          "output": "Blueprint/1447741981/Content.json",
+          "op": "copy",
+          "source_sha256": "acf07dec67864d260215774edb1aeac034e8278d8ce8ac21d2e2a583440e93b7"
+        },
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "7879732ee5aae5dea881787b97a40c084ad5f66d75d37c4e9d6746b18c764b8e"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "4e53b7882e78e794e670dbc4edc1a905eb32f0bcb95dac592f1c34fc7984d36b"
+        }
+      ]
+    },
+    {
+      "id": "2313430093",
+      "name": "5格聚灵阵",
+      "note": "1 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。",
+      "files": [
+        {
+          "input": "Blueprint/442102432/442102432.png",
+          "output": "Blueprint/442102432/442102432.png",
+          "op": "copy",
+          "source_sha256": "86544a5bb52c701ec64c637afdfa7c7faa4a831e30ae4959467e0a2efc4ea1f5"
+        },
+        {
+          "input": "Blueprint/442102432/Content.json",
+          "output": "Blueprint/442102432/Content.json",
+          "op": "copy",
+          "source_sha256": "75011b110886de9dcd5ccbfb097561d44166e0defaf444c77311db29b1030d80"
+        },
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "2256ce0889b05c8ae7b99adaebb9be1ef06d8810c82c99bbd15952af4a37d258"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "86544a5bb52c701ec64c637afdfa7c7faa4a831e30ae4959467e0a2efc4ea1f5"
+        }
+      ]
+    },
+    {
+      "id": "2602497992",
+      "name": "功法数值显示",
+      "note": "为手机原秘籍补入 PC 数值注解，按手机版字号和颜色显示；不改解锁和隐藏条件。请勿和其他同秘籍说明包重复启用。",
+      "files": [
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "ceb7dbf3b2bc66215b846caa059e667f7108111124177461d1c26cf43befc65d"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "42c4fa06e1ae9af0d3887e1c0b1c73d53dc0cbde1023c03ce27a8d97fd62efa4"
+        },
+        {
+          "input": "Settings/Esoterica/Esoterica_Gong.xml",
+          "output": "Settings/Esoterica/IOS2602497992_Esoterica_Gong.xml",
+          "op": "annotate-mobile-esoterica",
+          "source_sha256": "15ee736001d5f28550a262e6607dfa0dce398e5e863a0068d124a49883241329"
+        },
+        {
+          "input": "Settings/Esoterica/Esoterica_Gong_DLC_WuDang.xml",
+          "output": "Settings/Esoterica/IOS2602497992_Esoterica_Gong_DLC_WuDang.xml",
+          "op": "annotate-mobile-esoterica",
+          "source_sha256": "36c2e553a2958459e941c6296688fef03dcf4a52eae5803c1cc0a528572de871"
+        },
+        {
+          "input": "Settings/Esoterica/Esoterica_GongLvUp.xml",
+          "output": "Settings/Esoterica/IOS2602497992_Esoterica_GongLvUp.xml",
+          "op": "annotate-mobile-esoterica",
+          "source_sha256": "69b2d626795e495a7ce7634959d35cc27a177414e10719c429f51e9624730738"
+        }
+      ]
+    },
+    {
+      "id": "2599900255",
+      "name": "最优解前期全大吉",
+      "note": "1 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。",
+      "files": [
+        {
+          "input": "Blueprint/-842542233/-842542233.png",
+          "output": "Blueprint/-842542233/-842542233.png",
+          "op": "copy",
+          "source_sha256": "a87982c32bed7ea9773e635d021fc56d6732a54443cc1030790438dbedd9641c"
+        },
+        {
+          "input": "Blueprint/-842542233/Content.json",
+          "output": "Blueprint/-842542233/Content.json",
+          "op": "copy",
+          "source_sha256": "1f4ba19d966b20d8d8ee949b567e8d9b3da89caa94c4232c7ab306c445df9e68"
+        },
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "0e9bc13e46ab9e4f81de601d44be032fa6b7b599dd7bed8e9aa1952a941c0785"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "a87982c32bed7ea9773e635d021fc56d6732a54443cc1030790438dbedd9641c"
+        }
+      ]
+    },
+    {
+      "id": "1947499699",
+      "name": "外门大吉豪华双人",
+      "note": "1 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。",
+      "files": [
+        {
+          "input": "Blueprint/698794017/698794017.png",
+          "output": "Blueprint/698794017/698794017.png",
+          "op": "copy",
+          "source_sha256": "57055402fe4657761946faadb1a25be1120d48d9ec5ea2262d2321d3e96377f5"
+        },
+        {
+          "input": "Blueprint/698794017/Content.json",
+          "output": "Blueprint/698794017/Content.json",
+          "op": "copy",
+          "source_sha256": "cb005de1d1b3c2bcbe1dda2213f585b4587a68ca617d4aac7ede8dfbf76ee515"
+        },
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "c3f245ba3881bda311f0c179aa843a2c1d7f708209af26c7706aeb3f34b329ca"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "57055402fe4657761946faadb1a25be1120d48d9ec5ea2262d2321d3e96377f5"
+        }
+      ]
+    },
+    {
+      "id": "1950156542",
+      "name": "前期基础设施",
+      "note": "19 套建筑蓝图及等名预览，已校验 ID、建筑记录与配图；请在手机建筑蓝图库放置一套验收。",
+      "files": [
+        {
+          "input": "Blueprint/-1028822250/-1028822250.png",
+          "output": "Blueprint/-1028822250/-1028822250.png",
+          "op": "copy",
+          "source_sha256": "310d7987059c910aa19b0079216aad1b769a4e627de8208cae3d8ad49c1ec8da"
+        },
+        {
+          "input": "Blueprint/-1028822250/Content.json",
+          "output": "Blueprint/-1028822250/Content.json",
+          "op": "copy",
+          "source_sha256": "b7c2d64a10af677d2d0943d9dac4639e57f943314c19d03f938b88a04527ab99"
+        },
+        {
+          "input": "Blueprint/-1035220611/-1035220611.png",
+          "output": "Blueprint/-1035220611/-1035220611.png",
+          "op": "copy",
+          "source_sha256": "b5b38cbc1564c3e8545e8a1d4ad6b11e01bcfbd084501acd895e7f8655f5cebd"
+        },
+        {
+          "input": "Blueprint/-1035220611/Content.json",
+          "output": "Blueprint/-1035220611/Content.json",
+          "op": "copy",
+          "source_sha256": "295c85170aa10f48c75d223901c874b7d3cf91d84c7228fe98901c4ddcb4ff03"
+        },
+        {
+          "input": "Blueprint/-1053670927/-1053670927.png",
+          "output": "Blueprint/-1053670927/-1053670927.png",
+          "op": "copy",
+          "source_sha256": "f59aef57111058e610027953d97b6845e8fe7d28077895bb0f19ed0a26d9c19f"
+        },
+        {
+          "input": "Blueprint/-1053670927/Content.json",
+          "output": "Blueprint/-1053670927/Content.json",
+          "op": "copy",
+          "source_sha256": "4705454ab2b6442c8dfd0fc592bcf96666b15b3e9c53a6ace5312acfa7902d34"
+        },
+        {
+          "input": "Blueprint/-1128605744/-1128605744.png",
+          "output": "Blueprint/-1128605744/-1128605744.png",
+          "op": "copy",
+          "source_sha256": "65a8f112bc4457d2cf916de150acc68946b000c09ffb3ecb9297ce2c1e63f86e"
+        },
+        {
+          "input": "Blueprint/-1128605744/Content.json",
+          "output": "Blueprint/-1128605744/Content.json",
+          "op": "copy",
+          "source_sha256": "39b7abc6c84beceaca3530950cb2e9ac4f9255310b0137b9fd69feae1962d623"
+        },
+        {
+          "input": "Blueprint/-1284496202/-1284496202.png",
+          "output": "Blueprint/-1284496202/-1284496202.png",
+          "op": "copy",
+          "source_sha256": "7c52f54961bc370423eb80c793db07a34e2a1af5c52fbc64a45e4d06e2ecf150"
+        },
+        {
+          "input": "Blueprint/-1284496202/Content.json",
+          "output": "Blueprint/-1284496202/Content.json",
+          "op": "copy",
+          "source_sha256": "99005da05c3d65af0155a1260770e7f28a86897894ea58996e8156709304e1be"
+        },
+        {
+          "input": "Blueprint/-1479211684/-1479211684.png",
+          "output": "Blueprint/-1479211684/-1479211684.png",
+          "op": "copy",
+          "source_sha256": "787ede21d4fa357ff39a4d8094eb01bc22e046c36c090b1043b27de5d385be91"
+        },
+        {
+          "input": "Blueprint/-1479211684/Content.json",
+          "output": "Blueprint/-1479211684/Content.json",
+          "op": "copy",
+          "source_sha256": "cb484edb2ccdc17bcc2dce1a537457840ef78aba947b1963ee2bdbee3e2e1480"
+        },
+        {
+          "input": "Blueprint/-1649573372/-1649573372.png",
+          "output": "Blueprint/-1649573372/-1649573372.png",
+          "op": "copy",
+          "source_sha256": "deecfd347c4c7acfe98b013b830799489e1cc3b896d0390bf9864e3ca92d782c"
+        },
+        {
+          "input": "Blueprint/-1649573372/Content.json",
+          "output": "Blueprint/-1649573372/Content.json",
+          "op": "copy",
+          "source_sha256": "9962170ce940703c782bf2c0a0cc134a821c4f1380f2af07db13679f43639657"
+        },
+        {
+          "input": "Blueprint/-2049949434/-2049949434.png",
+          "output": "Blueprint/-2049949434/-2049949434.png",
+          "op": "copy",
+          "source_sha256": "e9a59c6fb466a477d890ca3bebd3daad15b25002823acb3e178cad6de6465f57"
+        },
+        {
+          "input": "Blueprint/-2049949434/Content.json",
+          "output": "Blueprint/-2049949434/Content.json",
+          "op": "copy",
+          "source_sha256": "4cdc13d7c304be2496e6e901cbf4e75cb3bfbd3714d18fde32497a985c0451a6"
+        },
+        {
+          "input": "Blueprint/-402842044/-402842044.png",
+          "output": "Blueprint/-402842044/-402842044.png",
+          "op": "copy",
+          "source_sha256": "f342ad29ca685ea686a043a5fb26eb72ff2c95e7a76b12947521cac2924ca04e"
+        },
+        {
+          "input": "Blueprint/-402842044/Content.json",
+          "output": "Blueprint/-402842044/Content.json",
+          "op": "copy",
+          "source_sha256": "7cfb0ecfd8132eb539fe933971866f52d258d20eb7f66270e72a304254839ee4"
+        },
+        {
+          "input": "Blueprint/-710965238/-710965238.png",
+          "output": "Blueprint/-710965238/-710965238.png",
+          "op": "copy",
+          "source_sha256": "761421ffd3700d5b2fe832c285e64837c1ead5c202fa4c7e2cebf349689618a0"
+        },
+        {
+          "input": "Blueprint/-710965238/Content.json",
+          "output": "Blueprint/-710965238/Content.json",
+          "op": "copy",
+          "source_sha256": "56b37eeb479de2bdb0c8b4a7030e4d544346aec02030144a5d28d1ff5efe0b1b"
+        },
+        {
+          "input": "Blueprint/-790226230/-790226230.png",
+          "output": "Blueprint/-790226230/-790226230.png",
+          "op": "copy",
+          "source_sha256": "3addd6976ee42731874e45abbc6ca1e085293ff2bafd9ef0e13fde0eefa61156"
+        },
+        {
+          "input": "Blueprint/-790226230/Content.json",
+          "output": "Blueprint/-790226230/Content.json",
+          "op": "copy",
+          "source_sha256": "6c11ed3e7f8b227b4541cb02dacbe4d60f84e56e178af7b5f0e5779563f62434"
+        },
+        {
+          "input": "Blueprint/1246247699/1246247699.png",
+          "output": "Blueprint/1246247699/1246247699.png",
+          "op": "copy",
+          "source_sha256": "557c6b862c21c6efac2cdc83a1c0e542ff23786de2100cecf638fa470324980e"
+        },
+        {
+          "input": "Blueprint/1246247699/Content.json",
+          "output": "Blueprint/1246247699/Content.json",
+          "op": "copy",
+          "source_sha256": "f3c0b5502b9d6a33370563da33b24a5776cd35f6e813537ca403d4195b1b1156"
+        },
+        {
+          "input": "Blueprint/1826242327/1826242327.png",
+          "output": "Blueprint/1826242327/1826242327.png",
+          "op": "copy",
+          "source_sha256": "773df370049ab10bdf103460681784cd13fee4bafe7154d87f11e64fad6c2f10"
+        },
+        {
+          "input": "Blueprint/1826242327/Content.json",
+          "output": "Blueprint/1826242327/Content.json",
+          "op": "copy",
+          "source_sha256": "a2f116caafc0e851d1ea8d820dff86ccd110f5cb2dafc49f9c5e656cecccfdc5"
+        },
+        {
+          "input": "Blueprint/272877089/272877089.png",
+          "output": "Blueprint/272877089/272877089.png",
+          "op": "copy",
+          "source_sha256": "26d1fce4ef4d120ae682436583b65af0f483979c49fb18933226be50393abe0b"
+        },
+        {
+          "input": "Blueprint/272877089/Content.json",
+          "output": "Blueprint/272877089/Content.json",
+          "op": "copy",
+          "source_sha256": "6597a7f989192b67863e155af57ba2426c5a35aff24b32e6bcfc845a4feb5140"
+        },
+        {
+          "input": "Blueprint/408186306/408186306.png",
+          "output": "Blueprint/408186306/408186306.png",
+          "op": "copy",
+          "source_sha256": "3183b3d2c7de7a073338e2b12bfb0fa3cab18be18f3b84411b7ade9a84844104"
+        },
+        {
+          "input": "Blueprint/408186306/Content.json",
+          "output": "Blueprint/408186306/Content.json",
+          "op": "copy",
+          "source_sha256": "23aea2e2e0968fc2356c9097f7f4a1169da23259338d26125b42f41f8d58c138"
+        },
+        {
+          "input": "Blueprint/60888981/60888981.png",
+          "output": "Blueprint/60888981/60888981.png",
+          "op": "copy",
+          "source_sha256": "a3b7ccb5bbe5a50fc534bc3c09ff31ccb28d588aabcb88e336e976f12d5b9354"
+        },
+        {
+          "input": "Blueprint/60888981/Content.json",
+          "output": "Blueprint/60888981/Content.json",
+          "op": "copy",
+          "source_sha256": "04c5aaa74fb2654b54bcffbfa9b7abd635f3574e9f154b3cb498d1c206324279"
+        },
+        {
+          "input": "Blueprint/683594223/683594223.png",
+          "output": "Blueprint/683594223/683594223.png",
+          "op": "copy",
+          "source_sha256": "3d215e028ecab30d4ca81df4dee8ffbfd96a01e0ae1005237447c5298e545a8e"
+        },
+        {
+          "input": "Blueprint/683594223/Content.json",
+          "output": "Blueprint/683594223/Content.json",
+          "op": "copy",
+          "source_sha256": "5ef5596565dcb57118e4f942ec6deb7aeee65e78094e98ad161ba56f23a22b84"
+        },
+        {
+          "input": "Blueprint/755131430/755131430.png",
+          "output": "Blueprint/755131430/755131430.png",
+          "op": "copy",
+          "source_sha256": "7ee468c122c825736929a8e727ca2b8e4219d1d97b7d803ce95dc86f208cebd8"
+        },
+        {
+          "input": "Blueprint/755131430/Content.json",
+          "output": "Blueprint/755131430/Content.json",
+          "op": "copy",
+          "source_sha256": "326ea897c0d9d3726fd499b0caba3752f6ac5578203b18949c69fc41cf403641"
+        },
+        {
+          "input": "Blueprint/816669626/816669626.png",
+          "output": "Blueprint/816669626/816669626.png",
+          "op": "copy",
+          "source_sha256": "b055b60c434430541a827021bf52da804597dfbd8e123fcd9ef64b687f04b5cb"
+        },
+        {
+          "input": "Blueprint/816669626/Content.json",
+          "output": "Blueprint/816669626/Content.json",
+          "op": "copy",
+          "source_sha256": "8f0403f55eb5b988d3bce54bdf0f16521bb2e212629aee8141d97730ec6b5a89"
+        },
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "a068d81961950e702277893b40635735bb7c3b72f94bc5306377ccfc25f0ccbc"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "b055b60c434430541a827021bf52da804597dfbd8e123fcd9ef64b687f04b5cb"
+        }
+      ]
+    },
+    {
+      "id": "2034642044",
+      "name": "8个外门工人",
+      "note": "八个轮回者及其成年经历表采用手机目录大小写。请在轮回者选人界面按原名称检查。",
+      "files": [
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "91dfd10814a85043ca2090b0d8ff9ad9edc2e78caddfaf85e7e59fab1632c97b"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "42c4fa06e1ae9af0d3887e1c0b1c73d53dc0cbde1023c03ce27a8d97fd62efa4"
+        },
+        {
+          "input": "Settings/NPC/Backstories/1106920637.txt",
+          "output": "Settings/Npc/Backstories/1106920637.txt",
+          "op": "copy",
+          "source_sha256": "a0a2d3716efa2d7cd3a5235437b3815c5a39952663ee780708ee9de50dc99a7b"
+        },
+        {
+          "input": "Settings/NPC/Backstories/1694852356.txt",
+          "output": "Settings/Npc/Backstories/1694852356.txt",
+          "op": "copy",
+          "source_sha256": "e05bde5a0567cd35fd3930f3e32ef92b36972104f9e07ea473c6e976cd13e831"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/1383782899.txt",
+          "output": "Settings/Npc/Reincarnate/1383782899.txt",
+          "op": "copy",
+          "source_sha256": "6eff3a8855c2c0034fb7239d6b4ed2926d2db0ccf4edad151f6ff2c58091c8a4"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/1481655966.txt",
+          "output": "Settings/Npc/Reincarnate/1481655966.txt",
+          "op": "copy",
+          "source_sha256": "d9dd1c0c50f48fb538fada9dd068e9983ed2a59f629ecce9ee6047c053a1e6ec"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/1611601153.txt",
+          "output": "Settings/Npc/Reincarnate/1611601153.txt",
+          "op": "copy",
+          "source_sha256": "3bf13e4d67d5b5008e94c72dcfd4e53eb21574897347dbb1ed376f63dbf32a34"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/1721631620.txt",
+          "output": "Settings/Npc/Reincarnate/1721631620.txt",
+          "op": "copy",
+          "source_sha256": "9bbfaa715bca759d88fd993cb78a09eed38b26dab4447dc1010c356fdd601aeb"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/187982683.txt",
+          "output": "Settings/Npc/Reincarnate/187982683.txt",
+          "op": "copy",
+          "source_sha256": "21ccda1fb1db661b556b37d718e04fc5042338b4b2b4c003171a143ee0033ebf"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/440251019.txt",
+          "output": "Settings/Npc/Reincarnate/440251019.txt",
+          "op": "copy",
+          "source_sha256": "70c299cf69ac953dc83a4b3cd82917b0461e348afa64e21a49b1157ef42e8335"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/574898054.txt",
+          "output": "Settings/Npc/Reincarnate/574898054.txt",
+          "op": "copy",
+          "source_sha256": "78aeba6c9c391b0ff2737eba8cbb829428df2498e9956bdf9f47aac7b5afca33"
+        },
+        {
+          "input": "Settings/NPC/Reincarnate/813220634.txt",
+          "output": "Settings/Npc/Reincarnate/813220634.txt",
+          "op": "copy",
+          "source_sha256": "762ff28cec5e51537730b657a7d2e2d616cfbadca46d0e3444e5c4f585abb73c"
+        }
+      ]
+    },
+    {
+      "id": "2642099136",
+      "name": "更多的角色名字",
+      "note": "保留手机内置名称及 PC 的额外姓氏和名字，去除重复条目。大名库需验证首次加载耗时。",
+      "files": [
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "11f2226e504d3a5651fbcf0a142210b951de6eba641969f503f5fcd4c011b766"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "42c4fa06e1ae9af0d3887e1c0b1c73d53dc0cbde1023c03ce27a8d97fd62efa4"
+        },
+        {
+          "input": "Settings/Display/NpcName/RaceName/FSuffix.txt",
+          "output": "Settings/Display/NpcName/RaceName/FSuffix.txt",
+          "op": "append-distinct-mobile-names",
+          "source_sha256": "b7964078eccd154868ce49f8c6403051d63d68fc638908133fd74345bb36ec4c"
+        },
+        {
+          "input": "Settings/Display/NpcName/RaceName/MSuffix.txt",
+          "output": "Settings/Display/NpcName/RaceName/MSuffix.txt",
+          "op": "append-distinct-mobile-names",
+          "source_sha256": "4bffe8f74c7e59907c0c38d75e43fd84474b8344ac77463f1ac091e2523fb416"
+        },
+        {
+          "input": "Settings/Display/NpcName/RaceName/Prefix_Human.txt",
+          "output": "Settings/Display/NpcName/RaceName/Prefix_Human.txt",
+          "op": "append-distinct-mobile-names",
+          "source_sha256": "73c772d05f0ef00afcd499f0434b605a6ec6cca9dcf656d73b91cfffec48031d"
+        }
+      ]
+    },
+    {
+      "id": "2546598335",
+      "name": "葵花手册更新",
+      "note": "保留 57 条工坊攻略与原图文引用；请在移动端帮助入口检查图文布局。",
+      "files": [
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "29c9e6f3df1c0fc24a3299a8041826405edb22a592615a378a2974a3d0e0d242"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "8a7f409c972dc6b448a2df44c2edfba31a4c8a022cebf8849bc34070ecbd6749"
+        },
+        {
+          "input": "Settings/Ui/Help/Help.xml",
+          "output": "Settings/Ui/Help/Help.xml",
+          "op": "copy",
+          "source_sha256": "74c637a51ae7a0fa3adfde25841613c7cd847b4e3adebac6b96b8e6112005a47"
+        }
+      ]
+    },
+    {
+      "id": "2952574622",
+      "name": "王萝卜",
+      "note": "保留工坊轮回者及三份身世资料。",
+      "files": [
+        {
+          "input": "Info.json",
+          "output": "Info.json",
+          "op": "metadata",
+          "source_sha256": "dfa3a645e739e2d8940008fe3b7944ac469d94342afc08abed032f7e5c8176b2"
+        },
+        {
+          "input": "Preview.png",
+          "output": "Preview.png",
+          "op": "square-preview",
+          "source_sha256": "42c4fa06e1ae9af0d3887e1c0b1c73d53dc0cbde1023c03ce27a8d97fd62efa4"
+        },
+        {
+          "input": "Settings/Npc/Backstories/117094569.txt",
+          "output": "Settings/Npc/Backstories/117094569.txt",
+          "op": "copy",
+          "source_sha256": "12b36b484d62833f9508b974b93ff8365f6a818e4039456235eb55618abef4b0"
+        },
+        {
+          "input": "Settings/Npc/Backstories/1257104417.txt",
+          "output": "Settings/Npc/Backstories/1257104417.txt",
+          "op": "copy",
+          "source_sha256": "06f93e4eee066e8eb83b8ae9b39b34b7962bd8f770107b938f36ab92268450fe"
+        },
+        {
+          "input": "Settings/Npc/Backstories/544538985.txt",
+          "output": "Settings/Npc/Backstories/544538985.txt",
+          "op": "copy",
+          "source_sha256": "3611c1a05fe8961337b6b150bee197118f04b3ec9fedc42e1a7074b4ef39da54"
+        },
+        {
+          "input": "Settings/Npc/Reincarnate/2105894796.txt",
+          "output": "Settings/Npc/Reincarnate/2105894796.txt",
+          "op": "copy",
+          "source_sha256": "eb6ae41a7b12e563518d15ac02ffaf3218876ad0b5108916c86d6edf7c5e9fbc"
+        }
+      ]
+    }
+  ]
+}

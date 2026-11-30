@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "steam_id": "1803199051",
+  "files": [
+    {
+      "file": "Info.json",
+      "sha256": "337df1b117e7e7c50775c4513d520b0db36e93361157469ee1cc9aecf711e5d5",
+      "parts": [
+        "ew0KICAiTmFtZSI6ICJHcmVhdFBhaW50ZXJNb2JpbGUiLA0KICAiRGlzcGxheU5hbWUiOiAi6LaF57qn56ym5biIfEdyZWF0UGFpbnRlciIsDQogICJEZXNjIjogIlvkvZzogIVdXHJcbiAgICB4ZW5veHVlXHJcblvnroDku4tdXHJcblvkvZzogIVdXG4gICAgeGVub3h1ZVxuW+eugOS7i11cbuS7i+e7je+8mlxu6L+Z5piv5LiA5Liq5Y+v5Lul6ZSB5a6a5b+r6YCf55S756ym5ZOB6LSo55qETW9kXG7mlK/mjIHlhajpg6jplIHlrppcbuaUr+aMgeWNleeLrOmUgeWumlxu5pSv5oyB56ym5L+u56qB56C05pe25YCZ5b+r6YCf55S75pys5ZG956ymXG7orr7lrprojIPlm7TvvJogMC05OTlcbnYyLjXku6XlkI7lj6/ku6Xkv67mlLnngbXnsrnlkozlub3nsrnmiJDlip/njodcbnYzLjLku6XlkI7mlrDlop7kuobkvKrnrKbmqKHmnb/vvIznlLvkvKrnrKbnmoTml7blgJnlj6/ku6XpgInmi6nku7vkvZXnrKbmlofnmoTmsLTljbDjgIJcbnYzLjPku6XlkI7mlrDlop7kuobnrKbmloflk4HotKjpooTmtYvlip/og71cblxuW2lPUyDmnKzlnLDpgILphY1dIOS7juW/q+aNt+mUrui/nuaOpeWZqOaJk+W8gOiuvue9ru+8m+mFjee9ruaUueWtmCBpT1Mg5ri45oiP5YGP5aW944CC55S756ym6Z2i5p2/5L6d6LWW5YaF572u5o6n5Lu277yM6K+35rWL6K+V5b+r5o2355S756ym44CCIiwNCiAgIkF1dGhvciI6ICJYRU5PWFVFIiwNCiAgIlVJUGFja2FnZSI6ICJVSS9HcmVhdFBhaW50ZXIiLA0KICAiRGVwZW5kZW5jaWVzIjogWw0KICAgICJodHRwczovL2dpdGh1Yi5jb20vSmFpLUFDUy9Nb2QtSG90a2V5QWRhcHRlciINCiAgXQ0KfQ0K"
+      ]
+    },
+    {
+      "file": "Preview.png",
+      "cover": true,
+      "sha256": "8ad3d4ef272c15b6001ee3ac001ea3438e08ff23c1994a0d0240a4797f2f747b"
+    },
+    {
+      "file": "Scripts/GreatPainter.lua",
+      "sha256": "a5a42103ec70e9d873f3d88b07f951c695bd23da51a37f50dad7231d2e0cfa7e",
+      "source": "Scripts/GreatPainter.lua",
+      "base": "a3d26c8bf3763c7910017bfc8c671293a17930515c029f54043ac5449f55645c",
+      "parts": [
+        "bG9jYWwgR3JlYXRQYWludGVyID0gR2FtZU1haW46R2V0TW9kKCJHcmVhdFBhaW50ZXIiKTstLeWFiOazqOWGjOS4gOS4quaWsOeahE1PROaooeWdlw0K",
+        [
+          90,
+          1647
+        ],
+        "ICAgIGxvY2FsIHRvdWNoID0gR2FtZU1haW46R2V0TW9kKCJKYWlfSG90a2V5QWRhcHRlciIpDQogICAgaWYgdG91Y2ggYW5kIHRvdWNoLnJlZ2lzdGVyIHRoZW4NCiAgICAgICAgdG91Y2g6cmVnaXN0ZXIoIui2hee6p+espuW4iCIsICLorr7nva7kuI7nu5jnrKYiLCBmdW5jdGlvbigpDQogICAgICAgICAgICBHcmVhdFBhaW50ZXI6T25Ib3RLZXkoIkdyZWF0UGFpbnRlciIsICJkb3duIikNCiAgICAgICAgZW5kKQ0KICAgIGVuZA0K",
+        [
+          1737,
+          8506
+        ],
+        "ICAgIGxvY2FsIHByZWZzID0gQ1MuVW5pdHlFbmdpbmUuUGxheWVyUHJlZnMNCiAgICBzZWxmLkF1dG9TdGFydCA9IHByZWZzLkdldEludCgiQUNTLkdyZWF0UGFpbnRlci5BdXRvU3RhcnQiLCAxKSA9PSAxDQogICAgc2VsZi5Zb3VDdWkgPSBwcmVmcy5HZXRJbnQoIkFDUy5HcmVhdFBhaW50ZXIuWW91Q3VpIiwgMCkgPT0gMQ0KICAgIHNlbGYuTGluZ0N1aSA9IHByZWZzLkdldEludCgiQUNTLkdyZWF0UGFpbnRlci5MaW5nQ3VpIiwgMCkgPT0gMQ0K",
+        [
+          10935,
+          44
+        ],
+        "ICAgIGxvY2FsIHByZWZzID0gQ1MuVW5pdHlFbmdpbmUuUGxheWVyUHJlZnMNCiAgICBwcmVmcy5TZXRJbnQoIkFDUy5HcmVhdFBhaW50ZXIuQXV0b1N0YXJ0Iiwgc2VsZi5BdXRvU3RhcnQgYW5kIDEgb3IgMCkNCiAgICBwcmVmcy5TZXRJbnQoIkFDUy5HcmVhdFBhaW50ZXIuWW91Q3VpIiwgc2VsZi5Zb3VDdWkgYW5kIDEgb3IgMCkNCiAgICBwcmVmcy5TZXRJbnQoIkFDUy5HcmVhdFBhaW50ZXIuTGluZ0N1aSIsIHNlbGYuTGluZ0N1aSBhbmQgMSBvciAwKQ0KICAgIHByZWZzLlNhdmUoKQ0K",
+        [
+          11528,
+          2843
+        ]
+      ]
+    },
+    {
+      "file": "Scripts/window/BetterWindow.lua",
+      "sha256": "0556cfaf6ca555cb0496a281f3d7c347ea1bf32b06e62f82f22ae5e03f4be562",
+      "source": "Scripts/window/BetterWindow.lua",
+      "base": "0556cfaf6ca555cb0496a281f3d7c347ea1bf32b06e62f82f22ae5e03f4be562"
+    },
+    {
+      "file": "Scripts/window/GreatPainter_ConfirmUI.lua",
+      "sha256": "864e74a1195ed39d905dd02b93f5d1a578d548ea8fda571d55fa1b966042e57e",
+      "source": "Scripts/window/GreatPainter_ConfirmUI.lua",
+      "base": "864e74a1195ed39d905dd02b93f5d1a578d548ea8fda571d55fa1b966042e57e"
+    },
+    {
+      "file": "Scripts/window/GreatPainter_MainUI.lua",
+      "sha256": "a1222badf8c6647696ab98321acf1400506cb0389668ef35c8a200b7648d11f0",
+      "source": "Scripts/window/GreatPainter_MainUI.lua",
+      "base": "a1222badf8c6647696ab98321acf1400506cb0389668ef35c8a200b7648d11f0"
+    },
+    {
+      "file": "UI/GreatPainter_fui.bytes",
+      "sha256": "d264d4938a13eaebbf15e4216fdcd377057e9ace16105c30a3d6540629e8027f",
+      "source": "UI/GreatPainter_fui.bytes",
+      "base": "d264d4938a13eaebbf15e4216fdcd377057e9ace16105c30a3d6540629e8027f"
+    }
+  ]
+}

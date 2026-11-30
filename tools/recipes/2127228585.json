@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "steam_id": "2127228585",
+  "files": [
+    {
+      "file": "Info.json",
+      "sha256": "1cdeea8d29265bca110a5a50d20b528c009d6d570748f1634117ea6f8d041606",
+      "parts": [
+        "ew0KICAiTmFtZSI6ICJCb2R5SW5mbyIsDQogICJEaXNwbGF5TmFtZSI6ICLkvZPkv67kv6Hmga/mmL7npLoiLA0KICAiRGVzYyI6ICJb5L2c6ICFXVxyXG4gICAgRFNMTVxyXG5b566A5LuLXVxyXG7lnKjluK7liqnkuK3mmL7npLrkvZPkv67lip/ms5Xnm7jlhbPkv6Hmga9cbuebruWJjeWKn+iDve+8mlxuLeaYvuekuuaJgOacieS9k+S/ruWKn+azleaLpeacieeahOenmOS9k+WPiuWPr+S/ruS5oOatpOenmOS9k+eahOenjeaXj++8jOWMheaLrE1PROWKn+azlVxuLeWIhuagj+aYvuekuuavj+S4quenjeaXj+WPr+S/ruS5oOenmOS9k+WPiuenmOS9k+aJgOmcgOivjeadoVxuXG5baU9TIOacrOWcsOmAgumFjV0g5L+d55WZ5biu5Yqp5p2h55uu55Sf5oiQ6ISa5pys5ZKM6YWN5aWX5biu5Yqp6YWN572u77yb5omT5byA5ri45oiP5biu5Yqp5qOA5p+l5L2T5L+u5ZCE5peP5p2h55uu44CCIiwNCiAgIkF1dGhvciI6ICLlpKfkuJbokL3luZUiLA0KICAiVUlQYWNrYWdlIjogbnVsbCwNCiAgIkRlcGVuZGVuY2llcyI6IG51bGwNCn0NCg=="
+      ]
+    },
+    {
+      "file": "Preview.png",
+      "cover": true,
+      "sha256": "8ad3d4ef272c15b6001ee3ac001ea3438e08ff23c1994a0d0240a4797f2f747b"
+    },
+    {
+      "file": "Scripts/BodyInfo.lua",
+      "sha256": "b13ff7990b985d91f0041dd0b33cf281017505c11de734bfcd525a1855a9f149",
+      "source": "Scripts/BodyInfo.lua",
+      "base": "b13ff7990b985d91f0041dd0b33cf281017505c11de734bfcd525a1855a9f149"
+    },
+    {
+      "file": "Settings/Ui/Help/Help.xml",
+      "sha256": "6956573c107bd5fcb98f69a9b55bf6a8ae52672f796b4f3df307ad86e73ee973",
+      "source": "Settings/Ui/Help/Help.xml",
+      "base": "6956573c107bd5fcb98f69a9b55bf6a8ae52672f796b4f3df307ad86e73ee973"
+    }
+  ]
+}
