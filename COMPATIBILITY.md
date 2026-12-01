@@ -1,16 +1,16 @@
-# iPhone 1.3 模组启用清单
+# iPhone 1.4 模组启用清单
 
-27 项主包内置、5 项主包依赖、1 项可选手机版、26 项独立适配包、1 项手机原生、24 项尚未适配。
+29 项主包内置、5 项主包依赖、1 项可选手机版、25 项独立适配包、1 项手机原生、23 项尚未适配。
 
-**如何确认手机上已经生效**　先在模组商店确认已启用的主包显示 1.3。进地图点建筑，看能否打开「风水详情」。然后打开建筑菜单的蓝图，找「水房+厨房」并预览。最后从快捷键连接器点 5 倍速再切回 1 倍。每一步仅验证相应的那项功能。自制轮回者在新开局选人时按「牛牛」或「王小萝」查找。
+**如何确认手机上已经生效**　确认主包显示 1.4，载入门派后点主界面「倍速 1×」看能否变为 5×，点本门弟子找「极乐设置」「一键击杀小动物」「一键清除杂草」「同图新开」。选一堆普通同材木料点「合并同类」，对照两堆总数量。新开局时在轮回者选人里按「天选者」「牛牛」或「王小萝」查找。
 
 **哪些功能重叠**　启用依赖「极乐世界」后，可从它的设置使用内门自动修炼、带「灵」标签伤势的自动治疗和法宝自动归阵；需要的只是这些动作时，不必重复装三个独立包。
 
 ## 84 项逐项对照
 
-### 主包内可试的功能（18 项）
+### 主包内可试的功能（19 项）
 
-启用 1.3 主包后，在表中所列的场景查看效果。这里只列已打包的实现，尚未逐项在 iPhone 上确认。
+启用 1.4 主包后，在表中所列的场景查看效果。这里只列已打包的实现，尚未逐项在 iPhone 上确认。
 
 | 电脑端启用项 | 交付方式 | 功能和限制 |
 | --- | --- | --- |
@@ -22,7 +22,8 @@
 | [代理点资源仓库上限变为两百万](https://steamcommunity.com/sharedfiles/filedetails/?id=2001663023) | 主包内置 | 进入地图后将六个代理区域的仓储上限至少提高到两百万。 |
 | [符咒可全激活](https://steamcommunity.com/sharedfiles/filedetails/?id=3001553936) | 主包内置 | 选中己方非傀儡角色后补足三个额外激活槽；已获得更多槽位的角色保留原数。 |
 | [混元瓶颈](https://steamcommunity.com/sharedfiles/filedetails/?id=2127747861) | 主包内置 | 四门体修功法增加混元期突破关隘，保留手机原有 DLC 字段；检查混元阶段及突破选项。 |
-| [游戏速度调节器](https://steamcommunity.com/sharedfiles/filedetails/?id=2156300743) | 主包内置 | 在快捷键连接器里点暂停、1、5、10、20、40 或 60 倍；切回 1 倍可恢复。 |
+| [批量击杀](https://steamcommunity.com/sharedfiles/filedetails/?id=3003097557) | 主包内置 | 点本门弟子「一键击杀小动物」按距离依次狩猎本图普通中立野生动物。也可先选弟子再点特定动物。再次点弟子的按钮可取消后续狩猎。 |
+| [游戏速度调节器](https://steamcommunity.com/sharedfiles/filedetails/?id=2156300743) | 主包内置 | 点门派主菜单「倍速」轮换 1、5、10、20、40、60 倍，按钮显示游戏读回的速度。快捷键连接器可选固定档或暂停。系统暂停时预设速度，待游戏恢复生效。 |
 | [门派交易物品增多](https://steamcommunity.com/sharedfiles/filedetails/?id=2998280401) | 主包内置 | 用手机版十三门派贸易表重建每轮 50 种和对应货池数量，保留手机其他字段。 |
 | [超级无极炼体MOD(省时\|友好)](https://steamcommunity.com/sharedfiles/filedetails/?id=2841385581) | 主包内置 | 无极炼体调整词条缓存的抽取权重，保留移动版其余淬体方法及说明。 |
 | [快速淬体MOD](https://steamcommunity.com/sharedfiles/filedetails/?id=2113630052) | 主包内置 | 按手机基础「淬体速度」定义设置上限、基数及医术权重；请用同一体修验证时间变化。 |
@@ -30,10 +31,10 @@
 | [智能代理人](https://steamcommunity.com/sharedfiles/filedetails/?id=2033247609) | 主包内置 | 按手机的 36 个势力事件实现未选择时的默认处理方式，保留手选分支。工坊作者的 F10 长篇帮助页不纳入本重写。 |
 | [自用聚灵1200蒲团3600法座](https://steamcommunity.com/sharedfiles/filedetails/?id=2193903169) | 主包内置 | 普通蒲团和法座设置 1200／3600 的聚灵值和对应范围；检查新造建筑的灵气面板。 |
 | [一键满好感度\|OneClickFavour](https://steamcommunity.com/sharedfiles/filedetails/?id=1954986802) | 主包内置 | 与有江湖身份的人物交流时点「满好感与心防」，也可在地图上点选该人物后使用同名按钮。该人物好感达到 100 并打开心防。 全新 Lua 和预览图，已对照公开接口；待 iPhone 验证。 |
-| 自制轮回者 | 主包内置 | 开局轮回者选人可查找「牛牛」和「王小萝」。内置两人的身世及配套思绪，已处理两处身世编号冲突。 |
+| 自制轮回者 | 主包内置 | 新开局可查找「牛牛」「王小萝」「天选者」。天选者沿用旧档的轮回者编号、角色种子及三段身世。 |
 | 自制建筑蓝图 | 主包内置 | 内置 7 套自制布局及原预览。手机版使用原版小香炉、制药桌，「祖师」为历练管理中心预留空位。 |
 
-### 主包内只实现部分功能或有接口限制的项目（9 项）
+### 主包内只实现部分功能或有接口限制的项目（10 项）
 
 右栏给出手机上可以尝试的动作，以及哪些电脑功能尚缺。
 
@@ -44,9 +45,10 @@
 | [C系列：更多更快的思绪](https://steamcommunity.com/sharedfiles/filedetails/?id=3814476136) | 主包内置 · 部分功能 | 保留移动版 All 种族父模板，将思绪及缓存上限设为 1000，两个保留时长参数设为 200。电脑端 DLL 的思绪生成加速和界面调整尚缺移动实现。 |
 | [C系列：淬体自动选择与计划管理](https://steamcommunity.com/sharedfiles/filedetails/?id=3814435027) | 主包内置 · 部分功能 | 选中己方体修弟子点「淬体计划」，按部位设置词条的累计层数与优先级，每张卡可设 0–3 次重抽。用原版选择方法和精华、开始淬炼，再打开本轮选卡窗口。自动选卡需手机版开放原生窗口接口。已达标部位停止续炼，已付费的余卡如有剩余可手选。电脑端的后台代选尚未移植。 |
 | [斗鱼叁子藏经阁1000倍](https://steamcommunity.com/sharedfiles/filedetails/?id=2058029279) | 主包内置 · 部分功能 | 此功能依赖仅在 PC 版本确认的 WaitMemorySize 字段，iPhone 实际效果待验证。每次入图最多检查 8 次；手机端缺少对应字段、拒绝写入或回读不符时自动停止。 |
-| [移动合并拆分](https://steamcommunity.com/sharedfiles/filedetails/?id=2816773903) | 主包内置 · 部分功能 | 点选地面物品，选择「移动物品」或「拆分一个」，再点可通行的空地。已被占用的物品保持原位。跨堆合并需单独处理，不提供该按钮。 全新 Lua 和预览图，已对照公开接口；待 iPhone 验证。 |
+| [移动合并拆分](https://steamcommunity.com/sharedfiles/filedetails/?id=2816773903) | 主包内置 · 部分功能 | 点目标地面物品 →「合并同类」，同图可合并的同类散堆移入此堆，到上限就停。移动物品或拆分一个后点目标空地。也可从连接器的「移动合并拆分」进入。已占用物品、异材和异品质跳过，易腐或破损物品不能拆分。 |
 | [思绪排序](https://steamcommunity.com/sharedfiles/filedetails/?id=2911313442) | 主包内置 · 部分功能 | 读档后检查化形思绪窗口，存在时订阅打开事件并按游戏内碎片顺序排列；缺少窗口时停用。重复项保留原相对次序，新增未知类型排在末尾。 |
 | [**大师\|FengshuiMaster](https://steamcommunity.com/sharedfiles/filedetails/?id=2607942273) | 主包内置 · 部分功能 | 点选建筑，再点「风水详情」查看建筑和房间的风水等级及数值、房间布局和门派风水等级。逐格五行活性、房间公式和门派分布仍需单独移植。 全新 Lua 和预览图，已对照公开接口；待 iPhone 验证。 |
+| [一键清理](https://steamcommunity.com/sharedfiles/filedetails/?id=2024227751) | 主包内置 · 部分功能 | 点本门弟子或打开连接器「地图工具」点「一键清除杂草」。按原版清理名单处理当前地图的野草、冰草、芦苇和长草，并显示数量。原电脑模组的灰尘、尸体、物品修复等功能尚未纳入。 |
 | [所有掌门心仪之物](https://steamcommunity.com/sharedfiles/filedetails/?id=2143209495) | 主包内置 · 部分功能 | 从快捷键连接器点“了解各派掌门”，读取现有门派掌门喜好。打开闲聊时尝试了解对方资料并提升好感；该项依赖移动端闲聊窗口。 |
 
 ### 已有手机版的主包依赖（5 项）
@@ -56,7 +58,7 @@
 | 电脑端启用项 | 交付方式 | 功能和限制 |
 | --- | --- | --- |
 | [显示格子更多的信息](https://steamcommunity.com/sharedfiles/filedetails/?id=3024067773) | 主包依赖 | 同用途：点选格子显示更多信息，适合触屏。 [移动版 1.0](https://github.com/Jai-ACS/Mod-ShowMoreGridInfo) |
-| [极乐世界20251005](https://steamcommunity.com/sharedfiles/filedetails/?id=3580404988) | 主包依赖 | 极乐世界移动移植；以移动作者列出的功能为准，需要快捷键连接器。 [移动版 1.1](https://github.com/Jai-ACS/Mod-Elysium) |
+| [极乐世界20251005](https://steamcommunity.com/sharedfiles/filedetails/?id=3580404988) | 主包依赖 | 启用极乐世界和快捷键连接器后，点本门弟子「极乐设置」，可调服药、换符、治疗、法宝归阵与置物方案。有可操作对象时再执行相应动作。 [移动版 1.1](https://github.com/Jai-ACS/Mod-Elysium) |
 | [修炼辅助——显示交易价格](https://steamcommunity.com/sharedfiles/filedetails/?id=2613611547) | 主包依赖 | 同用途：门派交易价格显示；移动实现包含切换门派后的刷新。 [移动版 1.0](https://github.com/Jai-ACS/Mod-ShowSectPrices) |
 | [显示功法匹配度](https://steamcommunity.com/sharedfiles/filedetails/?id=2550287524) | 主包依赖 | 同用途：开局功法匹配显示；移动版一次显示五套基础功法。 [移动版 1.1](https://github.com/ilhamfadheel/ShowLawStatsV2) |
 | [加速版迷雾全开](https://steamcommunity.com/sharedfiles/filedetails/?id=2143420308) | 主包依赖 | 同用途：入图驱散迷雾；移动实现速度可能与 PC 加速版不同。 [移动版 1.0](https://github.com/satosiki108/acs_open_all_fog) |
@@ -77,7 +79,7 @@
 | --- | --- | --- |
 | [异界裂缝无视时间](https://steamcommunity.com/sharedfiles/filedetails/?id=1924517687) | 手机原生 | 官方移动版异界裂缝脚本只判探访标志 39、87，不限制日期；不用安装此 PC 覆盖。 |
 
-### 已做成独立包，主包未收录（22 项）
+### 已做成独立包，主包未收录（21 项）
 
 完整包保存在电脑上，要独立导入手机，需要可供游戏读取的仓库地址。下表的重建补丁链接供电脑端使用。
 
@@ -99,7 +101,6 @@
 | [更多的角色名字](https://steamcommunity.com/sharedfiles/filedetails/?id=2642099136) | 独立适配包 · [重建规则](tools/data/data-adaptation-deltas.json) | 保留手机内置名称及 PC 的额外姓氏和名字，去除重复条目。大名库需验证首次加载耗时。 |
 | [体修信息显示](https://steamcommunity.com/sharedfiles/filedetails/?id=2127228585) | 独立适配包 · [重建补丁](tools/recipes/2127228585.json) | 保留帮助条目生成脚本和配套帮助配置；打开游戏帮助检查体修各族条目。 |
 | [修仙辅助——自动治疗](https://steamcommunity.com/sharedfiles/filedetails/?id=2598792597) | 独立适配包 · [重建补丁](tools/recipes/2598792597.json) | 从快捷键连接器点“自动治疗设置”；保留原作者自动治疗逻辑、窗口和存档选项。 内置依赖「极乐世界」已提供自动治疗带「灵」标签的伤势，可先使用其中的对应开关。 |
-| [批量击杀](https://steamcommunity.com/sharedfiles/filedetails/?id=3003097557) | 独立适配包 · [重建补丁](tools/recipes/3003097557.json) | 保留角色操作按钮，并把批量操作的 Alt 组合键接为触控入口；仅在游戏内选择目标后使用。 |
 | [修仙辅助——修炼辅助](https://steamcommunity.com/sharedfiles/filedetails/?id=2600786520) | 独立适配包 · [重建补丁](tools/recipes/2600786520.json) | 从快捷键连接器点“修炼辅助设置”；保留自动修炼和服药。与极乐世界功能重叠，建议先分别测试。 内置依赖「极乐世界」已提供内门自动修炼、调心与服药，可先使用其中的对应开关。 |
 | [更多的种植](https://steamcommunity.com/sharedfiles/filedetails/?id=1823019592) | 独立适配包 · [重建补丁](tools/recipes/1823019592.json) | 保留种植与地图配置；快捷键连接器可点开局傀儡、建造模式和快速工作。开局傀儡会改变存档，按需点。 |
 | [灵石交易处（青花鱼出品）](https://steamcommunity.com/sharedfiles/filedetails/?id=1819929584) | 独立适配包 · [重建补丁](tools/recipes/1819929584.json) | 保留交易所、兑换界面和原作者 FGUI 包；修正参考贴图的路径分隔符。建好交易所后点“兑换”。 |
@@ -117,7 +118,7 @@
 | [轮回者名录](https://steamcommunity.com/sharedfiles/filedetails/?id=3800409131) | 独立适配包 · 部分功能 · [重建补丁](tools/recipes/3800409131.json) | 移除 Steam/Windows 目录扫描。角色清单由游戏已加载的数据生成，来源按原版 ID 与 FromMod 粗分，缺来源标为未知。测试开局左侧入口。 |
 | [超级符师\|GreatPainter](https://steamcommunity.com/sharedfiles/filedetails/?id=1803199051) | 独立适配包 · 部分功能 · [重建补丁](tools/recipes/1803199051.json) | 从快捷键连接器打开设置；配置改存 iOS 游戏偏好。画符面板依赖内置控件，请测试快捷画符。 |
 
-### 目前缺少可启用的移植版（21 项）
+### 目前缺少可启用的移植版（20 项）
 
 这些电脑端功能仍要重写，或需要作者提供可用源码或移动接口。温控有功能相近的可选模组。
 
@@ -140,7 +141,6 @@
 | [真仙存档](https://steamcommunity.com/sharedfiles/filedetails/?id=2084799093) | 尚未适配 | 真仙存档依赖 HardCoreSave.dll 改写桌面存档流程；当前移动版没有已确认的等价扩展入口。 |
 | [淬体效果重置](https://steamcommunity.com/sharedfiles/filedetails/?id=2114476561) | 尚未适配 | BodyLabelReroll.luac 是编译文件，淬体效果重置的对象筛选与费用逻辑没有明文。 |
 | [拍卖加速](https://steamcommunity.com/sharedfiles/filedetails/?id=2138467004) | 尚未适配 | 拍卖加速只有 AuctionSpeedUp.dll。公开的拍卖数据定义描述拍品和出价；没有找到可调消息等待时长的游戏公开接口。 |
-| [一键清理](https://steamcommunity.com/sharedfiles/filedetails/?id=2024227751) | 尚未适配 | QFCleaner.luac 是编译文件；清理边界及保留规则无可读实现，贸然重写会误删地图物品。 |
 | [高级整理 BetterSort](https://steamcommunity.com/sharedfiles/filedetails/?id=2009186218) | 尚未适配 | BetterSort.dll 提供核心整理逻辑；没有明文筛选、合堆与搬运规则。 |
 | [批量操作](https://steamcommunity.com/sharedfiles/filedetails/?id=1866576765) | 尚未适配 | 批量选择、数量、绘符与操作窗口主要是编译 Lua，需在移动端实现多选流程与触控窗口。 |
 | [自动搬运弥留/尸体](https://steamcommunity.com/sharedfiles/filedetails/?id=1873789439) | 尚未适配 | 自动搬运、弥留与尸体规则和设置窗口均为编译 Lua，需重新实现条件、工作队列与目标选择。 |

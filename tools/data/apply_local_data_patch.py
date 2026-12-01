@@ -101,6 +101,12 @@ def build(item, args, root, mapping):
             write_json(dest,dict(Name=name,DisplayName=item['name'],Desc=old.get('Desc','')+'\n移动适配：'+item['note'],Author=old.get('Author') or '未署名',UIPackage=None,Dependencies=None))
         elif op=='square-preview':
             preview(inp,dest,mid)
+        elif op=='restore-character-row':
+            lines=inp.read_text('utf-8-sig').splitlines()
+            restored=record['row']
+            if '\r' in restored or '\n' in restored or len(lines[0].split('\t'))!=len(restored.split('\t')):
+                raise ValueError('Invalid restored character row')
+            dest.write_bytes(('\n'.join(lines[:-1]+[restored])+'\n').encode('utf-8-sig'))
         elif op=='replace-background-ids':
             rows=inp.read_text('utf-8-sig').splitlines(keepends=True)
             text=''.join(re.sub(r'(?<![^\t\r\n])(?:'+'|'.join(mapping)+r')(?![^\t\r\n])',lambda m:mapping[m.group()],row) for row in rows)
