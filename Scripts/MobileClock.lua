@@ -1,5 +1,5 @@
 local clock = GameMain:GetMod("MobileClock")
-local rates = {1, 5, 10, 20, 40, 60}
+local rates = {1, 5, 10, 15, 20, 25, 40, 60}
 local hud, nextCheck
 
 local function caption(game)
