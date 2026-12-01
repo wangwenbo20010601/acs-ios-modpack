@@ -1,7 +1,7 @@
 local mod = GameMain:GetMod("TouchStackMove")
 local event = CS.XiaWorld.g_emEvent.SelectItem
 local pending, deferred
-local bulk
+local bulk, lastSingle
 local session = 0
 
 -- The mobile client can expose quantities as XiaWorld.JInt/JFloat. Its stock
@@ -111,14 +111,38 @@ local function restore(piece, map, origin)
     end
 end
 
+-- Use the same native count, ling and disposal operations as Map.DropItem,
+-- but address this exact stack. DropItem itself can search surrounding tiles.
+local function credit(target, piece, count, manager)
+    local before = numberField(target, "Count")
+    local energy = numberField(piece, "LingV")
+    local _, why = pcall(target.ChangeCount, target, before + count, false)
+    if numberField(target, "Count") ~= before + count then error(why or "目标堆数量未增加") end
+    -- An event listener may throw after ChangeCount has applied the change.
+    -- Carry on exactly once if its postcondition holds.
+    local oldEnergy = numberField(target, "LingV")
+    local added, reason = pcall(target.AddLing, target, energy, 0)
+    if not added and numberField(target, "LingV") == oldEnergy and energy ~= 0 then
+        target:ChangeCount(before, false)
+        error(reason)
+    end
+    manager:RemoveThing(piece, false, false)
+    assert(not piece.IsValid or manager:FindThingByID(numberField(piece, "ID")) ~= piece, "来源物品仍存在")
+end
+
 local function transfer(map, source, count, key, target)
-    -- Resolve every entry point before changing the source. DropItem performs the game's
-    -- stack transfer, including its spiritual energy and the removal of an emptied source.
+    -- Resolve required bridge methods before picking up or splitting the donor.
     local origin = numberField(source, "Key")
     local before = target and numberField(target, "Count")
     local whole = count == numberField(source, "Count")
     assert(type(source.SetPostion) == "function", "缺少放置接口 SetPostion")
-    if not whole or target then assert(type(map.DropItem) == "function", "缺少落地接口 DropItem") end
+    local manager = CS.XiaWorld.ThingMgr.Instance
+    if target then
+        assert(type(target.ChangeCount) == "function" and type(target.AddLing) == "function"
+            and type(manager.RemoveThing) == "function", "缺少定向合堆接口")
+        numberField(source, "LingV")
+        numberField(target, "LingV")
+    end
     if whole then
         assert(type(source.PickUp) == "function", "缺少拾起接口 PickUp")
     else
@@ -152,8 +176,9 @@ local function transfer(map, source, count, key, target)
             end
         end
         if target then
-            local received = map:DropItem(piece, key, false, false, false, false, 0, false, true, nil)
-            assert(received == target and numberField(target, "Count") == before + count)
+            assert(itemAt(map, key) == target and available(target, map) and compatible(piece, target)
+                and numberField(target, "Count") == before, "目标堆已变动")
+            credit(target, piece, count, manager)
         else
             piece:SetPostion(key, false, true, true, true)
             assert(onGround(piece, map) and numberField(piece, "Key") == key)
@@ -166,20 +191,27 @@ local function transfer(map, source, count, key, target)
         local manager = CS.XiaWorld.ThingMgr.Instance
         if piece and piece.IsValid and manager:FindThingByID(numberField(piece, "ID")) == piece then
             if piece.AtG or numberField(piece, "Count") ~= count then return false, "目标已收到物品，但来源状态不明，请核对两堆数量" end
-            -- DropItem has already credited this many units. Finish only its pending disposal.
+            -- The original recipient already holds these units. Finish only the pending disposal.
             manager:RemoveThing(piece, false, false)
+            if piece.IsValid and manager:FindThingByID(numberField(piece, "ID")) == piece then
+                return false, "目标已收到物品，原堆未能销毁，请核对数量。"
+            end
         end
         return true
     end
     if target and numberField(target, "Count") ~= before then
         return false, "目标数量发生部分变化，请核对两堆数量"
     end
-    if expiry ~= nil and not target and piece and piece ~= source and piece.IsValid and not piece.AtG
+    if (target or expiry ~= nil) and piece and piece ~= source and piece.IsValid and not piece.AtG
         and numberField(piece, "Count") == count and numberField(source, "Count") == sourceCount - count
         and groundItem(source, map) and numberField(source, "Key") == origin then
         -- Put the fragment back into its original stack (including its ling).
         -- Native combine keeps that stack's original expiration and condition.
-        pcall(map.DropItem, map, piece, origin, false, false, false, false, 0, false, true, nil)
+        if target then
+            pcall(credit, source, piece, count, manager)
+        else
+            pcall(map.DropItem, map, piece, origin, false, false, false, false, 0, false, true, nil)
+        end
         if numberField(source, "Count") == sourceCount then
             local manager = CS.XiaWorld.ThingMgr.Instance
             if piece.IsValid and not piece.AtG and manager:FindThingByID(numberField(piece, "ID")) == piece then
@@ -212,54 +244,70 @@ local function matchingIds(map, name)
     return snapshot
 end
 
-local function merge(target, map, selectedIds, first, job)
+local function merge(target, map, selectedIds, job)
     local snapshot = selectedIds or matchingIds(map, target.def.Name)
     local moved, stacks = 0, 0
     local food = perishable(target)
-    local earlier, tooFarApart, oversized, usesEarlierExpiry = false, false, false, false
-    for index = first or 1, #snapshot do
+    local earlier, tooFarApart, usesEarlierExpiry = false, false, false
+    local key = numberField(target, "Key")
+    for index = 1, #snapshot do
         if job then job.step() end
         local id = snapshot[index]
-        if not available(target, map) then break end
+        if not available(target, map) or numberField(target, "Key") ~= key then
+            return "目标堆已离开所选格或被占用，已合入 "..moved.." 个，操作已停止。"
+        end
         local room = numberField(target.def, "MaxStack") - numberField(target, "Count")
         if room <= 0 then break end
         local item = groundItem(CS.XiaWorld.ThingMgr.Instance:FindThingByID(id), map)
         if available(item, map) and compatible(item, target)
             and not map.Things:GetThingAtGrid(numberField(item, "Key"), CS.XiaWorld.g_emThingType.Building) then
             local count = math.min(room, numberField(item, "Count"))
-            -- RotStartDay is remaining simulation time. Native stacking keeps the target's
-            -- clock. Absorbing a fresher whole stack into an older one cannot renew its shelf life.
+            -- Compare remaining time (in simulation seconds), never a displayed rounded day.
             local sourceClock = food and numberField(item, "RotStartDay")
             local targetClock = food and numberField(target, "RotStartDay")
             if food and (math.abs(sourceClock - targetClock) >= 600
                 or (sourceClock <= 0) ~= (targetClock <= 0)) then
                 -- Game definitions initialize DaysToRotStart * 600 simulation seconds.
                 tooFarApart = true
-            elseif food and sourceClock < targetClock then
-                earlier = true
-            elseif food and count < numberField(item, "Count") then
-                oversized = true
-            elseif (count == numberField(item, "Count") or canDivide(item)) and map:GirdCanDrop(numberField(target, "Key"), count, item.def, false, nil) then
-                local shortens = food and sourceClock > targetClock
-                local done, err = transfer(map, item, count, numberField(target, "Key"), target)
-                if not done then
-                    if job then error(failure("转移下一堆", err), 0) end
-                    return "已合并 "..moved.." 个。"..failure("转移下一堆", err)
+            elseif (count == numberField(item, "Count") or canDivide(item))
+                and map:GirdCanDrop(key, count, item.def, false, nil) then
+                -- Keep the earliest expiry at the anchor, including when it is newer.
+                local shortens = food and sourceClock ~= targetClock
+                local shortenTarget = food and sourceClock < targetClock
+                local oldExpiry = shortenTarget and target.RotStartDay
+                local writable = not shortenTarget or pcall(copyExpiry, target, item.RotStartDay)
+                if writable then
+                    local before = numberField(target, "Count")
+                    local called, done, err = pcall(transfer, map, item, count, key, target)
+                    if not called or not done then
+                        if not called then err = done end
+                        if shortenTarget and numberField(target, "Count") == before then copyExpiry(target, oldExpiry) end
+                        if job then error(failure("转移下一堆", err), 0) end
+                        return "已合并 "..moved.." 个。"..failure("转移下一堆", err)
+                    end
+                    if job then job.moved = job.moved + count end
+                    moved, stacks = moved + count, stacks + 1
+                    usesEarlierExpiry = usesEarlierExpiry or shortens
+                else
+                    earlier = true
                 end
-                if job then job.moved = job.moved + count end
-                moved, stacks = moved + count, stacks + 1
-                usesEarlierExpiry = usesEarlierExpiry or shortens
             end
         end
     end
     if moved == 0 and numberField(target, "Count") < numberField(target.def, "MaxStack") then
-        if earlier then return "有更早到期的同类物品。请点剩余保鲜时间最短的一堆，再选「合并同类」。" end
+        if earlier then return "此版本未能保留较早的到期时间，相应物品留在原处。" end
         if tooFarApart then return "两堆的新鲜程度相差较大。只合并腐朽状态相同、剩余保鲜时间相差不足一个游戏日的物品。" end
-        if oversized then return "该堆剩余容量放不下另一整堆。易腐物品仅支持整堆合入。" end
         return "没有可合并的物品。需要另一堆同种、同主料、同品质、同耐久且空闲的地面物品。"
     end
-    local result = "从 "..stacks.." 堆合入 "..moved.." 个，当前 "..numberField(target, "Count").." / "..numberField(target.def, "MaxStack").."。"
-    if usesEarlierExpiry then result = result.."\n保鲜时间沿用目标堆，差值不足一个游戏日。" end
+    local location = "所选物品原格"
+    local ok, coords = pcall(function()
+        local p = GridMgr:Key2P(key)
+        return numberValue(p[0], "x")..", "..numberValue(p[1], "y")
+    end)
+    if ok then location = location.."（"..coords.."）" end
+    local result = location.."从 "..stacks.." 堆合入 "..moved.." 个，当前 "..numberField(target, "Count").." / "..numberField(target.def, "MaxStack").."。"
+    if numberField(target, "Count") >= numberField(target.def, "MaxStack") then result = result.." 目标堆已满。" end
+    if usesEarlierExpiry then result = result.." 保鲜时间采用较早的到期时间。" end
     return result
 end
 
@@ -277,43 +325,40 @@ function mod:SnapshotSelected(map, selection)
     return ids
 end
 
-local function mergeSelection(job, ids)
-    local map, manager = job.map, CS.XiaWorld.ThingMgr.Instance
-    local groups = {}
-    for _, id in ipairs(ids) do
-        job.step()
-        local item = groundItem(manager:FindThingByID(id), map)
-        if available(item, map) and stackable(item)
-            and not map.Things:GetThingAtGrid(numberField(item, "Key"), CS.XiaWorld.g_emThingType.Building) then
-            local count = numberField(item, "Count")
-            if count < numberField(item.def, "MaxStack") then
-                local stuff = item.StuffDef
-                local key = item.def.Name.."\0"..(stuff and stuff.Name or "")
-                local group = groups[key] or {}
-                groups[key] = group
-                group[#group + 1] = {id = id, count = count,
-                    expiry = perishable(item) and numberField(item, "RotStartDay") or 0}
-            end
-        end
+local function beginMerge(ids, map, target)
+    local key = numberField(target, "Key")
+    if not available(target, map) or not stackable(target)
+        or not map:GirdCanDrop(key, 1, target.def, false, nil) then
+        notify("所选目标堆不可用或已满，其余物品留在原处。")
+        return
     end
-    for _, group in pairs(groups) do
-        -- Prefer earlier expiry, then the fullest stack. Never reconsider a finished target as a donor.
-        table.sort(group, function(a, b)
-            if a.expiry ~= b.expiry then return a.expiry < b.expiry end
-            if a.count ~= b.count then return a.count > b.count end
-            return a.id < b.id
-        end)
-        local groupIds = {}
-        for i, row in ipairs(group) do groupIds[i] = row.id end
-        for i = 1, #groupIds - 1 do
-            job.step()
-            local target = groundItem(manager:FindThingByID(groupIds[i]), map)
-            if available(target, map) and stackable(target)
-                and numberField(target, "Count") < numberField(target.def, "MaxStack")
-                and not map.Things:GetThingAtGrid(numberField(target, "Key"), CS.XiaWorld.g_emThingType.Building)
-                and map:GirdCanDrop(numberField(target, "Key"), 1, target.def, false, nil) then
-                merge(target, map, groupIds, i + 1, job)
-            end
+    if numberField(target, "Count") >= numberField(target.def, "MaxStack") then
+        notify("所选目标堆已满，其余物品留在原处。")
+        return
+    end
+    pending, deferred = nil, nil
+    local job, budget = {map = map, moved = 0}, 0
+    job.step = function()
+        budget = budget + 1
+        if budget > 40 then budget = 1; coroutine.yield() end
+    end
+    job.thread = coroutine.create(function()
+        if not available(target, map) or numberField(target, "Key") ~= key then return "目标堆已变动，合并已取消。" end
+        return merge(target, map, ids, job)
+    end)
+    bulk = job
+end
+
+-- Only a confirmed, individually selected object can establish an anchor.
+-- CurSelectThing is the first list entry even after an unanchored box select.
+local function observeSelection(map, selection)
+    local count = selection and numberField(selection, "Count") or 0
+    if count < 2 then
+        local item = count == 1 and selection[0]
+        if item and item.IsValid and item.AtG and item.ThingType == CS.XiaWorld.g_emThingType.Item and item.map == map then
+            lastSingle = item
+        else
+            lastSingle = nil
         end
     end
 end
@@ -323,15 +368,36 @@ function mod:MergeSelected(ids, map)
     if map ~= CS.XiaWorld.World.Instance.map or not ids or #ids < 2 then
         notify("请在当前地图选择至少两堆地面物品。"); return
     end
-    pending, deferred = nil, nil
-    local job, budget = {map = map, moved = 0}, 0
-    -- Yield only between complete operations so large selections can span frames.
-    job.step = function()
-        budget = budget + 1
-        if budget > 40 then budget = 1; coroutine.yield() end
+    local members = {}
+    for _, id in ipairs(ids) do members[id] = true end
+    if lastSingle and lastSingle.IsValid and lastSingle.map == map and members[numberField(lastSingle, "ID")] then
+        beginMerge(ids, map, lastSingle)
+        return
     end
-    job.thread = coroutine.create(function() mergeSelection(job, ids) end)
-    bulk = job
+    local request = {}
+    pending, deferred = request, nil
+    local function targetAt(m, k)
+        if request ~= pending or map ~= m or map ~= CS.XiaWorld.World.Instance.map or not validKey(m, k) then return end
+        local item = itemAt(m, k)
+        if item and members[numberField(item, "ID")] and available(item, m) and stackable(item) then return item end
+    end
+    world:EnterUILuaMode("TableCtrl", {
+        KC = "Item|InLight", HeadMsg = "点框选范围内要保留的那一堆，物品将合入该格", Self = request,
+        Check = function(_, m, k)
+            local ok, target = pcall(targetAt, m, k)
+            if ok and target then return true end
+            return false, "请点刚才选中的一堆可堆叠物品。"
+        end,
+        Apply = function(_, m, k)
+            if pending ~= request then return end
+            local ok, err = pcall(function()
+                local target = targetAt(m,k)
+                pending = nil
+                if target then beginMerge(ids, m, target) else notify("目标堆已变化，请重新框选。") end
+            end)
+            if not ok then pending = nil; notify(failure("选择合并目标", err)) end
+        end
+    })
 end
 
 local function destination(action, map, key)
@@ -364,12 +430,15 @@ function mod:Run(kind, item, buttonSession)
     local stage = "读取选中物品"
     local ok, message = pcall(function()
         local map = CS.XiaWorld.World.Instance.map
-        if kind == "merge" and buttonSession ~= nil then
+        if kind == "merge" and (buttonSession ~= nil or item == nil) then
             local picker = CS.XiaWorld.UILogicMode_Select
             local selection = picker and picker.Instance and picker.Instance.SelectThings
             if selection and numberField(selection, "Count") > 1 then
                 self:MergeSelected(self:SnapshotSelected(map, selection), map)
                 return
+            elseif buttonSession ~= nil and selection and (numberField(selection, "Count") ~= 1
+                or numberField(selection[0], "ID") ~= item) then
+                return "物品选择已变化，请重新点选目标堆。"
             end
         end
         if type(item) == "number" then
@@ -490,16 +559,18 @@ function mod:OnRender()
             bulk = nil
             if not ok then
                 notify("已确认合入 "..job.moved.." 个。"..failure("处理所选物品", err))
-            elseif job.moved > 0 then
-                notify("已在所选范围内合入 "..job.moved.." 个物品。")
             else
-                notify("所选范围内没有能合并的空闲物品。请检查原料、品质、剩余容量及食物保鲜时间。")
+                notify(err or "此次合并已结束。")
             end
         end
         return
     end
     local request = deferred
-    if not request then return end
+    if not request then
+        local picker = CS.XiaWorld.UILogicMode_Select
+        if picker and picker.Instance then observeSelection(CS.XiaWorld.World.Instance.map, picker.Instance.SelectThings) end
+        return
+    end
     deferred = nil
     if request.map ~= CS.XiaWorld.World.Instance.map then return end
     if request.item then self:Run(request.kind, request.item); return end
@@ -509,6 +580,8 @@ end
 
 local function decorate(_, item)
     if not item or not item.IsValid then return end
+    local picker = CS.XiaWorld.UILogicMode_Select
+    if picker and picker.Instance then observeSelection(item.map, picker.Instance.SelectThings) end
     for _, b in ipairs(buttons) do
         item:RemoveBtnData(b[1])
         local cmd = string.format("GameMain:GetMod('TouchStackMove'):Run('%s',%d,%d)", b[2], numberField(item, "ID"), session)
@@ -521,7 +594,7 @@ function mod:OnEnter()
     GameMain:GetMod("_Event"):RegisterEvent(event, decorate, self)
 end
 function mod:OnLeave()
-    bulk = nil
+    bulk, lastSingle = nil, nil
     session = session + 1
     pending, deferred = nil, nil
     GameMain:GetMod("_Event"):UnRegisterEvent(event, self)

@@ -29,17 +29,23 @@ function items:List(category)
     return groups[category] or {}
 end
 
+local function numeric(value)
+    if type(value) == "number" then return value end
+    if type(value) == "table" or type(value) == "userdata" then
+        local ok, n = pcall(Lib.ToNumber, value)
+        if ok and type(n) == "number" then return n end
+    end
+end
+
 local function placement(map,anchor)
-    local key
-    if type(anchor)=="number" then
-        key=anchor
-    elseif anchor then
+    local key = numeric(anchor)
+    if not key and anchor then
         if not anchor.IsValid or anchor.map~=map or not anchor.IsPlayerThing then
             return nil,"请重新选择当前地图上的本门弟子或建筑。"
         end
-        key=anchor.Key
-    else
-        key=map.BornCenter
+        key=numeric(anchor.Key)
+    elseif not anchor then
+        key=numeric(map.BornCenter)
     end
     if type(key)~="number" or key<=0 or key~=math.floor(key)
         or not map:KeyVaild(key) or map:IsInDark(key,true) then
@@ -52,12 +58,13 @@ local function countDrops(map,def,drops)
     -- dispersed=true makes the engine return *new* stacks, not pre-existing
     -- stacks whose final Count may include items the player already owned.
     local total,seen=0,{}
-    for i=0,drops.Count-1 do
+    for i=0,numeric(drops.Count)-1 do
         local t=drops[i]
-        if not (t and t.IsValid and t.AtG and t.map==map and t.def==def and t.Count>0
-            and not seen[t.ID] and map.Things:GetItemAtGrid(t.Key)==t) then return nil end
-        seen[t.ID]=true
-        total=total+t.Count
+        if not (t and t.IsValid and t.AtG and t.map==map and t.def==def) then return nil end
+        local id, count = numeric(t.ID), numeric(t.Count)
+        if not id or seen[id] or not count or count<=0 or map.Things:GetItemAtGrid(numeric(t.Key))~=t then return nil end
+        seen[id]=true
+        total=total+count
     end
     return total
 end
@@ -77,7 +84,8 @@ local function spawn(id,count,anchor)
     local key,why=placement(map,anchor)
     if not key then return false,why end
     local def=engine.ThingMgr.Instance:GetDef(g_emThingType.Item,id,false)
-    if not def or def.Name~=id or type(def.MaxStack)~="number" or def.MaxStack<1 then
+    local limit = def and numeric(def.MaxStack)
+    if not def or def.Name~=id or not limit or limit<1 then
         return false,"当前游戏没有可用的「"..row.name.."」物品定义。"
     end
     -- Native generation searches nearby cells, splits at the modded stack cap,

@@ -1,5 +1,6 @@
 local replay = GameMain:GetMod("ACSMapReplay")
 local title = "同图新开"
+local shortcut = "ACSMapReplayShow"
 
 -- IDs from the mobile game's Settings/World/Immortal/Constraint/Env.xml.
 -- Prefer the live selector so a mod adding a terrain can supply its own name.
@@ -9,12 +10,17 @@ local groups = {
     {key="DAnimal", label="初始灵兽", options={{"NoDAnimal","无"},{"Fei","蜚"},{"Lushu","鹿蜀"}}}
 }
 
+local function numeric(value)
+    if type(value) == "number" then return value end
+    if value ~= nil then return Lib.ToNumber(value) end
+end
+
 local function sizeText(size)
     local names = {"小","中","大"}
     local ok, name = pcall(function()
         local sizes = CS.XiaWorld.GameDefine.MAPSIZES
-        for i=0,math.min(3,sizes.Length)-1 do
-            if sizes[i]==size then return names[i+1] end
+        for i=0,math.min(3,numeric(sizes.Length))-1 do
+            if numeric(sizes[i])==size then return names[i+1] end
         end
     end)
     local dimensions = tostring(size).." × "..tostring(size)
@@ -26,7 +32,7 @@ local function selectedName(group)
     local ok, selector = pcall(function() return mgr.IConstraints:GetDef(group.key) end)
     local choices = {}
     if ok and selector and selector.Selector then
-        for i=0,selector.Selector.Count-1 do
+        for i=0,numeric(selector.Selector.Count)-1 do
             local id = selector.Selector[i]
             local option = mgr.IConstraints:GetDef(id)
             choices[#choices+1] = {id,option and option.DisplayName or id}
@@ -61,7 +67,7 @@ local function readMap()
         end
         return nil,"请回到常规开局的门派主地图。战斗、教学和自定义场景可能使用预制地图。"
     end
-    local seed, size = map.Seed, map.Size
+    local seed, size = map.Seed, numeric(map.Size)
     if type(seed)~="string" or seed=="" or type(size)~="number" or size<=0 then
         return nil,"这张地图没有记录可复用的种子或尺寸。"
     end
@@ -97,15 +103,33 @@ function replay:Show()
     world:ShowMsgBox(details.."\n\n"..hint.."回主菜单点「新游戏」，编辑「地图环境」，点「地图种子」输入原文并确认，选择相同尺寸和环境。重新选人并使用新存档名。",title)
 end
 
-local function attach(_, npc)
-    if not npc or not npc.IsValid or npc.IsDeath or not npc.IsPlayerThing then return end
-    npc:RemoveBtnData(title)
-    npc:AddBtnData(title,"res/Sprs/ui/icon_hand","GameMain:GetMod('ACSMapReplay'):Show()",
-        "复制当前门派主地图种子，查看新开局需要的环境参数。",nil)
+-- Older releases attached this action to characters. Remove it when an old
+-- character is selected, including characters restored from a previous save.
+local function clearLegacyButton(_, npc)
+    if npc and npc.IsValid then npc:RemoveBtnData(title) end
 end
+
+function replay:OnSetHotKey()
+    return {{ID=shortcut, Name=title, Type="Mod", InitialKey1="", InitialKey2="", IgnoreCombinationkeys=""}}
+end
+
+function replay:OnHotKey(id, state)
+    if id == shortcut and state == "down" then self:Show() end
+end
+
 function replay:OnEnter()
-    GameMain:GetMod("_Event"):RegisterEvent(g_emEvent.SelectNpc,attach,self)
+    GameMain:GetMod("_Event"):RegisterEvent(g_emEvent.SelectNpc, clearLegacyButton, self)
+    local menu = GameMain:GetMod("Jai_HotkeyAdapter", true)
+    if menu and type(menu.register) == "function" then
+        menu:register("地图工具", title, function()
+            local windows = GameMain:GetMod("Windows", true)
+            local picker = windows and windows:GetWindow("ModListWindow")
+            if picker and picker.window and picker.window.isShowing then picker:Hide() end
+            self:Show()
+        end)
+    end
 end
+
 function replay:OnLeave()
-    GameMain:GetMod("_Event"):UnRegisterEvent(g_emEvent.SelectNpc,self)
+    GameMain:GetMod("_Event"):UnRegisterEvent(g_emEvent.SelectNpc, self)
 end

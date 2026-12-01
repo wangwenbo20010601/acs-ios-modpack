@@ -44,6 +44,15 @@ local function produce(s, item, count, anchor)
     s.note=ok and (msg or (done and "物品已添加。" or "物品未添加。")) or "添加中断，请先核对地图上的物品数量。"
     s.page="itemResult"
 end
+local function freeTile(map,key)
+    if type(key)~="number" then
+        local ok,n=pcall(Lib.ToNumber,key)
+        if not ok or type(n)~="number" then return nil end
+        key=n
+    end
+    if map:KeyVaild(key) and not map:IsInDark(key,true) and not map.Things:GetItemAtGrid(key) then return key end
+end
+
 local function chooseTile(s)
     local task={map=s.map, item=s.item, count=s.count, state=s, readyAt=now()+0.30}
     window:Hide()
@@ -53,12 +62,13 @@ local function chooseTile(s)
             Self=task, KC="Walkable|InLight", HeadMsg="点地图上要放置物品的可通行空地",
             Check=function(t,m,k)
                 if pick~=t or m~=t.map or m~=mapNow() or not ready(t) then return false end
-                return m:KeyVaild(k) and not m:IsInDark(k,true) and not m.Things:GetItemAtGrid(k)
+                return freeTile(m,k)~=nil
             end,
             Apply=function(t,m,k)
                 if pick~=t or m~=t.map or m~=mapNow() or not ready(t) then return end
                 pick=nil
-                if not m:KeyVaild(k) or m:IsInDark(k,true) or m.Things:GetItemAtGrid(k) then
+                k=freeTile(m,k)
+                if not k then
                     notify("该格已变化，请重新选择空地。")
                     return
                 end
@@ -73,33 +83,115 @@ local function chooseTile(s)
     end
 end
 
+-- GRoot uses FairyGUI units. Unity reports the iPhone safe area in screen pixels.
+local function windowBounds(root,browsing)
+    local x,y,w,h=0,0,root.width,root.height
+    if browsing then
+        local screen=CS.UnityEngine.Screen
+        if screen and screen.width and screen.height and screen.width>0 and screen.height>0 then
+            local area=screen.safeArea
+            if area and area.width>0 and area.height>0 then
+                x=area.x*w/screen.width
+                y=(screen.height-area.y-area.height)*h/screen.height
+                w,h=area.width*w/screen.width,area.height*h/screen.height
+            end
+        end
+    end
+    local width,height=w-12,h-12
+    if not browsing then width,height=math.min(width,620),math.min(height,440) end
+    return math.floor(x+(w-width)/2),math.floor(y+(h-height)/2),math.floor(width),math.floor(height)
+end
+
+local function clearGrid(w)
+    for _,button in ipairs(w.gridButtons or {}) do button:Dispose() end
+    w.gridButtons={}
+end
+
+local function fitWindow(w,s,browsing)
+    local root=CS.FairyGUI.GRoot.inst
+    s.rootWidth,s.rootHeight=root.width,root.height
+    local x,y,width,height=windowBounds(root,browsing)
+    if s.width~=width or s.height~=height or s.x~=x or s.y~=y then
+        w:SetSize(width,height)
+        local pane=w.window.contentPane
+        if pane then
+            pane:SetSize(width,height,true)
+            if pane.m_frame then pane.m_frame:SetSize(width,height) end
+            if pane.m_html then pane.m_html:SetXY(16,46); pane.m_html:SetSize(width-32,height-52) end
+        end
+        w.window:SetXY(x,y)
+        s.x,s.y,s.width,s.height=x,y,width,height
+        s.perPage=math.max(2,math.min(8,math.floor((height-160)/32)))
+    end
+end
+
 render=function()
     local s=session
     if not s or not window then return end
+    local browsing=s.page=="items" or s.page=="categories"
+    fitWindow(window,s,browsing)
+    clearGrid(window)
     revision=revision+1
     local actions,lines={},{}
     s.actions=actions
-    local function link(label,callback)
+    local function token(callback)
         actions[#actions+1]=callback
-        return "<a href='"..revision.."_"..#actions.."'><font color='#175968'>"..escape(label).."</font></a>"
+        return revision.."_"..#actions
+    end
+    local function link(label,callback)
+        return "<a href='"..token(callback).."'><font color='#175968'>"..escape(label).."</font></a>"
     end
     local function row(text) lines[#lines+1]=text end
     local function back(label,page) return link(label,function() go(s,page) end) end
-    local function paginate(entries, pageKey, label, selectRow)
-        local pages=math.max(1,math.ceil(#entries/s.perPage))
-        local pos=math.max(1, math.min(pages,s[pageKey] or 1))
-        s[pageKey]=pos
-        for i=(pos-1)*s.perPage+1,math.min(pos*s.perPage,#entries) do
-            local v=entries[i]
-            row(link(label(v),function() selectRow(v) end))
-        end
+    local function pageRange(total,pageKey,each)
+        local pages=math.max(1,math.ceil(total/each))
+        local page=math.max(1,math.min(pages,s[pageKey] or 1))
+        s[pageKey]=page
+        local controls={}
         if pages>1 then
-            local parts={}
-            if pos>1 then parts[#parts+1]=link("上一页",function() s[pageKey]=pos-1 end) end
-            parts[#parts+1]=pos.." / "..pages
-            if pos<pages then parts[#parts+1]=link("下一页",function() s[pageKey]=pos+1 end) end
-            row(table.concat(parts,"　　 "))
+            if page>1 then controls[#controls+1]=link("上一页",function() s[pageKey]=page-1 end) end
+            controls[#controls+1]=page.." / "..pages
+            if page<pages then controls[#controls+1]=link("下一页",function() s[pageKey]=page+1 end) end
         end
+        return (page-1)*each+1,math.min(page*each,total),table.concat(controls,"　")
+    end
+    local function grid(entries,pageKey,label,selectRow,nav)
+        local gap=6
+        local usable=s.width-32
+        local columns=math.max(1,math.floor((usable+gap)/162))
+        local narrow=s.width<540
+        local top=84+(narrow and 30 or 0)+(s.note and 30 or 0)
+        local available=s.height-top-12
+        local rows=math.max(1,math.floor((available+gap)/46))
+        local cw=(usable+gap)/columns-gap
+        local ch=(available+gap)/rows-gap
+        local first,last,controls=pageRange(#entries,pageKey,columns*rows)
+        if narrow and controls~="" then row(nav); row(controls)
+        else row(nav.."　"..controls) end
+        local textRow={}
+        for i=first,last do
+            local entry=entries[i]
+            local caption=label(entry)
+            local callback=function() selectRow(entry) end
+            local key=token(callback)
+            local offset=i-first
+            if not window.textGrid then
+                local ok,button=pcall(window.AddButton,window,"ACSItemGrid_"..key,caption,
+                    16+(offset%columns)*(cw+gap),top+math.floor(offset/columns)*(ch+gap))
+                if ok and button then
+                    button:SetSize(cw,ch,false)
+                    window.gridButtons[#window.gridButtons+1]=button
+                else
+                    -- Keep browsing available on builds missing the stock button template.
+                    window.textGrid=true
+                    return false
+                end
+            else
+                textRow[#textRow+1]="<a href='"..key.."'><font color='#175968'>"..escape(caption).."</font></a>"
+                if #textRow==columns or i==last then row(table.concat(textRow,"　　 ")); textRow={} end
+            end
+        end
+        return true
     end
     local function itemList(category,query)
         local rows=service("ACSCheatItems"):List(category)
@@ -113,7 +205,7 @@ render=function()
             end
             rows=found
         end
-        s.rows,s.itemPage,s.heading=rows,1,query and ("搜索 · "..query) or category
+        s.rows,s.itemPage,s.heading=rows,1,query and ("搜索 · "..query) or category or "全部物品"
         go(s,"items")
     end
     local function search()
@@ -123,21 +215,23 @@ render=function()
     end
     local heading=title
     if s.page=="home" then
-        row(back("添加物品","categories"))
+        row(link("添加物品",function() itemList(nil,nil) end))
         row(back("人物救治与复活","people"))
     elseif s.page=="categories" then
-        heading="添加物品"
-        row(link("搜索物品",search))
-        paginate(service("ACSCheatItems"):Categories(),"categoryPage",tostring,function(name) itemList(name,nil) end)
-        row(back("返回修改器","home"))
+        heading="物品分类"
+        local categories={"全部物品"}
+        for _,category in ipairs(service("ACSCheatItems"):Categories()) do categories[#categories+1]=category end
+        if not grid(categories,"categoryPage",tostring,function(name)
+            if name=="全部物品" then itemList(nil,nil) else itemList(name,nil) end
+        end,back("返回物品列表","items").."　"..link("搜索物品",search)) then return render() end
     elseif s.page=="items" then
         heading=s.heading
-        if #s.rows==0 then row("没有匹配的物品。") end
-        paginate(s.rows,"itemPage",function(v) return v.name end,function(v)
+        local nav=back("返回修改器","home").."　"..back("选择分类","categories").."　"..link("搜索物品",search)
+        if not grid(s.rows,"itemPage",function(v) return v.name end,function(v)
             s.item,s.count=v,1
             go(s,"quantity")
-        end)
-        row(back("返回分类","categories").."　　 "..link("搜索物品",search))
+        end,nav) then return render() end
+        if #s.rows==0 then row("没有匹配的物品。") end
     elseif s.page=="quantity" then
         heading=s.item.name
         row("数量　"..s.count)
@@ -170,14 +264,17 @@ render=function()
             local key=description(v)
             counts[key]=(counts[key] or 0)+1
         end
-        paginate(rows,"personPage",function(v)
+        local first,last,controls=pageRange(#rows,"personPage",s.perPage)
+        for i=first,last do
+            local v=rows[i]
             local label=description(v)
-            return counts[label]>1 and (label.." #"..v.id) or label
-        end,function(v)
-            s.person=v
-            s.sameName=counts[description(v)]>1
-            go(s,"person")
-        end)
+            local duplicate=counts[label]>1
+            row(link(duplicate and label.." #"..v.id or label,function()
+                s.person,s.sameName=v,duplicate
+                go(s,"person")
+            end))
+        end
+        if controls~="" then row(controls) end
         row(link("刷新名单",function() go(s,"people") end).."　　 "..back("返回修改器","home"))
     elseif s.page=="person" then
         local v=s.person
@@ -207,24 +304,23 @@ local function setupWindow()
         w=nil
     end
     w=w or simple:CreateWindow(windowKey)
-    function w:OnShown()
-        local root=CS.FairyGUI.GRoot.inst
-        local width,height=math.min(root.width-12,620),math.min(root.height-12,440)
-        self:SetSize(width,height)
-        local pane=self.window.contentPane
-        if pane then
-            pane:SetSize(width,height,true)
-            if pane.m_frame then pane.m_frame:SetSize(width,height) end
-            if pane.m_html then pane.m_html:SetXY(16,46); pane.m_html:SetSize(width-32,height-52) end
-        end
-        self.window:SetXY((root.width-width)/2,(root.height-height)/2)
-        if session then session.perPage=math.max(2,math.min(8,math.floor((height-160)/32))) end
-        render()
-    end
-    function w:OnObjectEvent(kind,_,ctx)
+    function w:OnShown() render() end
+    function w:OnUpdate()
         local s=session
-        if kind~="onClickLink" or not s or not isCurrent(s) then return end
-        local v,i=tostring(ctx.data):match("^(%d+)_(%d+)$")
+        if not s or (s.page~="items" and s.page~="categories") then return end
+        local root=CS.FairyGUI.GRoot.inst
+        if s.rootWidth~=root.width or s.rootHeight~=root.height then
+            render()
+        end
+    end
+    function w:OnObjectEvent(kind,obj,ctx)
+        local s=session
+        if not s or not isCurrent(s) then return end
+        local key
+        if kind=="onClickLink" then key=tostring(ctx.data)
+        elseif kind=="onClick" and obj then key=tostring(obj.name):match("^ACSItemGrid_(%d+_%d+)$") end
+        if not key then return end
+        local v,i=key:match("^(%d+)_(%d+)$")
         if tonumber(v)~=revision then return end
         local fn=s.actions[tonumber(i)]
         if not fn then return end
@@ -234,7 +330,7 @@ local function setupWindow()
         if not ok then s.note="此版本未能执行这项操作，请核对游戏状态。" end
         if isCurrent(s) then render() end
     end
-    function w:OnHide() revision=revision+1; session=nil end
+    function w:OnHide() revision=revision+1; session=nil; clearGrid(self) end
     return w
 end
 
@@ -249,7 +345,7 @@ function menu:Open(anchor)
         pick=nil
         session={map=map,anchor=anchor,page="home",perPage=4}
         window:Show()
-        render()
+        if not session.actions then render() end
     end)
     if not ok then notify("未能打开修改器，请确认已进入门派地图。") end
 end
@@ -270,6 +366,7 @@ function menu:OnEnter()
     service("_Event"):RegisterEvent(g_emEvent.SelectNpc,decorate,self)
 end
 function menu:OnLeave()
+    if window and window.window and not window.window.isDisposed then clearGrid(window) end
     revision=revision+1
     session,pick,window=nil,nil,nil
     service("_Event"):UnRegisterEvent(g_emEvent.SelectNpc,self)
