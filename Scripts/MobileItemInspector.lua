@@ -7,9 +7,19 @@ local function ground(item)
         and item.map == CS.XiaWorld.World.Instance.map
 end
 
+local function numberField(object, field)
+    local value = object[field]
+    if type(value) == "number" then return value end
+    if type(value) == "table" or type(value) == "userdata" then
+        -- Lib.ToNumber is the mobile client's JInt/JFloat conversion.
+        local converted = Lib.ToNumber(value)
+        if type(converted) == "number" then return converted end
+    end
+end
+
 local function durability(item)
-    local hp, limit = item.Hp, item.MaxHp
-    if type(hp) == "number" and type(limit) == "number" then return hp, limit end
+    local hp, limit = numberField(item, "Hp"), numberField(item, "MaxHp")
+    if hp and limit then return hp, limit end
 end
 
 local function decorate(_, item)
@@ -38,13 +48,13 @@ end
 
 function mod:Inspect(item)
     if not ground(item) then world:ShowMsgBox("请重新点选地图上的物品。", inspectLabel); return end
-    local ok, limit = pcall(function() return item.def.MaxStack end)
+    local ok, limit = pcall(function() return numberField(item.def, "MaxStack") end)
     local stackLimit = ok and type(limit) == "number" and tostring(limit) or "上限未能读取"
     local details = {
         detail("物品", function() return item:GetName() end),
         detail("定义名", function() return item.def.Name end),
-        detail("数量", function() return item.Count end).." / "..stackLimit,
-        detail("品阶", function() return item.Rate end),
+        detail("数量", function() return numberField(item, "Count") end).." / "..stackLimit,
+        detail("品阶", function() return numberField(item, "Rate") end),
         detail("耐久", function()
             local hp, limit = durability(item)
             if hp then return string.format("%.2f / %.2f", hp, limit) end
@@ -59,7 +69,7 @@ function mod:Repair(item)
     if not before then world:ShowMsgBox("无法读取当前耐久和上限，已跳过修理。",repairLabel); return end
     if before >= limit then world:ShowMsgBox("当前耐久已满。",repairLabel); return end
     item:AddHealth(limit-before, CS.XiaWorld.g_emDamageSource.None)
-    local after = item.Hp
+    local after = numberField(item, "Hp")
     decorate(nil,item)
     world:ShowMsgBox(string.format("物品耐久　%.2f → %.2f / %.2f",before,after,limit),repairLabel)
 end
