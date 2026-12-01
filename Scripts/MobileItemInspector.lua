@@ -28,10 +28,9 @@ local function decorate(_, item)
     end
     if not ground(item) then return end
     local callback = "GameMain:GetMod('ACSMobileItemInspector'):Click("..selectionNumber
+    -- Clear the inspection action left on items selected with older releases.
     item:RemoveBtnData(inspectLabel)
     item:RemoveBtnData(repairLabel)
-    item:AddBtnData(inspectLabel, "res/Sprs/ui/icon_hand", callback..",false)",
-        "查看这堆物品的数据。", nil)
     local ok, hp, limit = pcall(durability, item)
     if ok and hp and hp < limit then
         item:AddBtnData(repairLabel, "res/Sprs/ui/icon_hand", callback..",true)",
