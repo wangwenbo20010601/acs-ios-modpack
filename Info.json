@@ -1,7 +1,7 @@
 {
   "Name": "ACSCommunityIOS",
   "DisplayName": "修仙模拟器 · iOS 门派工具与养成",
-  "Version": 1.6,
+  "Version": 1.7,
   "Desc": "触屏修改器可添加物品和复活弟子，地面物品可查看与修复耐久。另有淬体计划、15 倍和 25 倍触屏调速、极乐设置、同图新开、自制轮回者及蓝图。",
   "Author": "wangwenbo20010601（移动适配整理）",
   "UIPackage": null,
