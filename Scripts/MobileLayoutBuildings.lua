@@ -66,11 +66,103 @@ local function readBuilding(map,thing)
     return row
 end
 
-local function buildings(map,visit)
+-- ThingsData maintains two independent tile indexes. AddThing returns early
+-- for a virtual building (wall lamps etc.); it never enters GetThingsAtGrid.
+-- A collider can index the same object on several tiles. Read live placement
+-- for every transaction step; never keep this index after a mutation.
+function layout:VisitPlaced(map,visitBuilding,visitItem)
+    local data=assert(map.Things,"当前地图没有物件索引")
     local engine=CS.XiaWorld
-    each(engine.ThingMgr.Instance:GetThingList(engine.g_emThingType.Building),function(t)
-        if onMap(t,map) then visit(t) end
-    end)
+    local types=engine.g_emThingType
+    local size=n(map.Size)
+    local seen,ordinaryKeys,virtualKeys={},{},{}
+    local countedBuildings,countedItems=0,0
+    local function receiver(t)
+        if t and t.ThingType==types.Building then return visitBuilding end
+        if t and t.ThingType==types.Item then return visitItem end
+    end
+    local function record(t)
+        local visit=receiver(t)
+        if not visit or not t.IsValid then return end
+        if t.ThingType==types.Item and (n(t.InWhoseBag)>0 or n(t.InWhoseHand)>0 or n(t.EquipByWho)>0) then return end
+        assert(t.map==map and t.AtG and map:KeyVaild(n(t.Key)),"地图物件位置尚未就绪，请返回地图后重试")
+        local id=n(t.ID)
+        assert(id>0,"地图物件编号无效")
+        if seen[id] then
+            assert(seen[id]==t,"不同地图物件使用同一编号")
+            return
+        end
+        seen[id]=t
+        if t.ThingType==types.Building then countedBuildings=countedBuildings+1 else countedItems=countedItems+1 end
+        visit(t)
+    end
+    local function scan(k,virtual)
+        local checked=virtual and virtualKeys or ordinaryKeys
+        if k<0 or k>=size*size or checked[k] then return end
+        checked[k]=true
+        if virtual then each(data:GetVirtualBuildings(k),record)
+        else each(data:GetThingsAtGrid(k),record) end
+    end
+    local function allTiles(virtual)
+        for k=0,size*size-1 do scan(k,virtual) end
+    end
+    local function index(name)
+        local exposed,value=pcall(function() return data[name] end)
+        if exposed and value then return value end
+        if xlua and xlua.access then return xlua.access(data,name) end
+    end
+    -- Only use keys from the exact container GetThingsAtGrid reads. The
+    -- public m_Things is a different sparse grid containing one thing/type.
+    local ok,keys=pcall(function() return index("m_ThingsAtGrid"):GetExistDataKeys() end)
+    if ok and keys and n(keys.Count)>0 then
+        each(keys,function(k) scan(n(k),false) end)
+    else allTiles(false) end
+    if visitBuilding then
+        local found,virtual=pcall(function()
+            local dict=index("m_VirtualBuildings")
+            local result={}
+            if n(dict.Count)==0 then return result end
+            local it=dict:GetEnumerator()
+            for i=1,n(dict.Count) do
+                assert(it:MoveNext())
+                result[i]=n(it.Current.Key)
+            end
+            return result
+        end)
+        if found then for _,k in ipairs(virtual) do scan(k,true) end
+        else allTiles(true) end
+    end
+    local function crossCheck(t)
+        if not onMap(t,map) or not receiver(t) then return end
+        local id=n(t.ID)
+        if seen[id] then assert(seen[id]==t,"不同地图物件使用同一编号");return end
+        local k=n(t.Key)
+        if t.ThingType==types.Item and (n(t.InWhoseBag)>0 or n(t.InWhoseHand)>0 or n(t.EquipByWho)>0) then return end
+        scan(k,false)
+        if t.ThingType==types.Building and not seen[id] then
+            scan(k,true)
+            if not seen[id] then each(t:GetObstacleKeys(),function(cell) scan(n(cell),false) end) end
+        end
+        assert(seen[id]==t,"地图格中找不到已登记的"..t.def.Name.."，请重新载入原存档后预约")
+    end
+    local function checkIndex(kind)
+        local indexed,localList=pcall(function()
+            local dict=data.m_TypeThings
+            if dict:ContainsKey(kind) then return dict[kind] end
+        end)
+        if indexed then each(localList,crossCheck) end
+        each(engine.ThingMgr.Instance:GetThingList(kind),crossCheck)
+    end
+    if visitBuilding then checkIndex(types.Building) end
+    if visitItem then checkIndex(types.Item) end
+    -- An empty layer that agrees with an empty registry is inconclusive.
+    -- Check even unlisted cells once before accepting a legitimate empty map.
+    if (visitItem and countedItems==0) or (visitBuilding and countedBuildings==0) then allTiles(false) end
+    if visitBuilding and countedBuildings==0 then allTiles(true) end
+end
+
+local function buildings(map,visit)
+    layout:VisitPlaced(map,visit,nil)
 end
 
 local function snapshot(map)
@@ -177,12 +269,18 @@ local function shelter(map,plan,extraBlocked)
     local function unsafe(k)
         return plan.blocked[k] or (extraBlocked and extraBlocked(k)) or not dry(map,k)
     end
-    each(engine.ThingMgr.Instance:GetThingList(engine.g_emThingType.Npc),function(npc)
-        if onMap(npc,map) and not npc.IsCorpse then
+    local considered={}
+    local function consider(npc)
+        if onMap(npc,map) and not npc.IsCorpse and not considered[npc] then
+            considered[npc]=true
             local k=n(npc.Key)
             if unsafe(k) then moves[#moves+1]={npc=npc,from=k} else reserved[k]=true end
         end
-    end)
+    end
+    local things=map.Things
+    each(things.m_lisNpcs,consider)
+    if things.GetPlayerActiveNpcs then each(things:GetPlayerActiveNpcs(engine.g_emNpcRaceType.Wisdom),consider) end
+    each(engine.ThingMgr.Instance:GetThingList(engine.g_emThingType.Npc),consider)
     for _,move in ipairs(moves) do
         move.to=nearby(map,move.from,function(k) return not reserved[k] and not unsafe(k) end)
         assert(move.to,"没有可供新局人物安全落脚的陆地")

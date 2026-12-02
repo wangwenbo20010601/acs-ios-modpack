@@ -363,19 +363,21 @@ function replay:Show()
         elseif index==0 or index==2 then
             local armed,why=pcall(function()
                 local header=encode(r)
-                local nextValue=header
+                local nextValue,detail=header,nil
                 if index==0 then
                     local _,previous=reservation(has and pending or "")
                     local map=CS.XiaWorld.World.Instance.map
                     local layout=transfer()
-                    local marker=layout:Save(map,header,previous)
+                    local marker
+                    marker,detail=layout:Save(map,header,previous)
                     assert(layout:IsLayout(marker),"布局快照未能保存")
                     nextValue="L27:"..#header..":"..header..marker
                 end
                 store(nextValue)
+                return detail
             end)
             local mode=index==0 and "新开局会复用此刻的地形、建筑、物资和作物。" or "新开局将按原种子和环境生成初始地图。"
-            world:ShowMsgBox(armed and ("已预约。"..mode.."回主菜单点「新游戏」，按平常方式选人。进入地图后另存新档。")
+            world:ShowMsgBox(armed and ("已预约。"..mode..(why and ("\n已从原图读取："..why.."\n") or "").."回主菜单点「新游戏」，按平常方式选人。进入地图后另存新档。")
                 or ("地图预约未成功："..tostring(why)),title)
         end
     end
@@ -446,20 +448,21 @@ local function restoreWhenReady(self)
     local party=map.Things:GetPlayerActiveNpcs(e.g_emNpcRaceType.Wisdom)
     if not party or numeric(party.Count)<1 then return end
     self.pendingLayout=nil
-    local ok,err=pcall(function()
+    local ok,detail=pcall(function()
         assert(CS.UnityEngine.PlayerPrefs.GetString(pendingKey,"")==nextGame.raw,"地图预约已经改变")
         local r=nextGame.record
         assert(map.Seed==r.seed and mapLevel(numeric(map.Size))==r.level,"新图的种子或尺寸与预约不符")
         local layout=transfer()
-        assert(layout:Header(nextGame.marker)==nextGame.header,"地图快照与预约不符")
-        assert(layout:Restore(map,nextGame.marker),"地图快照未能还原")
+        local restored,counts=layout:Restore(map,nextGame.marker,nextGame.header)
+        assert(restored and counts,"地图建筑和物资的还原结果未核实")
+        return counts
     end)
     if not ok then
-        world:ShowMsgBox("同图新开未完成，已保留预约。"..tostring(err),title)
+        world:ShowMsgBox("同图新开未完成，已保留预约。"..tostring(detail),title)
         return
     end
     local cleared=pcall(store,"")
-    world:ShowMsgBox("已还原地形、建筑、仓库、地面物资和作物，门派与弟子沿用本次新开局。请另存为新档。"
+    world:ShowMsgBox("已还原并核对："..detail.."\n地形、区域和作物已按原图还原。门派与弟子沿用本次新开局，请另存为新档。"
         ..(cleared and "" or " 预约标记未能清除，请在地图工具中手动取消。"),title)
 end
 

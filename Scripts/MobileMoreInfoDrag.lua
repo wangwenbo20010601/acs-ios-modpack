@@ -6,7 +6,7 @@ local running,view,nextCheck=false,nil,nil
 local saved
 
 local function showing(v)
-    if not running or view~=v or v.win.isDisposed or v.win.onStage==false or v.grip.isDisposed or v.pane.isDisposed
+    if not running or view~=v or v.win.isDisposed or v.win.onStage==false or v.pane.isDisposed
         or not v.pane.visible or v.inner.isDisposed or not v.inner.visible then return end
     if v.hud then
         if v.win.parent~=v.hud then return end
@@ -23,77 +23,74 @@ local function bounds(obj,pane)
 end
 
 local function layout(v)
-    local p,g=v.pane,v.grip
+    local pane=v.pane
     local title=v.inner:GetChild("n3")
-    local x,y,width,height=4,2,p.width*0.65,26
-    if title then
-        local r=bounds(title,p)
-        x,y=math.max(0,r.x),math.max(0,r.y)
-        width,height=r.width,clamp(r.height,24,34)
-    end
-    -- Keep the element indicator and the red X at the far right clickable.
+    local r=title and bounds(title,pane) or CS.UnityEngine.Rect(4,2,pane.width*0.65,26)
+    local close=v.close and bounds(v.close,pane)
     local icon=v.inner:GetChild("n8")
-    local right=icon and bounds(icon,p).x-2 or p.width*0.70
-    local close=v.close and bounds(v.close,p)
+    local right=r.x+r.width
     if close then right=math.min(right,close.x-2) end
-    width=math.max(1,math.min(width,right-x))
-    local second=v.inner:GetChild("n11")
-    if second then
-        local nextY=bounds(second,p).y
+    if icon then right=math.min(right,bounds(icon,pane).x-2) end
+    v.nameCenter=r.x+math.max(1,right-r.x)/2
+    local left=close and math.min(0,close.x) or 0
+    local lastX=close and math.max(pane.width,close.x+close.width) or pane.width
+    -- Older saves normalize the top of the native name row, not the top
+    -- of the shell. Preserve that coordinate system when restoring them.
+    local y=math.max(0,r.y)
+    local height=clamp(r.height,24,34)
+    local nextLine=v.inner:GetChild("n11")
+    if nextLine then
+        local nextY=bounds(nextLine,pane).y
         if nextY>y then height=math.min(height,nextY-y) end
     end
-    height=math.max(1,math.min(height,p.height-y))
-    if width~=g.width or height~=g.height then
-        local clear=CS.UnityEngine.Color.clear
-        g:DrawRect(width,height,0,clear,clear)
-    end
-    if x~=g.x or y~=g.y then g:SetXY(x,y) end
-    local left=close and math.min(0,close.x) or 0
+    height=math.max(1,math.min(height,pane.height-y))
     local top=close and math.min(y,close.y) or y
-    local lastX=close and math.max(p.width,close.x+close.width) or p.width
-    local lastY=close and math.max(y+height,close.y+close.height) or y+height
-    v.header=CS.UnityEngine.Rect(left,top,lastX-left,lastY-top)
+    local bottom=close and math.max(y+height,close.y+close.height) or y+height
+    v.header=CS.UnityEngine.Rect(left,top,lastX-left,bottom-top)
 end
 
--- The mobile tooltip lives under a right-anchored HUD shell. Expose a
--- separate, visible touch tab at its upper left, outside the item text.
-local function placeTab(v)
+local tabGap=3
+
+local function placeTab(v,parent)
     local tab=v.tab
     if not tab then return end
-    local host=tab.parent
-    local row=v.pane:TransformRect(v.header,host)
-    local x=clamp(row.x,0,math.max(0,host.width-tab.width))
-    local y=math.max(0,row.y-tab.height)
-    if v.hud and row.x>=tab.width+3 then x,y=row.x-tab.width-3,row.y end
-    y=clamp(y,0,math.max(0,host.height-tab.height))
-    if math.abs(tab.x-x)>0.25 or math.abs(tab.y-y)>0.25 then tab:SetXY(x,y) end
+    -- NewNewTips scrolls its body. The title stays fully native: only the
+    -- separate control in the HUD receives drag gestures.
+    local anchor=v.pane:TransformRect(CS.UnityEngine.Rect(v.nameCenter,0,0,0),parent)
+    local x=clamp(anchor.x-tab.width/2,0,math.max(0,parent.width-tab.width))
+    local y=math.max(0,anchor.y-tab.height-tabGap)
+    local point=parent:TransformRect(CS.UnityEngine.Rect(x,y,0,0),tab.parent)
+    if math.abs(tab.x-point.x)>0.25 or math.abs(tab.y-point.y)>0.25 then tab:SetXY(point.x,point.y) end
 end
 
 local function position(v,remember)
     local parent=showing(v)
-    if not parent or v.adjusting or parent.width<=0 or parent.height<=0 then return end
-    if not remember and not saved then placeTab(v);return end
-    local p,w=v.pane,v.win
-    -- Keep the whole title row (including Close) in view. Other rows can pass
-    -- the bottom edge so a tall card can still be placed anywhere on the map.
-    local row=p:TransformRect(v.header,parent)
+    if not parent or not v.tab or v.adjusting or parent.width<=0 or parent.height<=0 then return end
+    local w=v.win
+    local row=v.pane:TransformRect(v.header,parent)
     local rangeX=math.max(0,parent.width-row.width)
     local rangeY=math.max(0,parent.height-row.height)
     local left=math.min(0,parent.width-row.width)
+    -- Previously saved y=0 put the title at the screen edge. Reserve just
+    -- enough room above it for a reachable control without masking the name.
+    local shellTop=v.pane:TransformRect(CS.UnityEngine.Rect(0,0,0,0),parent).y
+    local top=math.min(rangeY,v.tab.height+tabGap+row.y-shellTop)
     local x,y
     if remember then
-        x,y=clamp(row.x,left,left+rangeX),clamp(row.y,0,rangeY)
+        x,y=clamp(row.x,left,left+rangeX),clamp(row.y,top,rangeY)
         saved={x=rangeX>0 and (x-left)/rangeX or (saved and saved.x or 0),
                y=rangeY>0 and y/rangeY or (saved and saved.y or 0)}
+    elseif saved then
+        x,y=left+saved.x*rangeX,clamp(saved.y*rangeY,top,rangeY)
     else
-        x,y=left+saved.x*rangeX,saved.y*rangeY
+        x,y=row.x,math.max(top,row.y)
     end
     if math.abs(x-row.x)>0.25 or math.abs(y-row.y)>0.25 then
         v.adjusting=true
         w:SetXY(w.x+x-row.x,w.y+y-row.y)
         v.adjusting=false
     end
-    placeTab(v)
+    placeTab(v,parent)
 end
 
 local function bindTouch(v,handle)
@@ -137,20 +134,13 @@ local function release()
     if not v.win.isDisposed then
         if v.reposition then v.win.onPositionChanged:Remove(v.reposition) end
     end
-    if v.changedTouch and not v.pane.isDisposed then v.pane.touchable=false end
     if v.tab and not v.tab.isDisposed then v.tab:Dispose() end
-    if not v.grip.isDisposed then v.grip:Dispose() end
 end
 
 local function attach(w,pane,inner,hud,close)
-    local g=CS.FairyGUI.GGraph()
-    local v={win=w,pane=pane,inner=inner,hud=hud,close=close,grip=g}
+    local v={win=w,pane=pane,inner=inner,hud=hud,close=close}
     view=v
-    g.name="ACSMoreInfoTitleDrag"
-    pane:AddChild(g)
     layout(v)
-    if not pane.touchable then pane.touchable=true;v.changedTouch=true end
-    bindTouch(v,g)
     local ok,obj=pcall(UIPackage.CreateObjectFromURL,"ui://ncbwb41mv6076")
     local tab=ok and obj and obj.asButton
     if not tab then
@@ -179,7 +169,7 @@ local function attach(w,pane,inner,hud,close)
     end
     -- A mobile HUD sibling keeps the tab outside the red panel's clipping
     -- rectangle and above the right-side actions. The red X remains native.
-    local host=hud or pane
+    local host=hud or w
     tab.sortingOrder=(w.sortingOrder or 0)+1
     host:AddChild(tab)
     bindTouch(v,tab)
@@ -215,7 +205,7 @@ end
 local function refresh()
     local w,pane,inner,hud,close=popup()
     if not w then release();return end
-    if view and (view.win~=w or view.pane~=pane or view.inner~=inner or view.grip.isDisposed) then release() end
+    if view and (view.win~=w or view.pane~=pane or view.inner~=inner or not view.tab or view.tab.isDisposed) then release() end
     if not view then attach(w,pane,inner,hud,close)
     else layout(view);position(view,false) end
 end

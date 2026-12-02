@@ -77,7 +77,7 @@ local function read(marker)
     end
     assert(type(data)=="string" and #data==tonumber(size) and check(data)==size.."/"..checksum,"地图快照校验失败，请从原档重新预约")
     local parts=transfer:Decode(data)
-    assert(#parts==#order+1 and parts[1]~="","地图快照缺少配置或图层")
+    assert((#parts==#order+1 or #parts==#order+2) and parts[1]~="","地图快照缺少配置或图层")
     return parts
 end
 
@@ -99,30 +99,43 @@ end
 local function guarded(fn)
     assert(not busy,"正有另一次地图快照操作在执行")
     busy=true
-    local ok,result=pcall(fn)
+    local ok,result,detail=pcall(fn)
     busy=false
     if not ok then error(result,0) end
-    return result
+    return result,detail
 end
 local function step(label,f,...)
     local ok,result,why=pcall(f,...)
     if not ok or result==false then error(label.."："..tostring(ok and (why or "未完成") or result),0) end
     return result
 end
+local function inventory(buildings,items)
+    local ground,stored=0,0
+    for _,row in ipairs(items.rows) do
+        if row.owner=="" then ground=ground+1 else stored=stored+1 end
+    end
+    local count=#buildings.rows
+    return ("ACSC1/%d/%d/%d"):format(count,ground,stored),
+        ("建筑 %d 座，地面物品 %d 堆，建筑容器内 %d 堆。"):format(count,ground,stored)
+end
+
 function transfer:Save(map,header,oldMarker)
     return guarded(function()
         active(map)
         assert(type(header)=="string" and header~="","缺少开局配置")
         local all=layers()
-        local parts={header}
+        local parts,buildingPlan,itemPlan={header}
         for _,key in ipairs(order) do
             active(map)
             local layer=all[key]
             local snapshot=step("读取"..names[key],layer.Capture,layer,map)
             assert(type(snapshot)=="string","没有读到"..names[key])
-            step("检查"..names[key],layer.Plan,layer,map,snapshot)
+            local plan=assert(step("检查"..names[key],layer.Plan,layer,map,snapshot))
+            if key=="Buildings" then buildingPlan=plan elseif key=="Items" then itemPlan=plan end
             parts[#parts+1]=snapshot
         end
+        local counts,detail=inventory(buildingPlan,itemPlan)
+        parts[#parts+1]=counts
         local data=self:Encode(parts)
         local stamp=check(data)
         local slot=type(oldMarker)=="string" and oldMarker:match("^ACSL3/A/") and "B" or "A"
@@ -135,8 +148,8 @@ function transfer:Save(map,header,oldMarker)
             assert(io.ReadAllText(path)==data,"写入地图快照失败")
         end)
         sources[map]=true
-        if stored then return prefix..slot.."/"..stamp end
-        return prefix.."P/"..stamp.."\n"..data
+        if stored then return prefix..slot.."/"..stamp,detail end
+        return prefix.."P/"..stamp.."\n"..data,detail
     end)
 end
 function transfer:Header(marker) return read(marker)[1] end
@@ -163,11 +176,12 @@ local function run(map,plans,all,actions)
     end
 end
 
-function transfer:Restore(map,marker)
+function transfer:Restore(map,marker,expectedHeader)
     return guarded(function()
         active(map)
         assert(not sources[map],"请从主菜单创建新游戏，不能覆盖原地图")
         local parts=read(marker)
+        if expectedHeader then assert(parts[1]==expectedHeader,"地图快照与预约不符") end
         local all=layers()
         local desired,backup={},{}
         for i,key in ipairs(order) do
@@ -178,6 +192,13 @@ function transfer:Restore(map,marker)
             backup[key]=assert(step("检查新局备份"..names[key],layer.Plan,layer,map,old))
             assert(step("复核新局备份"..names[key],layer.Verify,layer,map,backup[key])==true,
                 "新局"..names[key].."无法完整备份")
+        end
+        local counts,detail=inventory(desired.Buildings,desired.Items)
+        local recorded=parts[#order+2]
+        if recorded then
+            assert(counts==recorded,"原档建筑或物资清单与快照不符，请从原档重新预约")
+        elseif #desired.Buildings.rows==0 and #desired.Items.rows==0 and #desired.Zones.rows>0 then
+            error("旧版预约留有区域，但建筑和物资清单均为空。请回到有建筑和物资的原存档，重新预约「复用当前布局和物资」。",0)
         end
         local ok,reason=pcall(run,map,desired,all)
         if not ok then
@@ -197,6 +218,6 @@ function transfer:Restore(map,marker)
             end
             error(tostring(reason).."。已还原本次新局的地图和人物位置。",0)
         end
-        return true
+        return true,detail
     end)
 end

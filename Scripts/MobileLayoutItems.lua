@@ -193,11 +193,9 @@ local function heldByNpc(item)
 end
 
 local function survey(map)
-    local e=CS.XiaWorld
-    local mgr=e.ThingMgr.Instance
     local rows,owners,seen={},{},{}
-    each(mgr:GetThingList(e.g_emThingType.Building),function(t)
-        if not onMap(t,map) then return end
+    local geometry=assert(GameMain:GetMod("ACSLayoutBuildings",true),"缺少地图物件索引模块")
+    geometry:VisitPlaced(map,function(t)
         local bag=t.Bag
         if not bag then return end
         local key,def=num(t.Key),t.def.Name
@@ -208,14 +206,14 @@ local function survey(map)
         elseif owners[key][def]==nil then owners[key][def]=t end
         each(bag.m_lisItems,function(item,i)
             if item.IsValid and not heldByNpc(item) then
+                assert(num(item.InWhoseBag)==num(t.ID),"建筑容器与物品所属不一致："..def)
                 local id=num(item.ID)
                 assert(not seen[id],"一个物品出现在多个建筑容器内")
                 seen[id]=true
                 rows[#rows+1]={item=item,holder=t,key=key,owner=def,slot=i}
             end
         end)
-    end)
-    each(mgr:GetThingList(e.g_emThingType.Item),function(item)
+    end,function(item)
         if onMap(item,map) and num(item.InWhoseBag)<=0 and not heldByNpc(item) and not seen[num(item.ID)] then
             rows[#rows+1]={item=item,key=num(item.Key),owner="",slot=0}
             seen[num(item.ID)]=true
@@ -311,7 +309,7 @@ function layout:Plan(map,text)
     return plan
 end
 
-function layout:Clear(map)
+function layout:Clear(map,objects)
     local mgr=CS.XiaWorld.ThingMgr.Instance
     local dangling=self.pending
     if dangling and dangling.map==map then
@@ -321,8 +319,9 @@ function layout:Clear(map)
             mgr:RemoveThing(item,true,false)
         end
         self.pending=nil
+        objects=nil
     end
-    local objects=survey(map)
+    objects=objects or survey(map)
     for _,r in ipairs(objects) do
         if r.holder then r.holder.Bag:RemoveItem(r.item) end
         mgr:RemoveThing(r.item,true,false)
@@ -333,6 +332,11 @@ function layout:Clear(map)
         each(mgr:GetThingList(CS.XiaWorld.g_emThingType.Item),function(t)
             if t.IsValid and t.IsEsoterica and t.EsotericaID then needed[t.EsotericaID]=true end
         end)
+        -- A transferred book may now belong to a new disciple. A partial
+        -- global registry must not orphan a surviving book or its skill.
+        for t in pairs(registered.copies or {}) do
+            if t.IsValid and t.IsEsoterica and t.EsotericaID then needed[t.EsotericaID]=true end
+        end
         local books=CS.XiaWorld.EsotericaMgr.Instance
         for _,entry in ipairs(registered.entries) do
             local id=entry.id or (entry.book and entry.book.Name)
@@ -359,12 +363,12 @@ function layout:Apply(map,plan)
     assert(plan.map==map,"物品方案对应另一张地图")
     local e=CS.XiaWorld
     local mgr=e.ThingMgr.Instance
-    local _,owners=survey(map)
+    local objects,owners=survey(map)
     for _,r in ipairs(plan.rows) do
         if r.owner~="" then assert(owners[r.key] and owners[r.key][r.owner],"找不到物品的原建筑："..r.owner.."，格子 "..r.key) end
     end
     -- Ground items may have dropped during native building placement / plant replacement.
-    self:Clear(map)
+    self:Clear(map,objects)
     local json=CS.Newtonsoft.Json.JsonConvert
     for _,r in ipairs(plan.rows) do
         local item=assert(json.DeserializeObject(r.data,typeof(e.ItemThing),CS.GameWatch.JsonSetting),"读取物品失败："..r.name)
@@ -405,11 +409,20 @@ function layout:Apply(map,plan)
         item:AfterLoad()
         if r.owner=="" then
             item:SetPostion(r.key,false,true,true,true)
-            assert(onMap(item,map) and num(item.Key)==r.key,"物品未放回原格："..r.name)
+            local found=false
+            each(map.Things:GetThingsAtGrid(r.key),function(t) if t==item then found=true end end)
+            assert(found and onMap(item,map) and num(item.Key)==r.key,"物品未放回原格："..r.name)
         else
             local host=owners[r.key][r.owner]
             local placed=host.Bag:AddItem(item,nil)
-            assert(placed and num(placed.InWhoseBag)==num(host.ID),"物品未放入原建筑："..r.name)
+            local found=false
+            each(host.Bag.m_lisItems,function(t) if t==placed then found=true end end)
+            assert(found and placed and num(placed.InWhoseBag)==num(host.ID),"物品未放入原建筑："..r.name)
+            item=placed
+        end
+        if self.newBooks and item.IsEsoterica then
+            self.newBooks.copies=self.newBooks.copies or {}
+            self.newBooks.copies[item]=true
         end
         self.pending=nil
     end
