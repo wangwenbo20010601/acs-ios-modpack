@@ -1,8 +1,8 @@
 {
   "Name": "ACSCommunityIOS",
   "DisplayName": "修仙模拟器 · iOS 门派工具与养成",
-  "Version": 2.0,
-  "Desc": "触屏修改器可添加物品和复活弟子，地面物品可道淬、幽淬、灵淬及修复耐久。另有淬体计划、15 倍和 25 倍触屏调速、极乐设置、同图新开、自制轮回者及蓝图。",
+  "Version": 2.1,
+  "Desc": "本门弟子详情可切换下一位。支持仓库整理、定向合堆、逐只狩猎和屠宰、分类清理、房间温控、植物生长倍率、同图新开、15 与 25 倍速。含触屏修改器、自制轮回者与蓝图。",
   "Author": "wangwenbo20010601（移动适配整理）",
   "UIPackage": null,
   "Dependencies": [
@@ -10,7 +10,6 @@
     "https://github.com/Jai-ACS/Mod-ShowMoreGridInfo",
     "https://github.com/Jai-ACS/Mod-Elysium",
     "https://github.com/Jai-ACS/Mod-ShowSectPrices",
-    "https://github.com/ilhamfadheel/ShowLawStatsV2",
-    "https://github.com/satosiki108/acs_open_all_fog"
+    "https://github.com/ilhamfadheel/ShowLawStatsV2"
   ]
 }

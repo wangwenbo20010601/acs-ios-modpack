@@ -113,18 +113,29 @@ end
 
 -- Use the same native count, ling and disposal operations as Map.DropItem,
 -- but address this exact stack. DropItem itself can search surrounding tiles.
-local function credit(target, piece, count, manager)
+local function credit(target, piece, count, manager, keepHigher)
     local before = numberField(target, "Count")
-    local energy = numberField(piece, "LingV")
+    local original = numberField(target, "LingV")
+    local incoming = numberField(piece, "LingV")
+    local desired = original + incoming
+    if keepHigher then
+        desired = math.max(original / before, incoming / count) * (before + count)
+    end
+    -- Ordinary item capacity is defined independently of Count. Resolve the
+    -- optional bridge value before changing the recipient.
+    local cap = target.MaxLing
+    if cap ~= nil then desired = math.min(desired, numberValue(cap, "MaxLing")) end
     local _, why = pcall(target.ChangeCount, target, before + count, false)
     if numberField(target, "Count") ~= before + count then error(why or "目标堆数量未增加") end
     -- An event listener may throw after ChangeCount has applied the change.
     -- Carry on exactly once if its postcondition holds.
     local oldEnergy = numberField(target, "LingV")
-    local added, reason = pcall(target.AddLing, target, energy, 0)
-    if not added and numberField(target, "LingV") == oldEnergy and energy ~= 0 then
-        target:ChangeCount(before, false)
-        error(reason)
+    local added, reason = pcall(target.AddLing, target, desired - oldEnergy, 0)
+    local actual = numberField(target, "LingV")
+    if math.abs(actual - desired) > math.max(0.0001, math.abs(desired) * 0.000001) then
+        if actual ~= original then pcall(target.AddLing, target, original - actual, 0) end
+        pcall(target.ChangeCount, target, before, false)
+        error(not added and reason or "目标堆无法写入所需灵气")
     end
     manager:RemoveThing(piece, false, false)
     assert(not piece.IsValid or manager:FindThingByID(numberField(piece, "ID")) ~= piece, "来源物品仍存在")
@@ -178,7 +189,7 @@ local function transfer(map, source, count, key, target)
         if target then
             assert(itemAt(map, key) == target and available(target, map) and compatible(piece, target)
                 and numberField(target, "Count") == before, "目标堆已变动")
-            credit(target, piece, count, manager)
+            credit(target, piece, count, manager, true)
         else
             piece:SetPostion(key, false, true, true, true)
             assert(onGround(piece, map) and numberField(piece, "Key") == key)
