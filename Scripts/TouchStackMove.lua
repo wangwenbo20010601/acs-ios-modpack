@@ -30,6 +30,8 @@ local function numberField(object, field) return numberValue(object[field], fiel
 
 local function enableDungStacks(def)
     if def and def.Name == "Item_Shit" and numberField(def, "MaxStack") < 9999 then
+        local limits=GameMain:GetMod("ACSStackLimits",true)
+        if limits and type(limits.DungLimit)=="function" and limits:DungLimit()<9999 then return end
         def.MaxStack = 9999
         assert(numberField(def, "MaxStack") == 9999, "无法调整普通粪便的堆叠上限")
     end
