@@ -8,7 +8,10 @@ local function caption(game)
 end
 
 local function updateTitle(game)
-    if hud then hud:GetChild("title").text = caption(game) end
+    if not hud then return end
+    local label=hud:GetChild("title")
+    local value=caption(game)
+    if label.text~=value then label.text=value end
 end
 
 local function apply(rate)

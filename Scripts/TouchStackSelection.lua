@@ -105,8 +105,9 @@ local function refresh()
         release()
         create(ui)
     end
-    button.title = kind == "split" and "拆分一个" or "合并同类"
-    button.visible = true
+    local title=kind == "split" and "拆分一个" or "合并同类"
+    if button.title~=title then button.title=title end
+    if not button.visible then button.visible=true end
     shownKind, shownMap, shownItem = kind, map, item
     if GameMain.ACSRightButton then GameMain.ACSRightButton(ui,button,20);return end
     local ok, x, y = pcall(commandOrigin, ui)

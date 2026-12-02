@@ -11,7 +11,7 @@ local title = "一键击杀小动物"
 local wild = {Rabbit=true, Chicken=true, Wolf=true, Snake=true, Boar=true, Bear=true,
     Turtle=true, Frog=true, Cat=true, Cattle=true, Tiger=true, Panda=true}
 local queue, active, finished = {}, nil, false
-local owner, jobId, cmdId, cmdName, adopted, legacyTarget
+local owner, jobId, cmdId, cmdName, adopted, legacyTarget, stopping
 local tickTime, scanTime, dirty, scanWarning, entered = 0, 0, true, false, false
 
 local function number(v) return type(v) == "number" and v or Lib.ToNumber(v) end
@@ -34,7 +34,7 @@ local function wildlife(n, map)
         and n.Camp == g_emFightCamp.None and not n.IsPuppet and wild[n.RaceDefName]
 end
 local function cancelCommand(n, name)
-    if n:CheckCommandSingle(name, false) then n:RemoveCommand(name, false) end
+    if n:CheckCommandSingle(name, false) then n:RemoveCommand(name) end
 end
 local function tag(n, name)
     if not n:CheckCommandSingle(name, false) then n:AddCommandIfNotExist(name) end
@@ -86,30 +86,60 @@ local function ownJob(worker)
     end
     return false
 end
+-- The stock mobile worker scripts revoke an order through Thing.RemoveCommand.
+-- Some native callbacks throw after applying it; check the ID before retrying.
+local function removeOrder(target,name,id)
+    local cmd = target:CheckCommandSingle(name, false)
+    if not cmd or number(cmd.ID) ~= id then return true end
+    pcall(target.RemoveCommand,target,name)
+    local remaining = target:CheckCommandSingle(name, false)
+    return not remaining or number(remaining.ID) ~= id
+end
 local function releaseCommand(target)
-    local cmd = target and cmdName and target:CheckCommandSingle(cmdName, false)
+    local cmd = target and target.IsValid and cmdName and target:CheckCommandSingle(cmdName, false)
     if cmd and number(cmd.ID) == cmdId then
-        cmd.ActDisable = false
-        if not adopted and not cmd.IsLocked and not cmd.OnlyWorkOn then cmd:FinishCommand(true, false, false) end
+        if adopted or cmd.IsLocked or cmd.OnlyWorkOn then
+            cmd.ActDisable = false
+        elseif not removeOrder(target,cmdName,cmdId) then
+            return false
+        end
     end
     cmdId, cmdName, adopted = nil, nil, nil
+    return true
+end
+local function endAssignment()
+    local mgr = manager()
+    if not mgr then return false end
+    local worker = owner and mgr:FindThingByID(owner)
+    local target = active and mgr:FindThingByID(active)
+    while ownJob(worker) do
+        local prev = worker.JobEngine.CurJob
+        pcall(worker.JobEngine.InterruptJob,worker.JobEngine,"CancelHunt",false,false)
+        if worker.JobEngine.CurJob == prev then
+            -- Mobile stock scripts also use InterruptJob(reason). Re-read the
+            -- job first: an interrupted child may already have returned to its parent.
+            pcall(worker.JobEngine.InterruptJob,worker.JobEngine,"CancelHunt")
+            if worker.JobEngine.CurJob == prev then return false end
+        end
+    end
+    return releaseCommand(target)
 end
 local function stop(text)
-    local mgr = manager()
-    local worker = mgr and owner and mgr:FindThingByID(owner)
-    local target = mgr and active and mgr:FindThingByID(active)
-    while ownJob(worker) do
-        local interrupted = worker.JobEngine.CurJob
-        worker.JobEngine:InterruptJob("CancelHunt", false, false)
-        if worker.JobEngine.CurJob == interrupted then break end
+    queue, stopping = {}, true
+    local ok, done = pcall(endAssignment)
+    if not ok or not done then
+        if text then message("狩猎队列已停止，正在撤销当前工作。") end
+        return
     end
-    releaseCommand(target)
-    queue, active, finished, owner, jobId = {}, nil, false, nil, nil
+    active, finished, owner, jobId, stopping = nil, false, nil, nil, false
     if text then message(text) end
 end
 local function assign(worker, target, action)
     local engine = worker.JobEngine
-    if cmdName and action ~= cmdName then releaseCommand(target) end
+    if cmdName and action ~= cmdName and not releaseCommand(target) then
+        stop("未能撤销上一项狩猎工作，已停止本轮。")
+        return
+    end
     local cmd = target:CheckCommandSingle(action, false)
     if cmd and (cmd.IsLocked or cmd.OnlyWorkOn or (cmd.ActDisable and number(cmd.ID) ~= cmdId)) then
         stop("这只动物已有其他工作，已结束本轮狩猎。")
@@ -239,18 +269,22 @@ function hunt:OnStep(dt)
     if not map or not mgr or type(mgr.GetThingList) ~= "function" or not g_emThingType then return end
     tickTime, scanTime = tickTime+(dt or 0), scanTime+(dt or 0)
     local scanDue = dirty or scanTime >= 5
-    if legacyTarget then
+    if legacyTarget and scanDue then
         -- 2.3 saved only the quarry. Retire its unclaimed public order and
         -- leave an already working native hunter to finish the original job.
         local old = mgr:FindThingByID(legacyTarget)
         local cmd = old and old.map == map and old:CheckCommandSingle("Hunting", false)
-        if cmd and not cmd.IsLocked and not cmd.OnlyWorkOn then cmd:FinishCommand(true, false, false) end
-        legacyTarget = nil
+        if not cmd or cmd.IsLocked or cmd.OnlyWorkOn or removeOrder(old,"Hunting",number(cmd.ID)) then
+            legacyTarget = nil
+        end
     end
     if owner and tickTime >= 0.5 then
         tickTime = 0
-        local ok, err = pcall(tick, map)
-        if not ok then stop("狩猎指令失败："..tostring(err)) end
+        if stopping then stop()
+        else
+            local ok, err = pcall(tick, map)
+            if not ok then stop("狩猎指令失败："..tostring(err)) end
+        end
     end
     if scanDue then
         dirty, scanTime = false, 0
@@ -261,11 +295,12 @@ function hunt:OnStep(dt)
 end
 function hunt:OnSave()
     return {owner=owner, active=active, queue=queue, finished=finished, jobId=jobId,
-        cmdId=cmdId, cmdName=cmdName, adopted=adopted, legacyTarget=legacyTarget}
+        cmdId=cmdId, cmdName=cmdName, adopted=adopted, legacyTarget=legacyTarget, stopping=stopping}
 end
 function hunt:OnLoad(data)
     data = type(data) == "table" and data or {}
     owner = tonumber(data.owner)
+    stopping = owner and data.stopping == true
     queue = {}
     if owner then
         for _, id in ipairs(type(data.queue) == "table" and data.queue or {}) do

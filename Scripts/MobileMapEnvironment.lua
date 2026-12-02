@@ -249,8 +249,18 @@ end
 
 -- Wnd_Message closes itself after invoking the callback. Open follow-up windows
 -- or Lua selection modes on the next frame, after the native teardown.
-local function afterPicker(valid,map,callback)
-    if valid(map) then nextRoomAction=function() if valid(map) then callback() end end end
+local function afterPicker(valid,map,callback,gridMode,request)
+    if not valid(map) then return end
+    nextRoomAction=function()
+        if not valid(map) then return end
+        if gridMode then
+            -- TableCtrl is shared. A different tool may have taken over.
+            if gridMode.tbInfo and gridMode.tbInfo~=request then return end
+            -- LeaveMode clears pLogicMode after the native click completes.
+            if gridMode:GetLogicMode() then return false end
+        end
+        callback()
+    end
 end
 
 local function editTemperatures(map,targets,batch,valid)
@@ -310,42 +320,6 @@ function env:RoomPicker(selectedRoom,key)
     })
 end
 
--- Lua map modes accept one tile per tap. OnClickMap returns to Select after
--- Apply, so the second corner is armed on the following render tick.
-local thermalMode="ACSRoomRectangle"
-local function rectangleMode()
-    local logic=GameMain:GetMod("_LogicMode")
-    local mode=logic:GetMode(thermalMode)
-    if mode then return mode end
-    mode=logic:CreateMode(thermalMode)
-    function mode:OnModeEnter(args)
-        self.request=args[1]
-        self:SetKeyCondition("InLight")
-        self:SetHeadMsg(self.request.hint)
-        if self.request.corner then
-            -- MapCamera draws the stock screen-space marquee from this point
-            -- to the current pointer. Selection works on clients without it.
-            pcall(function()
-                local camera=CS.MapCamera.Instance
-                if camera.DrawRectBegin==nil then
-                    camera.DrawRectBegin=CS.UnityEngine.Camera.main:WorldToScreenPoint(GridMgr:Grid2Pos(self.request.corner))
-                    self.preview=camera
-                end
-            end)
-        end
-    end
-    function mode:OnModeLeave()
-        if self.preview then pcall(function() self.preview.DrawRectBegin=nil end) end
-        self.request,self.preview=nil,nil
-    end
-    function mode:Apply(k)
-        local request=self.request
-        local key=number(k)
-        if request and key and key>=0 and request.valid(self:GetMap()) then request.apply(key) end
-    end
-    return mode
-end
-
 local function addRectangle(map,targets,seen,first,last)
     local a,b=GridMgr:Key2P(first),GridMgr:Key2P(last)
     local x1,x2=number(a[0]),number(b[0])
@@ -375,19 +349,26 @@ end
 function env:BatchRoomPicker()
     local map,valid=roomSession()
     if not map then return end
-    rectangleMode()
     local targets,seen={},{}
     local openCorner,showActions
     openCorner=function(first)
-        local hint=first and "点区域的对角，圈内占有地格的房间都会选中" or "点选区的第一个角，再点对角；同一格点两次可单选一间房"
-        world:EnterUILuaMode(thermalMode,{corner=first,valid=valid,hint=hint,apply=function(key)
+        -- Each touch uses the game's ordinary single-tile picker; the selected
+        -- points are stored as tile keys and never enter camera drag selection.
+        local accepted=false
+        local request={Self=self,KC="InLight",HeadMsg=first and
+            "第一个角已选。点另一角完成圈选；点返回取消" or "点区域的第一个角；点返回取消"}
+        request.Apply=function(_,m,k,mode)
+            local key=number(k)
+            if accepted or not valid(m) or not key or key<0 then return end
+            accepted=true
             afterPicker(valid,map,function()
                 if first then
                     addRectangle(map,targets,seen,first,key)
                     showActions()
                 else openCorner(key) end
-            end)
-        end})
+            end,mode,mode.tbInfo)
+        end
+        world:EnterUILuaMode("TableCtrl",request)
     end
     showActions=function()
         local choices,actions={},{}
@@ -528,8 +509,9 @@ function env:OnRender()
     if nextRoomAction then
         local callback=nextRoomAction
         nextRoomAction=nil
-        local ok,err=pcall(callback)
-        if not ok then message("房间操作未完成："..tostring(err),"房间温控") end
+        local ok,result=pcall(callback)
+        if not ok then message("房间操作未完成："..tostring(result),"房间温控")
+        elseif result==false then nextRoomAction=callback end
     end
     local now=CS.UnityEngine and CS.UnityEngine.Time and CS.UnityEngine.Time.realtimeSinceStartup
     if type(now)=="number" then
