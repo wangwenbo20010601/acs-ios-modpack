@@ -169,6 +169,9 @@ local function runtimePatch(e,before,after)
         args[0]=set
         method:Invoke(manager,args)
     end
+    -- Check the public restoring overload before invoking either private builder.
+    manager:SetRuntimeVar(live)
+    assert(e.RuntimeVar.Var==live,"无法保留当前地图环境")
     local ok,base,target=pcall(function()
         invoke(build,before.Constraints)
         local baseline=e.RuntimeVar.Var
