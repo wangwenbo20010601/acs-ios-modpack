@@ -1,0 +1,202 @@
+local transfer = GameMain:GetMod("ACSLayoutTransfer")
+local order = {"Terrain","Buildings","Plants","Items","Zones"}
+local names = {Terrain="地形",Buildings="建筑",Plants="植物",Items="物资",Zones="区域"}
+local prefix = "ACSL3/"
+local sources = setmetatable({}, {__mode="k"})
+local busy = false
+
+-- Byte lengths allow arbitrary Unicode, line breaks and delimiters in every
+-- layer. No code or metatables are reconstructed when this record is read.
+function transfer:Encode(parts)
+    local out={tostring(#parts),"\n"}
+    for i=1,#parts do
+        local part=parts[i]
+        assert(type(part)=="string","快照字段不是字符串")
+        out[#out+1]=#part.."\n"
+        out[#out+1]=part
+    end
+    return table.concat(out)
+end
+local function lengthAt(data,pos)
+    local endAt=data:find("\n",pos,true)
+    assert(endAt and endAt-pos<=15,"快照长度字段不完整")
+    local text=data:sub(pos,endAt-1)
+    assert(text:match("^%d+$") and (#text==1 or text:sub(1,1)~="0"),"快照长度字段错误")
+    return tonumber(text),endAt+1
+end
+function transfer:Decode(data)
+    assert(type(data)=="string","快照已损坏")
+    local count,pos=lengthAt(data,1)
+    assert(count<=math.floor((#data-pos+1)/2),"快照字段数无效")
+    local parts={}
+    for i=1,count do
+        local size
+        size,pos=lengthAt(data,pos)
+        assert(size<=#data-pos+1,"快照字段被截断")
+        parts[i]=data:sub(pos,pos+size-1)
+        pos=pos+size
+    end
+    assert(pos==#data+1,"快照含有多余字节")
+    return parts
+end
+
+local function check(data)
+    -- Adler-32, reducing in bounded blocks to stay exact on Lua doubles.
+    local a,b=1,0
+    for first=1,#data,4096 do
+        for i=first,math.min(first+4095,#data) do
+            a=a+data:byte(i)
+            b=b+a
+        end
+        a,b=a%65521,b%65521
+    end
+    return ("%d/%08x"):format(#data,b*65536+a)
+end
+
+local function file(slot)
+    assert(slot=="A" or slot=="B","地图预约槽位无效")
+    local folder=CS.UnityEngine.Application.persistentDataPath
+    assert(type(folder)=="string" and folder~="","游戏数据目录不可用")
+    return CS.System.IO.Path.Combine(folder,"ACSCommunityIOS-MapLayout-"..slot..".dat")
+end
+
+function transfer:IsLayout(marker)
+    return type(marker)=="string" and marker:sub(1,#prefix)==prefix
+end
+local function read(marker)
+    assert(transfer:IsLayout(marker),"没有可用的地图快照")
+    local slot,size,checksum,pos=marker:match("^ACSL3/([ABP])/(%d+)/(%x%x%x%x%x%x%x%x)()")
+    assert(slot and #size<=15,"地图预约标记无效")
+    local data
+    if slot=="P" then
+        assert(marker:sub(pos,pos)=="\n","内嵌地图快照已损坏")
+        data=marker:sub(pos+1)
+    else
+        assert(pos==#marker+1,"地图预约标记含有无效内容")
+        data=CS.System.IO.File.ReadAllText(file(slot))
+    end
+    assert(type(data)=="string" and #data==tonumber(size) and check(data)==size.."/"..checksum,"地图快照校验失败，请从原档重新预约")
+    local parts=transfer:Decode(data)
+    assert(#parts==#order+1 and parts[1]~="","地图快照缺少配置或图层")
+    return parts
+end
+
+local function active(map)
+    assert(map and CS.XiaWorld.World.Instance.map==map,"当前地图已切换")
+end
+local function layers()
+    local all={}
+    for _,key in ipairs(order) do
+        local layer=GameMain:GetMod("ACSLayout"..key,true)
+        assert(layer and layer.Capture and layer.Plan and layer.Apply and layer.Verify,
+            "缺少同图新开组件："..names[key])
+        all[key]=layer
+    end
+    assert(all.Zones.Clear and all.Items.Clear and all.Buildings.RestoreMoves and all.Plants.Blocks,
+        "同图新开组件版本不一致，请完整更新模组")
+    return all
+end
+local function guarded(fn)
+    assert(not busy,"正有另一次地图快照操作在执行")
+    busy=true
+    local ok,result=pcall(fn)
+    busy=false
+    if not ok then error(result,0) end
+    return result
+end
+local function step(label,f,...)
+    local ok,result,why=pcall(f,...)
+    if not ok or result==false then error(label.."："..tostring(ok and (why or "未完成") or result),0) end
+    return result
+end
+function transfer:Save(map,header,oldMarker)
+    return guarded(function()
+        active(map)
+        assert(type(header)=="string" and header~="","缺少开局配置")
+        local all=layers()
+        local parts={header}
+        for _,key in ipairs(order) do
+            active(map)
+            local layer=all[key]
+            local snapshot=step("读取"..names[key],layer.Capture,layer,map)
+            assert(type(snapshot)=="string","没有读到"..names[key])
+            step("检查"..names[key],layer.Plan,layer,map,snapshot)
+            parts[#parts+1]=snapshot
+        end
+        local data=self:Encode(parts)
+        local stamp=check(data)
+        local slot=type(oldMarker)=="string" and oldMarker:match("^ACSL3/A/") and "B" or "A"
+        -- Only the inactive slot is written. The caller publishes the new
+        -- marker in a separate preference after this exact read-back.
+        local stored=pcall(function()
+            local path=file(slot)
+            local io=CS.System.IO.File
+            io.WriteAllText(path,data)
+            assert(io.ReadAllText(path)==data,"写入地图快照失败")
+        end)
+        sources[map]=true
+        if stored then return prefix..slot.."/"..stamp end
+        return prefix.."P/"..stamp.."\n"..data
+    end)
+end
+function transfer:Header(marker) return read(marker)[1] end
+
+local function run(map,plans,all,actions)
+    local function call(name,fn,...)
+        if actions then
+            local ok,err=pcall(function(...) active(map);step(name,fn,...) end,...)
+            if not ok then actions[#actions+1]=tostring(err) end
+        else
+            active(map)
+            step(name,fn,...)
+        end
+    end
+    call("清理新局区域",all.Zones.Clear,all.Zones,map)
+    call("清理新局物资",all.Items.Clear,all.Items,map)
+    local function blocked(key) return all.Plants:Blocks(plans.Plants,key) end
+    for _,key in ipairs(order) do
+        if key=="Buildings" then call("还原建筑",all.Buildings.Apply,all.Buildings,map,plans.Buildings,blocked)
+        else call("还原"..names[key],all[key].Apply,all[key],map,plans[key]) end
+    end
+    for _,key in ipairs(order) do
+        call("复核"..names[key],function() return all[key]:Verify(map,plans[key])==true end)
+    end
+end
+
+function transfer:Restore(map,marker)
+    return guarded(function()
+        active(map)
+        assert(not sources[map],"请从主菜单创建新游戏，不能覆盖原地图")
+        local parts=read(marker)
+        local all=layers()
+        local desired,backup={},{}
+        for i,key in ipairs(order) do
+            active(map)
+            local layer=all[key]
+            desired[key]=assert(step("检查原档"..names[key],layer.Plan,layer,map,parts[i+1]))
+            local old=step("备份新局"..names[key],layer.Capture,layer,map)
+            backup[key]=assert(step("检查新局备份"..names[key],layer.Plan,layer,map,old))
+            assert(step("复核新局备份"..names[key],layer.Verify,layer,map,backup[key])==true,
+                "新局"..names[key].."无法完整备份")
+        end
+        local ok,reason=pcall(run,map,desired,all)
+        if not ok then
+            if CS.XiaWorld.World.Instance.map~=map then
+                error(tostring(reason).."。执行期间游戏切换了地图，请退出本次新局。",0)
+            end
+            local failed={}
+            run(map,backup,all,failed)
+            -- Undo any relocation during rollback before restoring the original
+            -- destinations recorded during the failed forward operation.
+            for _,set in ipairs({backup,desired}) do
+                local moved,err=pcall(step,"还原新局人物位置",all.Buildings.RestoreMoves,all.Buildings,map,set.Buildings)
+                if not moved then failed[#failed+1]=tostring(err) end
+            end
+            if #failed>0 then
+                error(tostring(reason).."。新局回滚未完全通过，请退出本次新局且不要保存。\n"..table.concat(failed,"\n"),0)
+            end
+            error(tostring(reason).."。已还原本次新局的地图和人物位置。",0)
+        end
+        return true
+    end)
+end

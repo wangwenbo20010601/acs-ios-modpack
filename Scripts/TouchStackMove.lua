@@ -109,8 +109,20 @@ local function perishable(item)
     return rot and numberField(rot, "RotSpeed") ~= 0
 end
 
+-- Only conventional finished meals can change recipe on merge. Raw meat,
+-- grains, medicinal fruit preserves and failed (potentially harmful) meals
+-- retain the existing same-item matching rules.
+local mealNames = {"Item_HomeFood", "Item_DeliciousFood", "Item_DelicacyFood", "Item_Jerky", "Item_Cake", "Item_Jiaozi"}
+local meals = {}
+for _, name in ipairs(mealNames) do meals[name] = true end
+
 local function compatible(item, target)
-    return numberField(item, "ID") ~= numberField(target, "ID") and stackable(item) and item.def.Name == target.def.Name
+    if numberField(item, "ID") == numberField(target, "ID") or not stackable(item) then return false end
+    if meals[target.def.Name] and meals[item.def.Name] then
+        return not target.IsFabaoEmbryo and not item.IsFabaoEmbryo and perishable(item) and perishable(target)
+            and numberField(item, "Hp") > 0 and numberField(target, "Hp") > 0
+    end
+    return item.def.Name == target.def.Name
         and item.StuffDef == target.StuffDef and numberField(item, "Rate") == numberField(target, "Rate")
         and item.ElementKind == target.ElementKind and numberValue(item:GetQuality(), "GetQuality") == numberValue(target:GetQuality(), "GetQuality")
         and numberField(item, "MaxHp") == numberField(target, "MaxHp")
@@ -132,7 +144,10 @@ local function copyNumber(item, field, value)
     else
         item[field] = value
     end
-    assert(numberField(item, field) == numberValue(value, field), "无法写入 "..field)
+    local actual, requested = numberField(item, field), numberValue(value, field)
+    -- Cross-recipe condition can be fractional; the native Hp setter is a float.
+    assert(actual == requested or (field == "Hp" and math.abs(actual-requested) <= math.abs(requested)*0.000001),
+        "无法写入 "..field)
 end
 
 local function restore(piece, map, origin)
@@ -277,20 +292,29 @@ local function transfer(map, source, count, key, target)
     return false, err
 end
 
-local function matchingIds(map, name)
-    local snapshot = {}
+local function appendMatching(snapshot, map, name)
     local manager = CS.XiaWorld.ThingMgr.Instance
     if type(manager.GetThingList) ~= "function" then
         local ids = map.Things:GetNameItemList(name)
         if ids then for i = 0, numberField(ids, "Count") - 1 do snapshot[#snapshot + 1] = numberValue(ids[i], "ID") end end
     else
         local items = manager:GetThingList(CS.XiaWorld.g_emThingType.Item, name)
-        if not items then return snapshot end
+        if not items then return end
         for i = 0, numberField(items, "Count") - 1 do
             local item = items[i]
             if item and item.IsValid and item.map == map and item.def.Name == name then
                 snapshot[#snapshot + 1] = numberField(item, "ID")
             end
+        end
+    end
+end
+
+local function matchingIds(map, name)
+    local snapshot = {}
+    appendMatching(snapshot, map, name)
+    if meals[name] then
+        for _, recipe in ipairs(mealNames) do
+            if recipe ~= name then appendMatching(snapshot, map, recipe) end
         end
     end
     return snapshot
@@ -315,7 +339,7 @@ local function merge(target, map, selectedIds, job)
             and not map.Things:GetThingAtGrid(numberField(item, "Key"), CS.XiaWorld.g_emThingType.Building) then
             local count = math.min(room, numberField(item, "Count"))
             if (count == numberField(item, "Count") or canDivide(item))
-                and map:GirdCanDrop(key, count, item.def, false, nil) then
+                and map:GirdCanDrop(key, count, target.def, false, nil) then
                 local before = numberField(target, "Count")
                 -- RotStartDay counts down in simulation seconds. A nonpositive value
                 -- means decay has begun. The anchor inherits the worse of both fields.
@@ -327,9 +351,13 @@ local function merge(target, map, selectedIds, job)
                             return "已合入 "..moved.." 个。此版本未能保留较早的到期时间，相应物品留在原处。"
                         end
                     end
-                    if numberField(item, "Hp") < numberField(target, "Hp") then
+                    local hp = item.Hp
+                    if meals[target.def.Name] and numberField(item, "MaxHp") ~= numberField(target, "MaxHp") then
+                        hp = numberField(target, "MaxHp") * numberField(item, "Hp") / numberField(item, "MaxHp")
+                    end
+                    if numberValue(hp, "Hp") < numberField(target, "Hp") then
                         oldHp = target.Hp
-                        if not pcall(copyNumber, target, "Hp", item.Hp) then
+                        if not pcall(copyNumber, target, "Hp", hp) then
                             if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
                             return "已合入 "..moved.." 个。无法保留物品的腐朽程度，本次转移已停止。"
                         end
@@ -351,7 +379,8 @@ local function merge(target, map, selectedIds, job)
         end
     end
     if moved == 0 and numberField(target, "Count") < numberField(target.def, "MaxStack") then
-        local requirements = aging and "同种、同主料、同品阶品质且空闲" or "同种、同主料、同品阶品质、同耐久且空闲"
+        local requirements = meals[target.def.Name] and "可堆叠、未占用的普通成品饭食"
+            or (aging and "同种、同主料、同品阶品质且空闲" or "同种、同主料、同品阶品质、同耐久且空闲")
         return "没有可合并的物品。需要另一堆"..requirements.."的地面物品。"
     end
     local location = "所选物品原格"
@@ -366,6 +395,9 @@ local function merge(target, map, selectedIds, job)
         result = result..string.format(" 耐久 %.1f，保鲜以较早到期的一堆为准。合并后总灵气 %.2f。", numberField(target, "Hp"), numberField(target, "LingV"))
     end
     if dung and moved > 0 then result = result.." 粪便保留目标堆的名称。" end
+    if meals[target.def.Name] and moved > 0 then
+        result = result.." 成品饭食统一为目标堆的菜名、食材、品阶与食用效果。"
+    end
     return result
 end
 
@@ -543,7 +575,7 @@ function mod:Choose(item, split) self:Run(split and "split" or "move", item) end
 local buttons = {
     {"移动物品", "move", "点可放置的空格，整堆移到那里。"},
     {"拆分一个", "split", "点空格，从这堆分出一个。"},
-    {"合并同类", "merge", "把地图上符合堆叠条件的同类物品合入本堆，直到堆满。"}
+    {"合并同类", "merge", "合入所选堆直到堆满；普通成品饭食可跨菜品，按目标菜名与食用效果合并。"}
 }
 
 local function pickSource(kind, map)

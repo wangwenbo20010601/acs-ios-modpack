@@ -1,130 +1,189 @@
 local clock = GameMain:GetMod("MobileClock")
 local rates = {1, 5, 10, 15, 20, 25, 40, 60}
-local binding, nextCheck, nextSearch
+local extras = {15,25}
+local view, custom, resumeRate, nextCheck
+local function game() return CS.XiaWorld.MainManager.Instance end
 
-local function updateTitle(game)
-    if not binding or binding.widget.isDisposed or binding.label.isDisposed then return end
-    local value = "×" .. string.format("%g", game.gamespeed)
-    if binding.label.text ~= value then binding.label.text = value end
+-- On the mobile InGame package this button draws × as an image. Its
+-- "Other" controller page displays that image and the ordinary numeric title.
+local function other(button,rate)
+    local c=button:GetController("Speed")
+    if c.selectedPage~="Other" then c.selectedPage="Other" end
+    local text=tostring(rate)
+    if button.title~=text then button.title=text end
 end
 
-local function apply(rate)
-    local windows = GameMain:GetMod("Windows", true)
-    local adapter = windows and windows:GetWindow("ModListWindow")
-    if adapter and adapter.window and adapter.window.isShowing then adapter:Hide() end
-    local game = CS.XiaWorld.MainManager.Instance
-    if not game then error("请先进入门派地图。") end
-    if rate == 0 then
-        game:Pause(false)
-    elseif (game.syspause or 0) > 0 then
-        -- Play ignores a player request during a system pause. The native
-        -- ChangeSpeed stores the choice for the game's own resumption.
-        game:ChangeSpeed(rate)
-    else
-        game:Play(rate, false)
+local function setRate(rate, preservePause)
+    local g=game()
+    if not g then error("请先进入门派地图。") end
+    if rate==0 then
+        g:Pause(false)
+        if g.Runing then error("游戏仍在运行。") end
+        return
     end
-    if rate > 0 and game.gamespeed ~= nil and game.gamespeed ~= rate then
-        error("游戏当前仍为 " .. tostring(game.gamespeed) .. " 倍。")
+    if (g.syspause or 0)>0 or (preservePause and not g.Runing) then g:ChangeSpeed(rate)
+    else g:Play(rate,false) end
+    if g.gamespeed~=rate then error("游戏当前仍为 "..tostring(g.gamespeed).." 倍。") end
+    local previous=custom
+    custom=rate>5 and rate or nil
+    if not view then return end
+    if custom then other(view.button,custom)
+    elseif previous then
+        local c=view.button:GetController("Speed")
+        local page=tostring(rate)
+        if c:HasPage(page) then c.selectedPage=page end
     end
-    if rate == 0 and game.Runing == true then error("游戏仍在运行。") end
-    updateTitle(game)
 end
 
-function clock:SetRate(rate)
-    local ok, err = pcall(apply, rate)
-    if not ok then world:ShowMsgBox(tostring(err), "触屏调速") end
+function clock:SetRate(rate,preservePause)
+    local ok,err=pcall(setRate,rate,preservePause)
+    if not ok then world:ShowMsgBox(tostring(err),"触屏调速") end
     return ok
 end
 
 local function attachMenu(self)
-    local menu = GameMain:GetMod("Jai_HotkeyAdapter", true)
-    if not menu or type(menu.register) ~= "function" or self.menu == menu then return end
-    menu:register("触屏调速", "暂停", function() self:SetRate(0) end)
-    for _, rate in ipairs(rates) do
-        menu:register("触屏调速", tostring(rate) .. " 倍速", function() self:SetRate(rate) end)
+    local adapter=GameMain:GetMod("Jai_HotkeyAdapter",true)
+    if not adapter or not adapter.register or self.menu==adapter then return end
+    local function choose(rate)
+        local windows=GameMain:GetMod("Windows",true)
+        local pane=windows and windows:GetWindow("ModListWindow")
+        if pane and pane.window and pane.window.isShowing then pane:Hide() end
+        self:SetRate(rate)
     end
-    self.menu = menu
-end
-
-local function unbind()
-    if binding and not binding.widget.isDisposed then
-        binding.widget.onClick:RemoveCapture(binding.click)
+    adapter:register("触屏调速","暂停",function() choose(0) end)
+    for _,rate in ipairs(rates) do
+        adapter:register("触屏调速",rate.." 倍速",function() choose(rate) end)
     end
-    binding = nil
+    self.menu=adapter
 end
 
-local function rateLabel(text)
-    if type(text) ~= "string" then return false end
-    local s = text:gsub("%s+", ""):lower():gsub("×", "x")
-    return s:match("^x%d+%.?%d*$") or s:match("^%d+%.?%d*x$")
+local function sizeList(v,height)
+    local list=v.list
+    local bottom=list.y+list.height
+    if list.height~=height then list:SetSize(list.width,height) end
+    if list.y~=bottom-height then list:SetXY(list.x,bottom-height) end
 end
 
--- The mobile HUD shows a numeric speed control directly above play/pause.
--- Generated field names can differ between UI packages. Restrict discovery to a
--- small control in that corner; prices, stack counts and the PC speed list are
--- not valid targets. Prefer the native button over a nested title component.
-local function findControl(ui, node, parent, button)
-    if not node.visible or node.isDisposed then return end
-    button = node.asButton or button
-    local label = node.asTextField
-    if label and rateLabel(label.text) then
-        local widget = button or parent
-        if not widget or widget == ui or not widget.touchable or widget.width <= 0 or widget.height <= 0 then return end
-        local r = widget:TransformRect(CS.UnityEngine.Rect(0,0,widget.width,widget.height), ui)
-        local x,y = r.x+r.width/2, r.y+r.height/2
-        if x >= ui.width*0.58 and y >= ui.height*0.52 and r.width < ui.width*0.18 and r.height < ui.height*0.16 then
-            return widget,label
+local function leaveView()
+    local v=view
+    view,resumeRate=nil,nil
+    if not v then return end
+    if not v.pause.isDisposed then v.pause.onClick:RemoveCapture(v.onPause) end
+    if not v.list.isDisposed then v.list.onClickItem:RemoveCapture(v.onNative) end
+    for _,r in pairs(v.rows) do
+        if not r.button.isDisposed then
+            r.button.onClick:RemoveCapture(r.click)
+            if r.button.parent==v.list and r.button.name==r.name then r.button:Dispose() end
         end
     end
-    local component = node.asCom
-    if component then
-        for i=0, component.numChildren-1 do
-            local w,l = findControl(ui,component:GetChildAt(i),component,button)
-            if w then return w,l end
-        end
+    if not v.list.isDisposed and v.list.height==v.height then sizeList(v,v.baseHeight) end
+end
+
+local function createRow(v,rate)
+    local list=v.list
+    -- Use a fresh instance: the game's list may recycle its native rows.
+    local row=UIPackage.CreateObjectFromURL(list.defaultItem).asButton
+    local name=tostring(rate)
+    row.name=name
+    local entry={button=row,name=name}
+    entry.click=function(event)
+        if view~=v or row.parent~=list or row.name~=name or not list.visible then return end
+        -- Physical taps bubble via FairyGUI.Stage. Capture stops both the
+        -- target's stock callback and GList's onClickItem index dispatcher.
+        event:StopPropagation()
+        v.button.onClick:Call()
+        if list.visible then list.visible=false end
+        -- A stock close callback may refresh the last native selection.
+        -- Commit the requested speed after that refresh has completed.
+        clock:SetRate(rate,true)
+    end
+    row.onClick:AddCapture(entry.click)
+    list:AddChild(row)
+    other(row,rate)
+    return entry
+end
+
+local function parts(group)
+    local panel=group and group.asCom
+    if not panel then return end
+    local b,p,l=panel:GetChild("speedBtn"),panel:GetChild("goStopBtn"),panel:GetChild("speedBtnList")
+    b,p,l=b and b.asButton,p and p.asButton,l and l.asList
+    local speed=b and b:GetController("Speed")
+    if p and l and speed and speed:HasPage("Other") and l.defaultItem and l.defaultItem~="" then
+        return b,p,l
     end
 end
 
-local function syncHud(now)
-    local main = CS.Wnd_GameMain.Instance
-    local ui = main and main.UIInfo
-    local game = CS.XiaWorld.MainManager.Instance
-    if binding and (binding.ui ~= ui or binding.widget.isDisposed or binding.label.isDisposed
-        or not ui:IsAncestorOf(binding.label)) then unbind(); nextSearch=nil end
-    if not ui or not game or ui.isDisposed then return end
-    if not binding then
-        if nextSearch and now >= nextSearch-2 and now < nextSearch then return end
-        nextSearch=now+2
-        local widget,label=findControl(ui,ui)
-        if not widget then return end
-        local function click(event)
-            if not binding or binding.widget ~= widget then return end
-            local current=CS.XiaWorld.MainManager.Instance
-            if not current or current.gamespeed < 5 then return end
-            event:StopPropagation()
-            local rate=current.gamespeed
-            clock:SetRate(rate < 15 and 15 or rate < 25 and 25 or 1)
-        end
-        widget.onClick:AddCapture(click)
-        binding={ui=ui,widget=widget,label=label,click=click}
+local function panelParts(ui)
+    -- WindowGameMain.n151 is GameSpeedBtns in the retail mobile package.
+    -- If a newer layout renames this instance, recognize the same authored
+    -- component asset and its three children, independent of screen position.
+    local b,p,l=parts(ui:GetChild("n151"))
+    if b then return b,p,l end
+    for i=0,ui.numChildren-1 do
+        local child=ui:GetChildAt(i)
+        if child.resourceURL=="ui://0xrxw6g7ofwyljryq9" then return parts(child) end
     end
-    updateTitle(game)
+end
+
+local function syncHud()
+    local g=game()
+    local main=CS.Wnd_GameMain.Instance
+    local ui=main and main.UIInfo
+    local b,p,l
+    if ui and not ui.isDisposed then b,p,l=panelParts(ui) end
+    if view and (view.button~=b or view.pause~=p or view.list~=l) then leaveView() end
+    if not b or not g then return end
+    if not view then
+        local v={button=b,pause=p,list=l,rows={},baseHeight=l.height}
+        view=v
+        v.onNative=function(e)
+            if e.data then custom,resumeRate=nil,nil end
+        end
+        v.onPause=function()
+            resumeRate=not game().Runing and custom or nil
+        end
+        l.onClickItem:AddCapture(v.onNative)
+        p.onClick:AddCapture(v.onPause)
+    end
+    local v=view
+    if resumeRate then
+        local chosen=resumeRate
+        resumeRate=nil
+        if g.Runing and custom==chosen and g.gamespeed~=chosen then clock:SetRate(chosen,true) end
+    end
+    if custom and (not g.Runing or g.gamespeed==custom) then other(b,custom)
+    elseif custom then custom=nil end
+    local extraHeight=0
+    for _,rate in ipairs(extras) do
+        local r=v.rows[rate]
+        if r and (r.button.isDisposed or r.button.parent~=l or r.button.name~=r.name) then
+            if not r.button.isDisposed then r.button.onClick:RemoveCapture(r.click) end
+            r=nil
+        end
+        if not r then r=createRow(v,rate);v.rows[rate]=r end
+        extraHeight=extraHeight+r.button.height+l.lineGap
+    end
+    -- The authored four-row list has no scroll pane and ends two UI units
+    -- above speedBtn. Extend upwards so all six rows retain full touch areas.
+    v.height=v.baseHeight+extraHeight
+    if l.height~=v.height then sizeList(v,v.height) end
 end
 
 function clock:OnInit() attachMenu(self) end
 function clock:OnAfterLoad() attachMenu(self) end
 function clock:OnRender()
-    local now = CS.UnityEngine.Time.realtimeSinceStartup
-    if nextCheck and now and now < nextCheck and now >= nextCheck - 0.4 then return end
-    nextCheck = now and now + 0.4
-    attachMenu(self)
-    local ok, why = pcall(syncHud,now)
-    if not ok and self.lastError ~= tostring(why) then
-        self.lastError=tostring(why)
-        print("[MobileClock] "..self.lastError)
+    local time=CS.UnityEngine.Time
+    local now=time and time.realtimeSinceStartup
+    if type(now)=="number" then
+        if not resumeRate and nextCheck and now>=nextCheck-0.2 and now<nextCheck then return end
+        nextCheck=now+0.2
     end
+    attachMenu(self)
+    local ok,err=pcall(syncHud)
+    if not ok and self.lastError~=tostring(err) then self.lastError=tostring(err);print("[MobileClock] "..self.lastError) end
 end
 function clock:OnLeave()
-    unbind()
-    nextCheck, nextSearch, self.menu = nil, nil, nil
+    leaveView()
+    self.menu,self.lastError,nextCheck,custom=nil,nil,nil,nil
 end

@@ -95,9 +95,17 @@ end
 
 local function store(value)
     local prefs=CS.UnityEngine.PlayerPrefs
-    if value=="" then prefs.DeleteKey(pendingKey) else prefs.SetString(pendingKey,value) end
-    prefs.Save()
-    assert(prefs.GetString(pendingKey,"")==value,"无法保存地图预约")
+    local previous=prefs.GetString(pendingKey,"")
+    local function write(data)
+        if data=="" then prefs.DeleteKey(pendingKey) else prefs.SetString(pendingKey,data) end
+        prefs.Save()
+        assert(prefs.GetString(pendingKey,"")==data,"无法保存地图预约")
+    end
+    local ok,why=pcall(write,value)
+    if not ok then
+        if not pcall(write,previous) then error("无法写入地图预约，请检查游戏可用空间") end
+        error(why)
+    end
 end
 
 local function replaceEnvironment(pack,r)
@@ -124,11 +132,23 @@ end
 
 -- Same copy, serializer and codec used by Wnd_GameDIY's native 分享码.
 -- A DifficultyPack contains map/difficulty settings only, never a world save.
+local function clonePack(source)
+    -- The iOS bridge exposes the instance, but not the nested type's Lua constructor.
+    local typ=source:GetType()
+    local made,copy=pcall(function() return CS.System.Activator.CreateInstance(typ) end)
+    if made and copy then
+        source:CopyTo(copy)
+        return copy
+    end
+    local json=CS.Newtonsoft.Json.JsonConvert
+    return assert(json.DeserializeObject(json.SerializeObject(source,CS.GameWatch.JsonSetting),typ,CS.GameWatch.JsonSetting),
+        "无法复制当前开局设置")
+end
+
 local function share(record)
     local pack=CS.XiaWorld.GameEventMgr.Instance:GetDifPack()
     assert(pack and record.level and pack.LabelSelect,"此存档没有完整的开局配置")
-    local copy=CS.XiaWorld.DifficultyMgr.DifficultyPack()
-    pack:CopyTo(copy)
+    local copy=clonePack(pack)
     replaceEnvironment(copy,record)
     local json=CS.Newtonsoft.Json.JsonConvert.SerializeObject(copy,CS.GameWatch.JsonSetting)
     local aes=CS.Assets.USecurity.AES
@@ -239,6 +259,22 @@ local function runtimePatch(e,before,after)
     end
 end
 
+local function transfer()
+    local layout=GameMain:GetMod("ACSLayoutTransfer",true)
+    assert(layout and type(layout.Restore)=="function","请确认门派工具主包已完整更新")
+    return layout
+end
+
+-- Keep the short launch header in the preference so script enumeration order
+-- at startup cannot prevent choosing the right dimensions before map generation.
+local function reservation(raw)
+    if raw:sub(1,4)~="L27:" then return raw end
+    local n,start=raw:match("^L27:(%d+)()")
+    n=tonumber(n)
+    assert(n and raw:sub(start,start)==":" and #raw>start+n,"地图预约格式不完整")
+    return raw:sub(start+1,start+n),raw:sub(start+n+1)
+end
+
 local function applyPending()
     local prefs=CS.UnityEngine.PlayerPrefs
     local raw=prefs.GetString(pendingKey,"")
@@ -251,24 +287,42 @@ local function applyPending()
         or (w.LoadFile and w.LoadFile~="") or (w.ReplayFile and w.ReplayFile~="")
         or (game.ReplayFile and game.ReplayFile~="") or (w.LoadTeachKey and w.LoadTeachKey~="")
         or w.ChangePack or (e.World.Instance and e.World.Instance.map) then return end
-    local r=decode(raw)
+    local header,marker=reservation(raw)
+    local r=decode(header)
     local original=w.DifPack
-    local pack=e.DifficultyMgr.DifficultyPack()
-    original:CopyTo(pack)
-    local changed=replaceEnvironment(pack,r)
-    local patch=changed and runtimePatch(e,original,pack)
+    local pack,patch,oldPackSeed,oldPackLevel
+    if marker then
+        local sizes=e.GameDefine.MAPSIZES
+        assert(r.level<numeric(sizes.Length),"本版本无法生成原图尺寸")
+        pack=original
+        oldPackSeed,oldPackLevel=pack.Seed,numeric(pack:GetLabelSelect("MapSize"))
+    else
+        pack=clonePack(original)
+        local changed=replaceEnvironment(pack,r)
+        patch=changed and runtimePatch(e,original,pack)
+    end
     local oldSeed,oldSize,oldHash=w.Seed,w.SizeLevel,game.Seed
     local ok,err=pcall(function()
-        w.DifPack=pack
+        if marker then
+            pack:SetLabelSelect("MapSize",r.level)
+            pack.Seed=r.seed
+            assert(pack.Seed==r.seed and numeric(pack:GetLabelSelect("MapSize"))==r.level,"开局未接受原图尺寸或种子")
+        else
+            w.DifPack=pack
+        end
         w.Seed=r.seed
         w.SizeLevel=r.level
         local hashed,hash=pcall(function() return numeric(CS.System.StringComparer.Ordinal:GetHashCode(r.seed)) end)
         game.Seed=hashed and hash or r.hash
         if patch then patch(true) end
-        store("")
+        if not marker then store("") end
     end)
     if not ok then
         w.DifPack=original
+        if marker then
+            pack.Seed=oldPackSeed
+            pack:SetLabelSelect("MapSize",oldPackLevel)
+        end
         w.Seed=oldSeed
         w.SizeLevel=oldSize
         game.Seed=oldHash
@@ -276,7 +330,11 @@ local function applyPending()
         if prefs.GetString(pendingKey,"")=="" then pcall(store,raw) end
         error(err)
     end
-    replay.pendingResult=r
+    if marker then
+        replay.pendingLayout={raw=raw,marker=marker,header=header,record=r,watch=w,game=game}
+    else
+        replay.pendingResult=r
+    end
 end
 
 -- At file load; OnBeforeInit happens after all game managers have initialized.
@@ -293,24 +351,32 @@ function replay:Show()
         return
     end
     local prefs=CS.UnityEngine.PlayerPrefs
-    local options={"下次新游戏复用这张地图","只复制原生开局分享码"}
+    local options={"下次新游戏复用当前布局和物资","只复制原生开局分享码","下次只按原种子重新生成"}
     local has,pending=pcall(function() return prefs.GetString(pendingKey,"") end)
     if has and pending~="" then options[#options+1]="取消已预约的同图新开" end
     local function choose(index)
-        if index==2 then
+        if index==3 then
             local cleared=pcall(store,"")
             world:ShowMsgBox(cleared and "已取消下次同图新开。" or "此版本未能取消地图预约。",title)
-        elseif index==0 or index==1 then
-            local hint=shareHint(r)
-            if index==0 then
-                local armed,why=pcall(function() store(encode(r)) end)
-                if armed then
-                    hint="已预约。保存当前进度后回主菜单，点「新游戏」并正常选人。下一次常规新开局会自动使用这张地图。进入后另存新档。\n\n"..hint
-                else
-                    hint="自动预约未成功："..tostring(why).."\n"..hint
+        elseif index==1 then
+            world:ShowMsgBox(details.."\n\n"..shareHint(r),title)
+        elseif index==0 or index==2 then
+            local armed,why=pcall(function()
+                local header=encode(r)
+                local nextValue=header
+                if index==0 then
+                    local _,previous=reservation(has and pending or "")
+                    local map=CS.XiaWorld.World.Instance.map
+                    local layout=transfer()
+                    local marker=layout:Save(map,header,previous)
+                    assert(layout:IsLayout(marker),"布局快照未能保存")
+                    nextValue="L27:"..#header..":"..header..marker
                 end
-            end
-            world:ShowMsgBox(details.."\n\n"..hint,title)
+                store(nextValue)
+            end)
+            local mode=index==0 and "新开局会复用此刻的地形、建筑、物资和作物。" or "新开局将按原种子和环境生成初始地图。"
+            world:ShowMsgBox(armed and ("已预约。"..mode.."回主菜单点「新游戏」，按平常方式选人。进入地图后另存新档。")
+                or ("地图预约未成功："..tostring(why)),title)
         end
     end
     local shown=pcall(function()
@@ -318,7 +384,7 @@ function replay:Show()
             if indices and numeric(indices.Count)>0 then choose(numeric(indices[0])) end
         end)
     end)
-    if not shown then choose(0) end
+    if not shown then world:ShowMsgBox("无法打开地图预约选项，请重新打开连接器。",title) end
 end
 
 -- Older releases attached this action to characters. Remove it when an old
@@ -337,7 +403,7 @@ end
 
 function replay:OnEnter()
     if self.prepareError then
-        world:ShowMsgBox("自动复用失败："..self.prepareError.."。可从原档复制开局分享码，在新游戏的分享码入口载入。",title)
+        world:ShowMsgBox("开局地图参数未能应用，预约已保留。"..self.prepareError,title)
         self.prepareError=nil
     elseif self.pendingResult then
         local expected=self.pendingResult
@@ -362,6 +428,45 @@ function replay:OnEnter()
     end
 end
 
+-- The character picker may already have called OnEnter. Rebuild the layout
+-- once the new main map and its chosen starting party are actually present.
+local function restoreWhenReady(self)
+    local nextGame=self.pendingLayout
+    if not nextGame then return end
+    local e,w,game=CS.XiaWorld,CS.GameWatch.Instance,CS.GameMain.Instance
+    if w~=nextGame.watch or game~=nextGame.game or (w.LoadFile and w.LoadFile~="")
+        or (w.ReplayFile and w.ReplayFile~="") or (game.ReplayFile and game.ReplayFile~="")
+        or w.ChangePack or w.NewbeeMode or (w.LoadTeachKey and w.LoadTeachKey~="") then
+        self.pendingLayout=nil
+        return
+    end
+    local current=e.World.Instance
+    local map=current and current.map
+    if not map or not map.Things or w.TrueQuit or GameMain:IsLoading() then return end
+    local party=map.Things:GetPlayerActiveNpcs(e.g_emNpcRaceType.Wisdom)
+    if not party or numeric(party.Count)<1 then return end
+    self.pendingLayout=nil
+    local ok,err=pcall(function()
+        assert(CS.UnityEngine.PlayerPrefs.GetString(pendingKey,"")==nextGame.raw,"地图预约已经改变")
+        local r=nextGame.record
+        assert(map.Seed==r.seed and mapLevel(numeric(map.Size))==r.level,"新图的种子或尺寸与预约不符")
+        local layout=transfer()
+        assert(layout:Header(nextGame.marker)==nextGame.header,"地图快照与预约不符")
+        assert(layout:Restore(map,nextGame.marker),"地图快照未能还原")
+    end)
+    if not ok then
+        world:ShowMsgBox("同图新开未完成，已保留预约。"..tostring(err),title)
+        return
+    end
+    local cleared=pcall(store,"")
+    world:ShowMsgBox("已还原地形、建筑、仓库、地面物资和作物，门派与弟子沿用本次新开局。请另存为新档。"
+        ..(cleared and "" or " 预约标记未能清除，请在地图工具中手动取消。"),title)
+end
+
+function replay:OnStep() if self.pendingLayout then restoreWhenReady(self) end end
+function replay:OnRender() if self.pendingLayout then restoreWhenReady(self) end end
+
 function replay:OnLeave()
+    self.pendingLayout=nil
     GameMain:GetMod("_Event"):UnRegisterEvent(g_emEvent.SelectNpc, self)
 end
