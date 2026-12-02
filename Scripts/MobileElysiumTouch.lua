@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 -- Touch controls for the public Elysium 1.1 runtime. Elysium owns cultivation,
 -- medicine lists, shelf plans and the scheduled healing / artifact work.
 local mod = GameMain:GetMod("MobileElysiumTouch")
@@ -274,8 +282,8 @@ local function selection(_,thing)
 end
 local function npcSelected(_,n)
     if not main or not validNpc(n) then return end
-    n:RemoveBtnData("极乐设置")
-    n:AddBtnData("极乐设置","res/Sprs/ui/icon_hand","GameMain:GetMod('MobileElysiumTouch'):OpenFor(bind)","修炼、服药、换符和门派设置。",nil)
+    removeAction(n, "极乐设置")
+    addAction(n, "极乐设置","res/Sprs/ui/icon_hand","GameMain:GetMod('MobileElysiumTouch'):OpenFor(bind)","修炼、服药、换符和门派设置。",nil)
 end
 local function attach()
     local windows=svc("Windows")

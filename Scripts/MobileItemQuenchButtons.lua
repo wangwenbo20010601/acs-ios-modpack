@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("ACSMobileItemQuenchButtons")
 local labels = {dao = "道淬", you = "幽淬", ling = "灵淬"}
 local actions = {
@@ -21,8 +29,8 @@ local function decorate(_, item)
         local kind = entry.kind
         local label = labels[kind]
         local action = string.format("GameMain:GetMod('ACSMobileItemQuenchButtons'):Click(%d,'%s')", revision, kind)
-        item:RemoveBtnData(label)
-        item:AddBtnData(label, "res/Sprs/ui/icon_"..entry.icon, action,
+        removeAction(item, label)
+        addAction(item, label, "res/Sprs/ui/icon_"..entry.icon, action,
             "消耗 1 个"..entry.cost.."，对一件物品进行一次"..label.."。", nil)
     end
 end

@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("TouchRemoteCollection")
 local events = GameMain:GetMod("_Event")
 local selected = CS.XiaWorld.g_emEvent.SelectBuilding
@@ -7,10 +15,10 @@ local interval = 10
 
 local function addButton(building)
     if not building or not building.IsValid or not building:IsSleeveSpace() then return end
-    building:RemoveBtnData("自动收纳")
+    removeAction(building, "自动收纳")
     if building.BuildingState ~= CS.XiaWorld.g_emBuildingState.Working then return end
     local state = enabled and "已开启" or "已关闭"
-    building:AddBtnData("自动收纳", "res/Sprs/ui/icon_hand",
+    addAction(building, "自动收纳", "res/Sprs/ui/icon_hand",
         "GameMain:GetMod('TouchRemoteCollection'):Toggle(bind)",
         state .. "。点击切换，每十个游戏运行秒按游戏现有规则收纳一次。")
 end

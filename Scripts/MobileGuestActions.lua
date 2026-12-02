@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local guests = GameMain:GetMod("MobileGuestActions")
 local catalog = {
     {"宴请访客", "改善访客心情", "cheer"},
@@ -31,8 +39,8 @@ local function showActions(_, person)
     for _, action in ipairs(catalog) do
         local label, hint, key = action[1], action[2], action[3]
         local command = string.format("GameMain:GetMod('MobileGuestActions'):Use(bind, '%s')", key)
-        person:RemoveBtnData(label)
-        person:AddBtnData(label, "res/Sprs/ui/icon_hand", command, hint, nil)
+        removeAction(person, label)
+        addAction(person, label, "res/Sprs/ui/icon_hand", command, hint, nil)
     end
 end
 

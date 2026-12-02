@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("ACSMobileItemInspector")
 local inspectLabel, repairLabel = "杂项助手 · 查看物品", "修复物品耐久"
 local selected, selectionNumber = nil, 0
@@ -29,11 +37,11 @@ local function decorate(_, item)
     if not ground(item) then return end
     local callback = "GameMain:GetMod('ACSMobileItemInspector'):Click("..selectionNumber
     -- Clear the inspection action left on items selected with older releases.
-    item:RemoveBtnData(inspectLabel)
-    item:RemoveBtnData(repairLabel)
+    removeAction(item, inspectLabel)
+    removeAction(item, repairLabel)
     local ok, hp, limit = pcall(durability, item)
     if ok and hp and hp < limit then
-        item:AddBtnData(repairLabel, "res/Sprs/ui/icon_hand", callback..",true)",
+        addAction(item, repairLabel, "res/Sprs/ui/icon_hand", callback..",true)",
             "把这堆物品的耐久恢复至上限。", nil)
     end
 end

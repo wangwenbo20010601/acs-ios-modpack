@@ -3,6 +3,7 @@ local settings = {rooms={}, growth=1, revealed=false}
 local currentMap, revealedMap, driverChange
 local locked = {}
 local elapsed, generation = 0, 0
+local nextRoomAction
 
 local function number(value)
     if type(value) == "number" then return value end
@@ -128,6 +129,7 @@ local function grow(factor)
 end
 
 local function clearLive()
+    nextRoomAction=nil
     for room in pairs(locked) do release(room) end
     locked={}
     pcall(restoreDriver)
@@ -171,9 +173,9 @@ function env:OnAfterLoad()
 end
 
 local function textEntry(initial,caption,callback)
-    CS.Wnd_Message.Show(tostring(initial),2,function(value)
+    CS.Wnd_Message.Show(caption,2,function(value)
         if value~=nil then callback(tostring(value):match("^%s*(.-)%s*$")) end
-    end,true,caption,1,0,"")
+    end,true,caption,1,0,tostring(initial))
 end
 
 local function anchor(room,map)
@@ -195,65 +197,86 @@ local function shape(room)
     return table.concat(keys,",")
 end
 
-local function editTemperatures(map, targets, batch, valid)
-    local caption=batch and ("已选 "..#targets.." 间，输入目标温度（℃）或「自动」") or "目标温度（℃），输入「自动」解除"
-    local initial=batch and 20 or number(targets[1].room.Temperature)
-    if not initial then message("当前版本未能读取房间温度。","房间温控"); return end
-    local ok=pcall(textEntry,string.format("%.2f",initial),caption,function(text)
-        if not valid(map) then return end
-        generation=generation+1
-        local automatic=text=="自动"
-        local value=tonumber(text)
-        if not automatic and (not value or not (value>=-273 and value<math.huge)) then
-            message("请输入不低于 -273℃ 的数字，或输入「自动」。","房间温控"); return
-        end
-        local succeeded,applied,missing,failed={},0,0,0
-        local firstError
-        for _,entry in ipairs(targets) do
-            local room=entry.room
-            if roomAt(entry.key)~=room or (entry.shape and shape(room)~=entry.shape) then
-                missing=missing+1
-            else
-                local done,reason=pcall(function()
-                    if automatic then
-                        if locked[room] then
-                            room.lastupdate=0
-                            assert(number(room.lastupdate)==0,"未能恢复房间温度运算")
-                        end
-                    else pin(room,value) end
-                end)
-                if done then
-                    locked[room]=not automatic or nil
-                    succeeded[room]=true
-                    applied=applied+1
-                else
-                    firstError=firstError or tostring(reason)
-                    failed=failed+1
-                end
-            end
-        end
-        local remaining={}
-        for _,entry in ipairs(settings.rooms) do
-            if not succeeded[roomAt(entry.key)] then remaining[#remaining+1]=entry end
-        end
-        if not automatic then
-            for _,entry in ipairs(targets) do
-                if succeeded[entry.room] then remaining[#remaining+1]={key=entry.key,temp=value} end
-            end
-        end
-        settings.rooms=remaining
-        if not batch then
-            if missing>0 then message("这个房间已经改变，请重新选取。","房间温控")
-            elseif failed>0 then message((automatic and "未能解除：" or "未能锁定：")..firstError,"房间温控")
-            else message(automatic and "该房间已恢复自然温度运算。" or "该房间已锁定为 "..text.."℃。","房间温控") end
+local function applyTemperatures(map,targets,batch,valid,automatic,value)
+    if not valid(map) then return end
+    generation=generation+1
+    local succeeded,applied,missing,failed={},0,0,0
+    local firstError
+    for _,entry in ipairs(targets) do
+        local room=entry.room
+        if roomAt(entry.key)~=room or (entry.shape and shape(room)~=entry.shape) then
+            missing=missing+1
         else
-            local msg=automatic and ("已解除所选 "..applied.." 间房的恒温。") or ("已将所选 "..applied.." 间房设为 "..text.."℃。")
-            if missing>0 then msg=msg.." 跳过 "..missing.." 间已变化的房间。" end
-            if failed>0 then msg=msg.." "..failed.." 间未能设置："..firstError end
-            message(msg,"批量房间温控")
+            local done,reason=pcall(function()
+                if automatic then
+                    if locked[room] then
+                        room.lastupdate=0
+                        assert(number(room.lastupdate)==0,"未能恢复房间温度运算")
+                    end
+                else pin(room,value) end
+            end)
+            if done then
+                locked[room]=not automatic or nil
+                succeeded[room]=true
+                applied=applied+1
+            else
+                firstError=firstError or tostring(reason)
+                failed=failed+1
+            end
         end
-    end)
-    if not ok then message("未能打开温度输入框。","房间温控") end
+    end
+    local remaining={}
+    for _,entry in ipairs(settings.rooms) do
+        if not succeeded[roomAt(entry.key)] then remaining[#remaining+1]=entry end
+    end
+    if not automatic then
+        for _,entry in ipairs(targets) do
+            if succeeded[entry.room] then remaining[#remaining+1]={key=entry.key,temp=value} end
+        end
+    end
+    settings.rooms=remaining
+    if not batch then
+        if missing>0 then message("这个房间已经改变，请重新选取。","房间温控")
+        elseif failed>0 then message((automatic and "未能解除：" or "未能锁定：")..firstError,"房间温控")
+        else message(automatic and "该房间已恢复自然温度运算。" or "该房间已锁定为 "..tostring(value).."℃。","房间温控") end
+    else
+        local msg=automatic and ("已解除所选 "..applied.." 间房的恒温。") or ("已将所选 "..applied.." 间房设为 "..tostring(value).."℃。")
+        if missing>0 then msg=msg.." 跳过 "..missing.." 间已变化的房间。" end
+        if failed>0 then msg=msg.." "..failed.." 间未能设置："..firstError end
+        message(msg,"批量房间温控")
+    end
+end
+
+-- Wnd_Message closes itself after invoking the callback. Open follow-up windows
+-- or Lua selection modes on the next frame, after the native teardown.
+local function afterPicker(valid,map,callback)
+    if valid(map) then nextRoomAction=function() if valid(map) then callback() end end end
+end
+
+local function editTemperatures(map,targets,batch,valid)
+    local caption=batch and ("已选 "..#targets.." 间，输入目标温度（℃）") or "目标温度（℃），输入「自动」解除"
+    local initial=batch and 20 or number(targets[1].room.Temperature)
+    if not initial then message("当前版本未能读取房间温度。","房间温控");return end
+    local function prompt(value)
+        textEntry(value,caption,function(text)
+            if not valid(map) then return end
+            -- Full-width signs, digits and decimal point are common on iOS Chinese keyboards.
+            local clean=text:gsub("−","-"):gsub("－","-"):gsub("．","."):gsub("０","0")
+            clean=clean:gsub("１","1"):gsub("２","2"):gsub("３","3"):gsub("４","4"):gsub("５","5")
+            clean=clean:gsub("６","6"):gsub("７","7"):gsub("８","8"):gsub("９","9"):gsub("℃%s*$","")
+            clean=clean:match("^%s*(.-)%s*$")
+            local automatic=clean=="自动"
+            local temp=tonumber(clean)
+            -- AreaRoom.Temperature clamps the native float field at -273.
+            if automatic or (temp and temp>=-273 and temp<=3.402823466e38) then
+                afterPicker(valid,map,function() applyTemperatures(map,targets,batch,valid,automatic,temp) end)
+            else
+                caption="请输入温度，例如 -18 或 22.5（最低 -273℃）"
+                afterPicker(valid,map,function() prompt(value) end)
+            end
+        end)
+    end
+    prompt(string.format("%.2f",initial))
 end
 
 local function roomSession()
@@ -287,43 +310,107 @@ function env:RoomPicker(selectedRoom,key)
     })
 end
 
-local function roomLabel(room,key)
-    local name=room.Name
-    if type(name)~="string" or name=="" then name="房间" end
-    local ok,x,y=pcall(function()
-        local p=GridMgr:Key2P(key)
-        return number(p[0]),number(p[1])
-    end)
-    return name.."　"..(ok and x and y and ("("..x..", "..y..")") or ("地格 "..key))
+-- Lua map modes accept one tile per tap. OnClickMap returns to Select after
+-- Apply, so the second corner is armed on the following render tick.
+local thermalMode="ACSRoomRectangle"
+local function rectangleMode()
+    local logic=GameMain:GetMod("_LogicMode")
+    local mode=logic:GetMode(thermalMode)
+    if mode then return mode end
+    mode=logic:CreateMode(thermalMode)
+    function mode:OnModeEnter(args)
+        self.request=args[1]
+        self:SetKeyCondition("InLight")
+        self:SetHeadMsg(self.request.hint)
+        if self.request.corner then
+            -- MapCamera draws the stock screen-space marquee from this point
+            -- to the current pointer. Selection works on clients without it.
+            pcall(function()
+                local camera=CS.MapCamera.Instance
+                if camera.DrawRectBegin==nil then
+                    camera.DrawRectBegin=CS.UnityEngine.Camera.main:WorldToScreenPoint(GridMgr:Grid2Pos(self.request.corner))
+                    self.preview=camera
+                end
+            end)
+        end
+    end
+    function mode:OnModeLeave()
+        if self.preview then pcall(function() self.preview.DrawRectBegin=nil end) end
+        self.request,self.preview=nil,nil
+    end
+    function mode:Apply(k)
+        local request=self.request
+        local key=number(k)
+        if request and key and key>=0 and request.valid(self:GetMap()) then request.apply(key) end
+    end
+    return mode
+end
+
+local function addRectangle(map,targets,seen,first,last)
+    local a,b=GridMgr:Key2P(first),GridMgr:Key2P(last)
+    local x1,x2=number(a[0]),number(b[0])
+    local y1,y2=number(a[1]),number(b[1])
+    local left,right=math.min(x1,x2),math.max(x1,x2)
+    local bottom,top=math.min(y1,y2),math.max(y1,y2)
+    local rooms=CS.XiaWorld.AreaMgr.Instance:GetAreas("Room")
+    if not rooms then return end
+    for i=0,number(rooms.Count)-1 do
+        local room=rooms[i]
+        local grids=room and room.map==map and not seen[room] and room.m_lisGrids
+        if grids then
+            for j=0,number(grids.Count)-1 do
+                local key=number(grids[j])
+                local point=GridMgr:Key2P(key)
+                local x,y=number(point[0]),number(point[1])
+                if x>=left and x<=right and y>=bottom and y<=top and roomAt(key)==room then
+                    targets[#targets+1]={room=room,key=key,shape=shape(room)}
+                    seen[room]=true
+                    break
+                end
+            end
+        end
+    end
 end
 
 function env:BatchRoomPicker()
     local map,valid=roomSession()
     if not map then return end
-    local list=CS.XiaWorld.AreaMgr.Instance:GetAreas("Room")
-    local rows,seen={},{}
-    if list then
-        for i=0,number(list.Count)-1 do
-            local room=list[i]
-            if room and not seen[room] then
-                local key=anchor(room,map)
-                if key then rows[#rows+1]={key=key,room=room,shape=shape(room)};seen[room]=true end
-            end
-        end
+    rectangleMode()
+    local targets,seen={},{}
+    local openCorner,showActions
+    openCorner=function(first)
+        local hint=first and "点区域的对角，圈内占有地格的房间都会选中" or "点选区的第一个角，再点对角；同一格点两次可单选一间房"
+        world:EnterUILuaMode(thermalMode,{corner=first,valid=valid,hint=hint,apply=function(key)
+            afterPicker(valid,map,function()
+                if first then
+                    addRectangle(map,targets,seen,first,key)
+                    showActions()
+                else openCorner(key) end
+            end)
+        end})
     end
-    if #rows==0 then message("当前地图没有可选的室内房间。","批量房间温控");return end
-    table.sort(rows,function(a,b)return a.key<b.key end)
-    local names={}
-    for i,row in ipairs(rows) do names[i]=roomLabel(row.room,row.key) end
-    world:ShowSelectBox("勾选要调温的房间",names,0,#rows,function(indices)
-        if not indices or not valid(map) then return end
-        local targets,picked={},{}
-        for i=0,number(indices.Count)-1 do
-            local n=number(indices[i]); local row=n and rows[n+1]
-            if row and not picked[row.room] then targets[#targets+1]=row;picked[row.room]=true end
+    showActions=function()
+        local choices,actions={},{}
+        local function add(label,fn) choices[#choices+1]=label;actions[#actions+1]=fn end
+        if #targets>0 then
+            for _,temp in ipairs({-18,0,20,25}) do
+                add(temp.."℃",function() applyTemperatures(map,targets,true,valid,false,temp) end)
+            end
+            add("自定义温度",function() editTemperatures(map,targets,true,valid) end)
+            add("解除所选房间的恒温",function() applyTemperatures(map,targets,true,valid,true) end)
         end
-        if #targets>0 then editTemperatures(map,targets,true,valid) end
-    end)
+        add("继续圈选其他房间",function() openCorner() end)
+        if #targets>0 then add("清空并重选",function() targets,seen={},{};openCorner() end) end
+        add("取消",function() generation=generation+1 end)
+        local caption=#targets==0 and "圈内没有房间，重新圈选或取消" or ("已圈选 "..#targets.." 间房，选择要设置的温度")
+        world:ShowSelectBox(caption,choices,1,1,function(indices)
+            if indices and number(indices.Count)==1 then
+                local fn=actions[number(indices[0])+1]
+                if fn then afterPicker(valid,map,fn) end
+            end
+        end)
+    end
+    openCorner()
 end
 
 function env:GrowthPicker()
@@ -422,6 +509,10 @@ local function refreshHud()
             end)
         end
     end
+    if GameMain.ACSRightButton then
+        for i,b in ipairs(roomButtons) do b.visible=true;GameMain.ACSRightButton(ui,b,30+i) end
+        return
+    end
     local ok,x,y=pcall(function()
         local row=panel:GetChild("cmdbnts")
         local anchor=row and row.visible and row or panel
@@ -434,6 +525,12 @@ local function refreshHud()
 end
 function env:OnRender()
     if not entered then return end
+    if nextRoomAction then
+        local callback=nextRoomAction
+        nextRoomAction=nil
+        local ok,err=pcall(callback)
+        if not ok then message("房间操作未完成："..tostring(err),"房间温控") end
+    end
     local now=CS.UnityEngine and CS.UnityEngine.Time and CS.UnityEngine.Time.realtimeSinceStartup
     if type(now)=="number" then
         if nextHud and now<nextHud and now>=nextHud-0.25 then return end

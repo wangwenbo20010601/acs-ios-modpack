@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local menu = GameMain:GetMod("ACSCheatMenu")
 local title = "修改器"
 local windowKey = "ACS_TouchCheatWindow"
@@ -351,8 +359,8 @@ function menu:Open(anchor)
 end
 local function decorate(_,npc)
     if npc and npc.IsValid and not npc.IsDeath and npc.IsPlayerThing then
-        npc:RemoveBtnData(title)
-        npc:AddBtnData(title,"res/Sprs/ui/icon_hand","GameMain:GetMod('ACSCheatMenu'):Open(bind)",
+        removeAction(npc, title)
+        addAction(npc, title,"res/Sprs/ui/icon_hand","GameMain:GetMod('ACSCheatMenu'):Open(bind)",
             "添加物品，救治或复活本图可处理的人物。",nil)
     end
 end

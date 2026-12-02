@@ -51,7 +51,8 @@ end
 
 local function syncHud()
     local main = CS.Wnd_GameMain.Instance
-    local menu = main and main.UIInfo and main.UIInfo.m_MainMenu
+    local ui = main and main.UIInfo
+    local menu = ui and (GameMain.ACSRightButton and ui or ui.m_MainMenu)
     local game = CS.XiaWorld.MainManager.Instance
     if not menu or not game then hud = nil; return end
     hud = menu:GetChild("ACSClockTouchButton")
@@ -72,6 +73,7 @@ local function syncHud()
         end)
         menu:AddChild(hud)
     end
+    if GameMain.ACSRightButton then GameMain.ACSRightButton(ui,hud,10) end
     updateTitle(game)
 end
 
@@ -84,4 +86,7 @@ function clock:OnRender()
     attachMenu(self)
     pcall(syncHud)
 end
-function clock:OnLeave() hud, nextCheck, self.menu = nil, nil, nil end
+function clock:OnLeave()
+    if hud and hud.Dispose and not hud.isDisposed then hud:Dispose() end
+    hud, nextCheck, self.menu = nil, nil, nil
+end

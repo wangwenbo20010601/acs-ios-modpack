@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("TouchMaxFavour")
 local events = GameMain:GetMod("_Event")
 local selectNpc = CS.XiaWorld.g_emEvent.SelectNpc
@@ -33,9 +41,9 @@ function mod:OnEnter()
     end
     events:RegisterEvent(selectNpc, function(_, target)
         if not target or not target.IsValid then return end
-        target:RemoveBtnData("满好感与心防")
+        removeAction(target, "满好感与心防")
         if action:CheckEnable(nil, target) then
-            target:AddBtnData("满好感与心防", "res/Sprs/ui/icon_hand",
+            addAction(target, "满好感与心防", "res/Sprs/ui/icon_hand",
                 "GameMain:GetMod('TouchMaxFavour'):ApplySelected(bind)", "将此人的江湖好感提升到 100，并打开其心防。")
         end
     end, self)

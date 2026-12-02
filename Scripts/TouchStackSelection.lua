@@ -105,6 +105,10 @@ local function refresh()
         release()
         create(ui)
     end
+    button.title = kind == "split" and "拆分一个" or "合并同类"
+    button.visible = true
+    shownKind, shownMap, shownItem = kind, map, item
+    if GameMain.ACSRightButton then GameMain.ACSRightButton(ui,button,20);return end
     local ok, x, y = pcall(commandOrigin, ui)
     if not ok or not x or y < ui.height * 0.40 or y > ui.height then
         -- A phone layout can use another name for its native command strip.
@@ -112,9 +116,6 @@ local function refresh()
     end
     button:SetXY(math.max(0, math.min(ui.width-button.width, x-button.width/2)),
                  math.max(0, y-button.height-8))
-    button.title = kind == "split" and "拆分一个" or "合并同类"
-    button.visible = true
-    shownKind, shownMap, shownItem = kind, map, item
 end
 
 function hud:OnEnter() active, nextCheck = true, nil end

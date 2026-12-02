@@ -175,6 +175,14 @@ local function layout(v)
     local keys={"predict","watermark","quick"}
     v.buttons.quick.visible=inBreakthrough(w)
     v.buttons.watermark.visible=w.fakeFu==true
+    if GameMain.ACSPanelButton then
+        local i=0
+        for _,key in ipairs(keys) do
+            local b=v.buttons[key]
+            if b.visible then i=i+1;GameMain.ACSPanelButton(v.pane,b,i,false) end
+        end
+        return
+    end
     local right=math.max(1,v.pane.width-60)
     local cell=math.min(128,math.max(1,(right-12)/3))
     for _,key in ipairs(keys) do

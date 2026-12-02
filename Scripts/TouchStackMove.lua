@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("TouchStackMove")
 local event = CS.XiaWorld.g_emEvent.SelectItem
 local pending, deferred
@@ -106,14 +114,15 @@ local function compatible(item, target)
         and item.StuffDef == target.StuffDef and numberField(item, "Rate") == numberField(target, "Rate")
         and item.ElementKind == target.ElementKind and numberValue(item:GetQuality(), "GetQuality") == numberValue(target:GetQuality(), "GetQuality")
         and numberField(item, "MaxHp") == numberField(target, "MaxHp")
-        and (item.def.Name == "Item_Shit"
-            or (item.m_szName == target.m_szName and numberField(item, "Hp") == numberField(target, "Hp")))
+        and (item.def.Name == "Item_Shit" or item.m_szName == target.m_szName)
+        and (numberField(item, "Hp") == numberField(target, "Hp")
+            or (perishable(item) and numberField(item, "Hp") > 0 and numberField(target, "Hp") > 0))
 end
 
 local function canDivide(item)
     -- Native Split initializes a new piece at full health.
     return numberField(item, "Hp") == numberField(item, "MaxHp")
-        or (item.def.Name == "Item_Shit" and numberField(item, "Hp") > 0)
+        or (perishable(item) and numberField(item, "Hp") > 0)
 end
 
 local function copyNumber(item, field, value)
@@ -194,12 +203,12 @@ local function transfer(map, source, count, key, target)
         numberValue(expiry, "RotStartDay")
         -- Verify the setter on the same item type before Split changes its count.
         local writable = pcall(copyNumber, source, "RotStartDay", expiry)
-        if not writable then return false, "此版本无法保留肉干或其他食物的保鲜时间，原堆未拆分。" end
+        if not writable then return false, "此版本无法保留物品的保鲜时间，原堆未拆分。" end
     end
     local dung = not whole and source.def.Name == "Item_Shit"
-    local condition = dung and numberField(source, "Hp") < numberField(source, "MaxHp") and source.Hp
+    local condition = expiry ~= nil and numberField(source, "Hp") < numberField(source, "MaxHp") and source.Hp
     if condition and not pcall(copyNumber, source, "Hp", condition) then
-        return false, "此版本无法保留粪便的腐朽程度，原堆未拆分。"
+        return false, "此版本无法保留物品的腐朽程度，原堆未拆分。"
     end
     local piece = whole and source or nil
     local ok, err = pcall(function()
@@ -290,8 +299,7 @@ end
 local function merge(target, map, selectedIds, job)
     local snapshot = selectedIds or matchingIds(map, target.def.Name)
     local moved, stacks = 0, 0
-    local food = perishable(target)
-    local earlier, tooFarApart, usesEarlierExpiry = false, false, false
+    local aging = perishable(target)
     local dung = target.def.Name == "Item_Shit"
     local key = numberField(target, "Key")
     for index = 1, #snapshot do
@@ -306,51 +314,45 @@ local function merge(target, map, selectedIds, job)
         if available(item, map) and compatible(item, target)
             and not map.Things:GetThingAtGrid(numberField(item, "Key"), CS.XiaWorld.g_emThingType.Building) then
             local count = math.min(room, numberField(item, "Count"))
-            -- Compare remaining time (in simulation seconds), never a displayed rounded day.
-            local sourceClock = food and numberField(item, "RotStartDay")
-            local targetClock = food and numberField(target, "RotStartDay")
-            if food and not dung and (math.abs(sourceClock - targetClock) >= 600
-                or (sourceClock <= 0) ~= (targetClock <= 0)) then
-                -- Game definitions initialize DaysToRotStart * 600 simulation seconds.
-                tooFarApart = true
-            elseif (count == numberField(item, "Count") or canDivide(item))
+            if (count == numberField(item, "Count") or canDivide(item))
                 and map:GirdCanDrop(key, count, item.def, false, nil) then
-                -- Keep the earliest expiry at the anchor, including when it is newer.
-                local shortens = food and sourceClock ~= targetClock
-                local shortenTarget = food and sourceClock < targetClock
-                local oldExpiry = shortenTarget and target.RotStartDay
-                local writable = not shortenTarget or pcall(copyNumber, target, "RotStartDay", item.RotStartDay)
-                if writable then
-                    local older = dung and numberField(item, "Hp") < numberField(target, "Hp")
-                    local oldHp = older and target.Hp
-                    if older and not pcall(copyNumber, target, "Hp", item.Hp) then
-                        if shortenTarget then copyNumber(target, "RotStartDay", oldExpiry) end
-                        return "已合入 "..moved.." 个。无法保留粪便的腐朽程度，本次转移已停止。"
-                    end
-                    local before = numberField(target, "Count")
-                    local called, done, err = pcall(transfer, map, item, count, key, target)
-                    if not called or not done then
-                        if not called then err = done end
-                        if numberField(target, "Count") == before then
-                            if older then copyNumber(target, "Hp", oldHp) end
-                            if shortenTarget then copyNumber(target, "RotStartDay", oldExpiry) end
+                local before = numberField(target, "Count")
+                -- RotStartDay counts down in simulation seconds. A nonpositive value
+                -- means decay has begun. The anchor inherits the worse of both fields.
+                local oldExpiry, oldHp
+                if aging then
+                    if numberField(item, "RotStartDay") < numberField(target, "RotStartDay") then
+                        oldExpiry = target.RotStartDay
+                        if not pcall(copyNumber, target, "RotStartDay", item.RotStartDay) then
+                            return "已合入 "..moved.." 个。此版本未能保留较早的到期时间，相应物品留在原处。"
                         end
-                        if job then error(failure("转移下一堆", err), 0) end
-                        return "已合并 "..moved.." 个。"..failure("转移下一堆", err)
                     end
-                    if job then job.moved = job.moved + count end
-                    moved, stacks = moved + count, stacks + 1
-                    usesEarlierExpiry = usesEarlierExpiry or shortens
-                else
-                    earlier = true
+                    if numberField(item, "Hp") < numberField(target, "Hp") then
+                        oldHp = target.Hp
+                        if not pcall(copyNumber, target, "Hp", item.Hp) then
+                            if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
+                            return "已合入 "..moved.." 个。无法保留物品的腐朽程度，本次转移已停止。"
+                        end
+                    end
                 end
+                local called, done, err = pcall(transfer, map, item, count, key, target)
+                if not called or not done then
+                    if not called then err = done end
+                    if numberField(target, "Count") == before then
+                        if oldHp then copyNumber(target, "Hp", oldHp) end
+                        if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
+                    end
+                    if job then error(failure("转移下一堆", err), 0) end
+                    return "已合并 "..moved.." 个。"..failure("转移下一堆", err)
+                end
+                if job then job.moved = job.moved + count end
+                moved, stacks = moved + count, stacks + 1
             end
         end
     end
     if moved == 0 and numberField(target, "Count") < numberField(target.def, "MaxStack") then
-        if earlier then return "此版本未能保留较早的到期时间，相应物品留在原处。" end
-        if tooFarApart then return "两堆的新鲜程度相差较大。只合并腐朽状态相同、剩余保鲜时间相差不足一个游戏日的物品。" end
-        return "没有可合并的物品。需要另一堆同种、同主料、同品质、同耐久且空闲的地面物品。"
+        local requirements = aging and "同种、同主料、同品阶品质且空闲" or "同种、同主料、同品阶品质、同耐久且空闲"
+        return "没有可合并的物品。需要另一堆"..requirements.."的地面物品。"
     end
     local location = "所选物品原格"
     local ok, coords = pcall(function()
@@ -360,8 +362,10 @@ local function merge(target, map, selectedIds, job)
     if ok then location = location.."（"..coords.."）" end
     local result = location.."从 "..stacks.." 堆合入 "..moved.." 个，当前 "..numberField(target, "Count").." / "..numberField(target.def, "MaxStack").."。"
     if numberField(target, "Count") >= numberField(target.def, "MaxStack") then result = result.." 目标堆已满。" end
-    if usesEarlierExpiry then result = result.." 保鲜时间采用较早的到期时间。" end
-    if dung and moved > 0 then result = result.." 粪便保留目标堆的名称，腐朽程度取较重的一堆。" end
+    if aging then
+        result = result..string.format(" 耐久 %.1f，保鲜以较早到期的一堆为准。合并后总灵气 %.2f。", numberField(target, "Hp"), numberField(target, "LingV"))
+    end
+    if dung and moved > 0 then result = result.." 粪便保留目标堆的名称。" end
     return result
 end
 
@@ -513,7 +517,7 @@ function mod:Run(kind, item, buttonSession)
         local split = kind == "split"
         if not split and kind ~= "move" then return "未识别的物品操作。" end
         if split and (not stackable(item) or numberField(item, "Count") < 2 or not canDivide(item)) then
-            return "拆分需要同一堆里至少有两个可堆叠、耐久完好的物品。"
+            return "请选择一堆至少两个可堆叠的物品。易腐物品可保留当前耐久，其他物品需要耐久完好。"
         end
         stage = "打开目标选格"
         local action = {item = item, map = map, origin = numberField(item, "Key"), split = split}
@@ -640,9 +644,9 @@ local function decorate(_, item)
     local picker = CS.XiaWorld.UILogicMode_Select
     if picker and picker.Instance then observeSelection(item.map, picker.Instance.SelectThings) end
     for _, b in ipairs(buttons) do
-        item:RemoveBtnData(b[1])
+        removeAction(item, b[1])
         local cmd = string.format("GameMain:GetMod('TouchStackMove'):Run('%s',%d,%d)", b[2], numberField(item, "ID"), session)
-        item:AddBtnData(b[1], "res/Sprs/ui/icon_hand", cmd, b[3], nil)
+        addAction(item, b[1], "res/Sprs/ui/icon_hand", cmd, b[3], nil)
     end
 end
 

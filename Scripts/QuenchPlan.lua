@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("ACSQuenchPlan")
 local function fresh() return {version = 1, people = {}, rerolls = 3} end
 local state, unreadable, elapsed, lastTick = fresh(), nil, 0, nil
@@ -133,10 +141,10 @@ end
 
 local function decorate(_,npc)
     if not eligible(npc) then return end
-    npc:RemoveBtnData("淬体计划")
+    removeAction(npc, "淬体计划")
     local body=npc.PropertyMgr and npc.PropertyMgr.Practice and npc.PropertyMgr.Practice.BodyPracticeData
     if not body then return end
-    npc:AddBtnData("淬体计划","res/Sprs/ui/icon_hand","GameMain:GetMod('ACSQuenchPlan'):Open(bind)",
+    addAction(npc, "淬体计划","res/Sprs/ui/icon_hand","GameMain:GetMod('ACSQuenchPlan'):Open(bind)",
         "按部位安排词条、优先级和目标层数。",nil)
 end
 

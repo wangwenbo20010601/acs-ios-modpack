@@ -105,8 +105,8 @@ local function sortArea(area)
     end
     -- Grid2Pos maps increasing grid Y to world up.
     table.sort(slots,function(a,b)
-        if a.y ~= b.y then return a.y > b.y end
-        return a.x < b.x
+        if a.x ~= b.x then return a.x < b.x end
+        return a.y > b.y
     end)
     for index,slot in ipairs(slots) do
         local item=slot.space.CurThing
@@ -242,7 +242,10 @@ local function update()
             elseif not current and shown and shown==selected(mapNow()) then run(shown) end
         end)
     end
-    if page then
+    if GameMain.ACSRightButton then
+        if page then GameMain.ACSPanelButton(ui,button,1,false)
+        else GameMain.ACSRightButton(ui,button,40) end
+    elseif page then
         -- Leave the title and the right-hand close control accessible.
         button:SetXY(math.max(0,ui.width-button.width-64),6)
     else

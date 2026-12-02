@@ -87,23 +87,20 @@ local function addControl(v, name, title, direction)
 end
 
 local function layout(v)
-    local width = v.pane.width
-    if width == v.width then return end
-    v.width = width
-    local right = math.max(0,width-66)
-    local gap = 4
-    local cell = math.max(1,math.min(100,(right-2*gap)/3))
-    local x = math.max(0,right-3*cell-2*gap)
-    for _,b in ipairs(v.controls) do
-        b:SetSize(cell,42)
-        b:SetXY(x,6)
-        if v.fallback[b] then
-            b:GetChild("background"):SetSize(cell,42)
-            local label=b:GetChild("title")
-            label:SetXY(0,0)
-            label:SetSize(cell,42)
+    local width,height=v.pane.width,v.pane.height
+    if width==v.width and height==v.height then return end
+    v.width,v.height=width,height
+    for i,b in ipairs(v.controls) do
+        if GameMain.ACSPanelButton then GameMain.ACSPanelButton(v.pane,b,i,true)
+        else
+            local cell=math.min(80,width)
+            b:SetSize(cell,36)
+            b:SetXY(math.max(0,width-cell-12),54+(i-1)*40)
+            if v.fallback[b] then
+                b:GetChild("background"):SetSize(cell,36)
+                local label=b:GetChild("title");label:SetSize(cell,36);label:SetXY(0,0)
+            end
         end
-        x = x+cell+gap
     end
 end
 

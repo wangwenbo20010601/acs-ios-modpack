@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("TouchRefugeBell")
 local events = GameMain:GetMod("_Event")
 local selected = CS.XiaWorld.g_emEvent.SelectBuilding
@@ -42,9 +50,9 @@ end
 
 local function decorate(bell)
     if not isBell(bell) then return end
-    bell:RemoveBtnData(label)
+    removeAction(bell, label)
     local tip = bell.ID == bellID and "已开启，点此关闭。" or "点此指定为门派的警戒钟。"
-    bell:AddBtnData(label, "res/Sprs/ui/icon_hand", "GameMain:GetMod('TouchRefugeBell'):Toggle(bind)",
+    addAction(bell, label, "res/Sprs/ui/icon_hand", "GameMain:GetMod('TouchRefugeBell'):Toggle(bind)",
         tip .. "敌方修士、首领或来袭精英入图时鸣钟，游戏按原有规则安排避难。")
 end
 

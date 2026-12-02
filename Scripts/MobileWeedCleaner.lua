@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local cleaner = GameMain:GetMod("ACSWeedCleaner")
 local pending
 local function number(v) return type(v) == "number" and v or Lib.ToNumber(v) end
@@ -114,10 +122,10 @@ function cleaner:Choose()
 end
 local function decorate(_, npc)
     if not npc or not npc.IsValid then return end
-    npc:RemoveBtnData("一键清除杂草") -- Remove the saved shortcut from earlier versions.
-    npc:RemoveBtnData("一键清理")
+    removeAction(npc, "一键清除杂草") -- Remove the saved shortcut from earlier versions.
+    removeAction(npc, "一键清理")
     if not npc.IsDeath and npc.Camp == g_emFightCamp.Player and npc.IsSmartRace then
-        npc:AddBtnData("一键清理", "res/Sprs/ui/icon_hand", "GameMain:GetMod('ACSWeedCleaner'):Choose()",
+        addAction(npc, "一键清理", "res/Sprs/ui/icon_hand", "GameMain:GetMod('ACSWeedCleaner'):Choose()",
             "按类别直接清理杂草、树桩、小石块、垃圾、粪便、尸体或尘污。", nil)
     end
 end

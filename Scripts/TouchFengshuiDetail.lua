@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod = GameMain:GetMod("TouchFengshuiDetail")
 local events = GameMain:GetMod("_Event")
 local selected = CS.XiaWorld.g_emEvent.SelectBuilding
@@ -24,8 +32,8 @@ end
 function mod:OnEnter()
     events:RegisterEvent(selected, function(_, building)
         if not building or not building.IsValid then return end
-        building:RemoveBtnData("风水详情")
-        building:AddBtnData("风水详情", "res/Sprs/ui/icon_hand",
+        removeAction(building, "风水详情")
+        addAction(building, "风水详情", "res/Sprs/ui/icon_hand",
             "GameMain:GetMod('TouchFengshuiDetail'):Inspect(bind)", "查看此建筑、所在房间与门派的风水。")
     end, self)
 end
