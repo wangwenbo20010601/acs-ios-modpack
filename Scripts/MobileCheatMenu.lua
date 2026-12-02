@@ -136,7 +136,7 @@ end
 render=function()
     local s=session
     if not s or not window then return end
-    local browsing=s.page=="items" or s.page=="categories"
+    local browsing=s.page=="items" or s.page=="categories" or s.page=="golden"
     fitWindow(window,s,browsing)
     clearGrid(window)
     revision=revision+1
@@ -168,13 +168,14 @@ render=function()
         local usable=s.width-32
         local columns=math.max(1,math.floor((usable+gap)/162))
         local narrow=s.width<540
-        local top=84+(narrow and 30 or 0)+(s.note and 30 or 0)
+        local separatePages=narrow or s.page=="items" and s.width<680
+        local top=84+(separatePages and 30 or 0)+(narrow and s.page=="items" and 30 or 0)+(s.note and 30 or 0)
         local available=s.height-top-12
         local rows=math.max(1,math.floor((available+gap)/46))
         local cw=(usable+gap)/columns-gap
         local ch=(available+gap)/rows-gap
         local first,last,controls=pageRange(#entries,pageKey,columns*rows)
-        if narrow and controls~="" then row(nav); row(controls)
+        if separatePages and controls~="" then row(nav); row(controls)
         else row(nav.."　"..controls) end
         local textRow={}
         for i=first,last do
@@ -214,6 +215,7 @@ render=function()
             rows=found
         end
         s.rows,s.itemPage,s.heading=rows,1,query and ("搜索 · "..query) or category or "全部物品"
+        s.inStars=category=="星标收藏"
         go(s,"items")
     end
     local function search()
@@ -227,22 +229,38 @@ render=function()
         row(back("人物救治与复活","people"))
     elseif s.page=="categories" then
         heading="物品分类"
-        local categories={"全部物品"}
+        local categories={"全部物品","星标收藏","结丹专用"}
         for _,category in ipairs(service("ACSCheatItems"):Categories()) do categories[#categories+1]=category end
         if not grid(categories,"categoryPage",tostring,function(name)
-            if name=="全部物品" then itemList(nil,nil) else itemList(name,nil) end
+            if name=="结丹专用" then go(s,"golden")
+            elseif name=="全部物品" then itemList(nil,nil) else itemList(name,nil) end
         end,back("返回物品列表","items").."　"..link("搜索物品",search)) then return render() end
+    elseif s.page=="golden" then
+        heading="结丹专用"
+        local sections=service("ACSCheatItems"):GoldenSections()
+        if not grid(sections,"goldenPage",tostring,function(name) itemList(name,nil) end,
+            link("全部物品",function() itemList(nil,nil) end).."　"..back("选择分类","categories")) then return render() end
     elseif s.page=="items" then
         heading=s.heading
+        local items=service("ACSCheatItems")
+        local readMessage
+        if s.inStars then s.rows,readMessage=items:List("星标收藏") end
         local nav=back("返回修改器","home").."　"..back("选择分类","categories").."　"..link("搜索物品",search)
-        if not grid(s.rows,"itemPage",function(v) return v.name end,function(v)
+        nav=nav..(s.width<540 and "<br>" or "　")..link("星标收藏",function() itemList("星标收藏",nil) end).."　"..back("结丹专用","golden")
+        if not grid(s.rows,"itemPage",function(v) return items:IsStarred(v.id) and ("★ "..v.name) or v.name end,function(v)
             s.item,s.count=v,1
             go(s,"quantity")
         end,nav) then return render() end
-        if #s.rows==0 then row("没有匹配的物品。") end
+        if #s.rows==0 then row(readMessage or (s.inStars and "还没有收藏。选中物品后，点「☆ 加入星标」。" or "没有匹配的物品。")) end
     elseif s.page=="quantity" then
         heading=s.item.name
-        row("数量　"..s.count)
+        local items=service("ACSCheatItems")
+        row("数量　"..s.count.."　　 "..link(items:IsStarred(s.item.id) and "★ 取消星标" or "☆ 加入星标",function()
+            local _,message=items:ToggleStar(s.item.id)
+            s.note=message
+            arm(s)
+        end))
+        if s.item.hint then row(escape(s.item.hint)) end
         local presets={}
         for _,v in ipairs({1,10,100}) do
             presets[#presets+1]=link(tostring(v),function() s.count=v; s.note=nil; arm(s) end)
@@ -267,7 +285,9 @@ render=function()
         local rows,reason=service("ACSCheatRevive"):List()
         if #rows==0 then row(escape(reason or "当前地图没有可以救治的弥留人物或可以复活的人物遗体。")) end
         local counts={}
-        local function description(v) return v.name.." · "..v.status end
+        local function description(v)
+            return v.name.." · "..(v.group and v.group.." · " or "")..v.status
+        end
         for _,v in ipairs(rows) do
             local key=description(v)
             counts[key]=(counts[key] or 0)+1
@@ -277,7 +297,9 @@ render=function()
             local v=rows[i]
             local label=description(v)
             local duplicate=counts[label]>1
-            row(link(duplicate and label.." #"..v.id or label,function()
+            if duplicate then label=label.." #"..v.id end
+            if v.reason then label=label.."（受限）" end
+            row(link(label,function()
                 s.person,s.sameName=v,duplicate
                 go(s,"person")
             end))
@@ -287,13 +309,14 @@ render=function()
     elseif s.page=="person" then
         local v=s.person
         heading=v.name
-        row("当前状态　"..escape(v.status)..(s.sameName and "　编号 "..v.id or ""))
-        row(link(v.status=="弥留" and "救治此人" or "复活此人",function()
+        row("当前状态　"..escape(v.status)..(v.group and "　"..escape(v.group) or "")..(s.sameName and "　编号 "..v.id or ""))
+        if v.reason then row(escape(v.reason))
+        else row(link(v.status=="弥留" and "救治此人" or "复活此人",function()
             if not ready(s) then return end
-            local ok,done,msg=pcall(function() return service("ACSCheatRevive"):Apply(v.id,v.status) end)
+            local ok,done,msg=pcall(function() return service("ACSCheatRevive"):Apply(v.id,v.status,v) end)
             s.page="personResult"
             s.note=ok and (msg or (done and "已完成。" or "本次未能完成。")) or "操作中断，请核对人物当前状态。"
-        end))
+        end)) end
         row(back("返回人物名单","people"))
     elseif s.page=="personResult" then
         heading=s.person.name
@@ -315,7 +338,7 @@ local function setupWindow()
     function w:OnShown() render() end
     function w:OnUpdate()
         local s=session
-        if not s or (s.page~="items" and s.page~="categories") then return end
+        if not s or (s.page~="items" and s.page~="categories" and s.page~="golden") then return end
         local root=CS.FairyGUI.GRoot.inst
         if s.rootWidth~=root.width or s.rootHeight~=root.height then
             render()

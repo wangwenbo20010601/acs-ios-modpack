@@ -78,6 +78,8 @@ function storage:Refresh()
     local base=modified and modified.value==current and modified.base or current
     local cap=math.max(ordinaryLimit,base)
     local slots,cells={},{}
+    local world=e.WorldMgr.Instance
+    local loading=not world or world.IsLoading
     visit(mgr:GetThingList(kinds.Space),function(s)
         if ordinary(s) and s.def==def then
             slots[#slots+1]=s
@@ -100,15 +102,27 @@ function storage:Refresh()
         local lock=s.Lock
         if lock then
             local want=cap
-            if s.CurThing then want=math.min(cap,num(s.CurThing.def.MaxStack)) end
+            local itemDef=s.CurThing and s.CurThing.def or s.LockThingDef
+            if itemDef then want=math.min(cap,num(itemDef.MaxStack)) end
             -- The loader reconnects items and carry jobs in separate steps.
             -- Never shrink a live reservation while those links are incomplete.
             want=math.max(want,(reserved(s)))
             local total=num(lock.ToltalCount)
-            if total~=want then updates[#updates+1]={lock=lock,old=total,want=want} end
+            if total~=want then
+                local locked=num(lock.LockCount)
+                local changed=(want>locked)~=(total>locked)
+                updates[#updates+1]={space=s,lock=lock,old=total,want=want,
+                    area=changed and not loading and s.ParentArea,available=want>locked}
+            end
         end
     end
-    local touched=0
+    local touched,changedIndex=0,false
+    local function index(u,available)
+        if u.area then
+            changedIndex=true
+            if available then u.area:SpaceFree(u.space) else u.area:SpaceFull(u.space) end
+        end
+    end
     local ok,why=pcall(function()
         if current~=cap then
             def.MaxStack=cap
@@ -120,13 +134,20 @@ function storage:Refresh()
             touched=i
             u.lock:ChangeTotalCount(u.want,true)
             assert(num(u.lock.ToltalCount)==u.want,"仓格容量更新失败")
+            -- FindStorageSpace consults AreaBase's free-space index before
+            -- inspecting the lock. The loader builds that index independently.
+            index(u,u.available)
         end
+        if changedIndex then e.AreaMgr.ClearStorageItemCharCache() end
     end)
     if not ok then
         for i=touched,1,-1 do
             local u=updates[i]
-            if num(u.lock.ToltalCount)~=u.old then u.lock:ChangeTotalCount(u.old,true) end
+            local rollback=math.max(u.old,num(u.lock.LockCount))
+            if num(u.lock.ToltalCount)~=rollback then u.lock:ChangeTotalCount(rollback,true) end
+            index(u,not u.available)
         end
+        if changedIndex then e.AreaMgr.ClearStorageItemCharCache() end
         if num(def.MaxStack)==cap and current~=cap then def.MaxStack=current end
         error(why)
     end

@@ -1,5 +1,67 @@
 local items=GameMain:GetMod("ACSCheatItems")
 local names, groups, byId, allRows
+local starKey="ACSCommunityIOS.ItemFavorites.v1"
+local stars
+local readFailed
+local damagedPills={
+    Item_Dan_Fail1="六品·缩小",Item_Dan_Fail2="六品·变大",Item_Dan_Fail3="六品·生疮",
+    Item_Dan_Fail4="九品·紫毁",Item_Dan_Fail5="六品·昏迷",
+}
+local goldenGroups={"扩充灵气上限","突破准备","精元与恢复","灵伤与五行伤"}
+-- The remedies are indexed by the injury they cure. Several names describe
+-- the element of the medicine, which is different from the injury's element.
+local golden={
+    {
+        {"Item_EarthEssence","地母灵液可增加灵气上限并补精元，多次服用后扩充效果递减。"},
+        {"Item_RedGinseng","内门服用可略增灵气上限和恢复力，多次服用效果递减。"},
+        {"Item_PurpleGanodermaLucidum","内门服用可略增灵气上限，另可延寿，多次服用效果递减。"},
+        {"Item_Dan_LingYuanZhong","服用灵源种可大幅提高灵气上限。"},
+        {"Item_BossLong_Meat","蛟龙血肉提高灵气上限并延寿，效果逐次递减。"},
+        {"Item_BossFeng_Meat","凶凤血肉提高灵气上限并延寿，效果逐次递减。"},
+        {"Item_EarthEssence1","可扩充气海，但会永久影响心性。"},
+        {"Item_Dan_Fail4","俗称紫毁。可提升灵气上限，也会灼伤五脏、扣减寿元 20 年。"},
+    },{
+        {"Item_Dan_CalmDown","突破前可用来稳定心境。"},
+        {"Item_BasePracticeDrug","内门服用可暂时提高神识、根骨、悟性。"},
+        {"Item_LingStone","服用可回补 500 点灵气，并暂时提升灵气亲和。"},
+        {"Item_LingCrystal","回补 20000 点灵气，暂时大幅提高灵气亲和。"},
+        {"Item_Dan_Ling","恢复灵气并暂时加快回气。按原版说明，一般需结丹期以上才能承受。"},
+        {"Item_Dan_IncreaseLife3","提高五维并延寿，第一次服用效果最佳。"},
+        {"Item_Dan_FiveBaseFromLife","五维提高一成，代价是折寿一甲子。"},
+    },{
+        {"Item_LingWater","灵初露可补充精元，并在短时间内大幅提高身体恢复速度。"},
+        {"Item_YuanHunLu","恢复元神损伤，代价是悟性降低一成。"},
+        {"Item_Dan_JingYuan","七天内增加精元生成与转化，同时加快饱食消耗。"},
+        {"Item_Dan_JingYuan2","十四天内增加精元生成与转化，同时加快饱食消耗。"},
+    },{
+        {"Item_Dan_DredgeQi1","用于标有「灵」的伤势。"},
+        {"Item_Dan_DredgeQi","用于标有「灵」的伤势。"},
+        {"Item_Dan_WuLingSan","可缓慢化解金、木、水、火、土五类内门伤势。"},
+        {"Item_Dan_CureFiveElementDamage","可较快化解金、木、水、火、土五类内门伤势。"},
+        {"Item_Dan_CureHuoDamage","火真丹化解「金」伤。"},
+        {"Item_Dan_CureJinDamage","庚金万化丸化解「木」伤。"},
+        {"Item_Dan_CureTuDamage","定坤丹化解「水」伤。"},
+        {"Item_Dan_CureShuiDamage","天一承气散化解「火」伤。"},
+        {"Item_Dan_CureMuDamage","碧春丹化解「土」伤。"},
+    }
+}
+
+local function favorites(retry)
+    if stars or readFailed and not retry then return stars end
+    local ok,saved=pcall(function() return CS.UnityEngine.PlayerPrefs.GetString(starKey,"") end)
+    readFailed=not ok or type(saved)~="string"
+    if readFailed then return nil end
+    stars={}
+    for id in saved:gmatch("[^\n]+") do stars[id]=true end
+    return stars
+end
+
+function items:IsStarred(id)
+    local current=favorites()
+    return current and current[id]==true
+end
+
+function items:GoldenSections() return goldenGroups end
 
 local function loadCatalog()
     if names then return true end
@@ -11,13 +73,50 @@ local function loadCatalog()
         names[#names+1]=group.name
         groups[group.name]=rows
         for _,pair in ipairs(group.items) do
-            local row={id=pair[1], name=pair[2], category=group.name}
+            local note=damagedPills[pair[1]]
+            local row={id=pair[1], name=note and (pair[2].."（"..note.."）") or pair[2], category=group.name}
             rows[#rows+1]=row
             allRows[#allRows+1]=row
             byId[row.id]=row
         end
     end
+    for i,section in ipairs(golden) do
+        local rows={}
+        for _,entry in ipairs(section) do
+            local row=byId[entry[1]]
+            if row then
+                row.hint=entry[2]
+                rows[#rows+1]=row
+            end
+        end
+        groups[goldenGroups[i]]=rows
+    end
     return true
+end
+function items:ToggleStar(id)
+    if not loadCatalog() or not byId[id] then return false,"未找到要收藏的物品。" end
+    local current=favorites(true)
+    if not current then return false,"暂时无法读取原有收藏，请稍后再试。" end
+    local prefs=CS.UnityEngine.PlayerPrefs
+    local selected={}
+    for key in pairs(current) do if key~=id then selected[#selected+1]=key end end
+    if not current[id] then selected[#selected+1]=id end
+    table.sort(selected)
+    local value=table.concat(selected,"\n")
+    local previous
+    local ok=pcall(function()
+        previous=prefs.GetString(starKey,"")
+        prefs.SetString(starKey,value)
+        prefs.Save()
+        assert(prefs.GetString(starKey,"")==value)
+    end)
+    if not ok then
+        if previous then pcall(function() prefs.SetString(starKey,previous);prefs.Save() end) end
+        stars=nil
+        return false,"星标未能保存，请重新打开收藏。"
+    end
+    current[id]=not current[id] or nil
+    return true,current[id] and "已加入星标收藏。" or "已取消星标。"
 end
 function items:Categories()
     if loadCatalog() then return names end
@@ -26,6 +125,13 @@ end
 function items:List(category)
     if not loadCatalog() then return {} end
     if category==nil then return allRows end
+    if category=="星标收藏" then
+        local rows={}
+        local current=favorites(true)
+        if not current then return rows,"暂时无法读取收藏，请稍后再点「星标收藏」。" end
+        for _,row in ipairs(allRows) do if current[row.id] then rows[#rows+1]=row end end
+        return rows
+    end
     return groups[category] or {}
 end
 

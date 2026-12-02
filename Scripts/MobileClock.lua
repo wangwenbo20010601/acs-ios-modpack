@@ -57,11 +57,28 @@ local function attachMenu(self)
     self.menu=adapter
 end
 
-local function sizeList(v,height)
+-- Native code formats every GList item using its built-in speed table.
+-- Put mod choices alongside that list, beyond its upper visible edge.
+local function positionRows(v)
     local list=v.list
-    local bottom=list.y+list.height
-    if list.height~=height then list:SetSize(list.width,height) end
-    if list.y~=bottom-height then list:SetXY(list.x,bottom-height) end
+    if list.isDisposed then return end
+    local top=list.y
+    if list.visible then
+        list:EnsureBoundsCorrect()
+        for i=0,list.numChildren-1 do
+            local row=list:GetChildAt(i)
+            if row.visible then top=top+row.y;break end
+        end
+    end
+    for _,rate in ipairs(extras) do
+        local entry=v.rows[rate]
+        if entry and not entry.button.isDisposed then
+            local row=entry.button
+            top=top-row.height-list.lineGap
+            if row.x~=list.x or row.y~=top then row:SetXY(list.x,top) end
+            if row.visible~=list.visible then row.visible=list.visible end
+        end
+    end
 end
 
 local function leaveView()
@@ -73,21 +90,20 @@ local function leaveView()
     for _,r in pairs(v.rows) do
         if not r.button.isDisposed then
             r.button.onClick:RemoveCapture(r.click)
-            if r.button.parent==v.list and r.button.name==r.name then r.button:Dispose() end
+            if r.button.parent==v.host and r.button.name==r.name then r.button:Dispose() end
         end
     end
-    if not v.list.isDisposed and v.list.height==v.height then sizeList(v,v.baseHeight) end
 end
 
 local function createRow(v,rate)
     local list=v.list
     -- Use a fresh instance: the game's list may recycle its native rows.
     local row=UIPackage.CreateObjectFromURL(list.defaultItem).asButton
-    local name=tostring(rate)
+    local name="ACSClock"..rate
     row.name=name
     local entry={button=row,name=name}
     entry.click=function(event)
-        if view~=v or row.parent~=list or row.name~=name or not list.visible then return end
+        if view~=v or row.parent~=v.host or row.name~=name or not list.visible then return end
         -- Physical taps bubble via FairyGUI.Stage. Capture stops both the
         -- target's stock callback and GList's onClickItem index dispatcher.
         event:StopPropagation()
@@ -96,9 +112,11 @@ local function createRow(v,rate)
         -- A stock close callback may refresh the last native selection.
         -- Commit the requested speed after that refresh has completed.
         clock:SetRate(rate,true)
+        positionRows(v)
     end
     row.onClick:AddCapture(entry.click)
-    list:AddChild(row)
+    v.host:AddChild(row)
+    row.visible=false
     other(row,rate)
     return entry
 end
@@ -135,7 +153,7 @@ local function syncHud()
     if view and (view.button~=b or view.pause~=p or view.list~=l) then leaveView() end
     if not b or not g then return end
     if not view then
-        local v={button=b,pause=p,list=l,rows={},baseHeight=l.height}
+        local v={button=b,pause=p,list=l,host=l.parent,rows={}}
         view=v
         v.onNative=function(e)
             if e.data then custom,resumeRate=nil,nil end
@@ -154,20 +172,17 @@ local function syncHud()
     end
     if custom and (not g.Runing or g.gamespeed==custom) then other(b,custom)
     elseif custom then custom=nil end
-    local extraHeight=0
     for _,rate in ipairs(extras) do
         local r=v.rows[rate]
-        if r and (r.button.isDisposed or r.button.parent~=l or r.button.name~=r.name) then
+        if r and (r.button.isDisposed or r.button.parent~=v.host or r.button.name~=r.name) then
             if not r.button.isDisposed then r.button.onClick:RemoveCapture(r.click) end
             r=nil
         end
         if not r then r=createRow(v,rate);v.rows[rate]=r end
-        extraHeight=extraHeight+r.button.height+l.lineGap
+        other(r.button,rate)
     end
-    -- The authored four-row list has no scroll pane and ends two UI units
-    -- above speedBtn. Extend upwards so all six rows retain full touch areas.
-    v.height=v.baseHeight+extraHeight
-    if l.height~=v.height then sizeList(v,v.height) end
+    positionRows(v)
+    v.shown=l.visible
 end
 
 function clock:OnInit() attachMenu(self) end
@@ -176,7 +191,10 @@ function clock:OnRender()
     local time=CS.UnityEngine.Time
     local now=time and time.realtimeSinceStartup
     if type(now)=="number" then
-        if not resumeRate and nextCheck and now>=nextCheck-0.2 and now<nextCheck then return end
+        if not resumeRate and nextCheck and now>=nextCheck-0.2 and now<nextCheck then
+            if view and view.shown~=view.list.visible then positionRows(view);view.shown=view.list.visible end
+            return
+        end
         nextCheck=now+0.2
     end
     attachMenu(self)

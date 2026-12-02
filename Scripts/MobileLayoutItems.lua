@@ -112,15 +112,6 @@ local function itemJson(raw,customBook)
     return "{"..table.concat(fields,",").."}"
 end
 
-local function packType(item,withBook)
-    local system=CS.System
-    local class=typeof(CS.XiaWorld.FightMapMgr):GetNestedType("ItemPack")
-    assert(class,"当前版本无法访问原生秘籍转移接口")
-    local args=system.Array.CreateInstance(typeof(system.Object),2)
-    args[0],args[1]=item,withBook
-    return system.Activator.CreateInstance(class,args)
-end
-
 local function bookJson(raw,skill)
     if not raw or raw=="" then return "" end
     local fields=elements(isData(raw),true)
@@ -129,16 +120,71 @@ local function bookJson(raw,skill)
     return jsonObject(fields)
 end
 
+local function systemBook(id)
+    local def=CS.XiaWorld.EsotericaMgr.Instance:GetEsotericaDef(id,false)
+    assert(def and def.Name==id,"找不到秘籍定义 "..id.."，请检查原档模组是否启用")
+end
+
+local function grantsSkill(book)
+    local e=CS.XiaWorld
+    assert(book.TID and book.TID~="","自创秘籍缺少模板编号")
+    local template=e.EsotericaMgr.Instance:GetEsotericaTemplate(book.TID)
+    -- Unknown templates return the native LOST placeholder. Compare the key
+    -- to avoid accepting a different, unusable manual.
+    assert(template and template.Name==book.TID,"找不到秘籍模板 "..book.TID)
+    return not template.IsSysEsoterica and template.Kind==e.g_emEsotericaUnitKind.FightSkill
+end
+
+local function skillTemplates()
+    return CS.XiaWorld.Fight.FightMgr.Instance.SkillTemplate
+end
+
 local function encodeItem(item)
     local json=CS.Newtonsoft.Json.JsonConvert
     local book,skill="",""
     if item.IsEsoterica then
-        local native=packType(item,true)
-        skill=bookJson(native.FightSkill,false)
-        book=bookJson(native.Esoterica,skill~="")
+        local id=assert(item.EsotericaID,"秘籍缺少编号")
+        local data=CS.XiaWorld.EsotericaMgr.Instance:GetEsoterica(id)
+        if not data or data.IsSys then
+            systemBook(id)
+        else
+            if grantsSkill(data) then
+                local key=data.SValue
+                assert(key and key~="","秘籍缺少关联术法："..id)
+                local templates=skillTemplates()
+                local def=templates:GetDef(key)
+                assert(def and def.Name==key,"找不到秘籍关联的术法 "..key)
+                if not templates:IsSysDef(key) then
+                    skill=bookJson(json.SerializeObject(def,CS.GameWatch.JsonSetting),false)
+                end
+            end
+            book=bookJson(json.SerializeObject(data,CS.GameWatch.JsonSetting),skill~="")
+        end
     end
     local raw=json.SerializeObject(item,CS.GameWatch.JsonSetting)
     return itemJson(raw,book~=""),book,skill
+end
+
+-- Match FightMapMgr.MakeItem's public operations without constructing its
+-- nested ItemPack (stripped from the iOS reflection bridge). Plan can run
+-- these checks before any part of the new map is cleared.
+local function readBook(raw,skill)
+    local e,json=CS.XiaWorld,CS.Newtonsoft.Json.JsonConvert
+    local book=assert(json.DeserializeObject(raw,typeof(e.EsotericaData)),"无法读取秘籍内容")
+    assert(not book.IsSys,"固定秘籍不能覆盖为自创秘籍")
+    local combat=grantsSkill(book)
+    if skill~="" then
+        assert(combat and book.Type==e.g_emEsotericaType.Skill,"秘籍与自创术法的类型不符")
+        local def=assert(json.DeserializeObject(skill,typeof(e.Fight.FightSkillDef),CS.GameWatch.JsonSetting),"无法读取自创术法")
+        assert(def.Parent and def.Parent~="" and skillTemplates():IsSysDef(def.Parent),
+            "找不到自创术法的原型："..tostring(def.Parent))
+        return book,def
+    end
+    if combat then
+        assert(book.SValue and book.SValue~="" and skillTemplates():IsSysDef(book.SValue),
+            "秘籍缺少关联术法："..tostring(book.SValue))
+    end
+    return book
 end
 
 local function onMap(thing,map) return thing and thing.IsValid and thing.AtG and thing.map==map end
@@ -234,6 +280,12 @@ function layout:Plan(map,text)
         assert(skill=="" or book~="","秘籍缺少本体")
         local attrs=elements(data,true)
         local json=CS.Newtonsoft.Json.JsonConvert
+        local sys
+        if book~="" then readBook(book,skill)
+        elseif attrs["EsotericaID|P"] and attrs["EsotericaID|P"]~="null" then
+            sys=json.DeserializeObject(attrs["EsotericaID|P"],typeof(CS.System.String))
+            if sys and sys~="" then systemBook(sys) end
+        end
         local def=elements(attrs["def|P"],true)
         assert(def.N==json.SerializeObject(name) and def.T=="2","物品定义与记录不一致")
         need(e.g_emThingType.Item,name)
@@ -248,7 +300,7 @@ function layout:Plan(map,text)
             local k=field(key)..field(owner)..field(slot)
             assert(not slots[k],"容器槽位重复");slots[k]=true
         end
-        plan.rows[i]={key=key,owner=owner,slot=slot,name=name,data=data,book=book,skill=skill}
+        plan.rows[i]={key=key,owner=owner,slot=slot,name=name,data=data,book=book,skill=skill,systemBook=sys}
     end
     assert(pos==#text+1,"物品快照多出数据")
     table.sort(plan.rows,function(a,b)
@@ -282,9 +334,22 @@ function layout:Clear(map)
             if t.IsValid and t.IsEsoterica and t.EsotericaID then needed[t.EsotericaID]=true end
         end)
         local books=CS.XiaWorld.EsotericaMgr.Instance
-        for id in pairs(registered.ids) do
-            local def=books:GetEsoterica(id)
-            if not needed[id] and def and not def.Learned then books:RemoveEsoterica(id) end
+        for _,entry in ipairs(registered.entries) do
+            local id=entry.id or (entry.book and entry.book.Name)
+            local def=id and books:GetEsoterica(id)
+            if not (id and needed[id]) and not (def and def.Learned) then
+                if def and (entry.id or def==entry.book) then
+                    -- Some versions remove the DB row, then try to cast its
+                    -- system template as a procedural template. Check the row
+                    -- after the call before accepting that partial success.
+                    local ok,why=pcall(books.RemoveEsoterica,books,id)
+                    assert(not books:GetEsoterica(id),"清理已登记秘籍失败："..tostring(why or ok))
+                end
+                if entry.skill and entry.skill.Name and entry.skill.Name~="" then
+                    local templates=skillTemplates()
+                    if templates:GetDef(entry.skill.Name)==entry.skill then templates:RemoveDef(entry.skill.Name) end
+                end
+            end
         end
     end
     self.newBooks=nil
@@ -304,14 +369,34 @@ function layout:Apply(map,plan)
     for _,r in ipairs(plan.rows) do
         local item=assert(json.DeserializeObject(r.data,typeof(e.ItemThing),CS.GameWatch.JsonSetting),"读取物品失败："..r.name)
         if r.book~="" then
-            local pack=packType(item,false)
-            pack.Item=r.data;pack.Esoterica=r.book
-            if r.skill~="" then pack.FightSkill=r.skill end
-            item=assert(e.FightMapMgr.MakeItem(pack,false,0),"无法恢复自创秘籍")
-            local id=item.EsotericaID
-            assert(id and id~="","新局没有登记自创秘籍")
-            self.newBooks=self.newBooks or {map=map,ids={}}
-            self.newBooks.ids[id]=true
+            local books=e.EsotericaMgr.Instance
+            local book,skill=readBook(r.book,r.skill)
+            self.newBooks=self.newBooks or {map=map,entries={}}
+            local entry={book=book,skill=skill}
+            table.insert(self.newBooks.entries,entry)
+            if skill then
+                local templates=skillTemplates()
+                skill.Name=templates:GetNewDefName(skill.Parent)
+                local existing=templates:GetDef(skill.Name)
+                assert(not existing or existing.Name~=skill.Name,"新术法编号已被占用："..skill.Name)
+                templates:AddSkillDef(skill)
+                assert(templates:GetDef(skill.Name)==skill,"新局未登记自创术法")
+                book.SValue=skill.Name
+            end
+            local registered=books:AddEsotericaData(book,true)
+            assert(registered==book and book.Name and book.Name~="" and books:GetEsoterica(book.Name)==book,
+                "新局未登记自创秘籍")
+            item:InitEsoterica(book,true)
+            assert(item.EsotericaID==book.Name,"自创秘籍未关联到新的编号")
+        elseif r.systemBook and r.systemBook~="" then
+            local books=e.EsotericaMgr.Instance
+            local id=r.systemBook
+            if not books:GetEsoterica(id) then
+                self.newBooks=self.newBooks or {map=map,entries={}}
+                table.insert(self.newBooks.entries,{id=id})
+            end
+            local known=books:GetSysEsoterica(id,false)
+            assert(known and known.IsSys and known.Name==id and item.EsotericaID==id,"新局未能关联固定秘籍："..id)
         end
         assert(not item.AtG and item.def.Name==r.name,"物品没有按新局方式载入")
         item.ID=0

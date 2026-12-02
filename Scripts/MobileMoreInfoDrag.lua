@@ -55,10 +55,24 @@ local function layout(v)
     v.header=CS.UnityEngine.Rect(left,top,lastX-left,lastY-top)
 end
 
+-- The mobile tooltip lives under a right-anchored HUD shell. Expose a
+-- separate, visible touch tab at its upper left, outside the item text.
+local function placeTab(v)
+    local tab=v.tab
+    if not tab then return end
+    local host=tab.parent
+    local row=v.pane:TransformRect(v.header,host)
+    local x=clamp(row.x,0,math.max(0,host.width-tab.width))
+    local y=math.max(0,row.y-tab.height)
+    if v.hud and row.x>=tab.width+3 then x,y=row.x-tab.width-3,row.y end
+    y=clamp(y,0,math.max(0,host.height-tab.height))
+    if math.abs(tab.x-x)>0.25 or math.abs(tab.y-y)>0.25 then tab:SetXY(x,y) end
+end
+
 local function position(v,remember)
     local parent=showing(v)
     if not parent or v.adjusting or parent.width<=0 or parent.height<=0 then return end
-    if not remember and (not saved or v.win.dragging) then return end
+    if not remember and not saved then placeTab(v);return end
     local p,w=v.pane,v.win
     -- Keep the whole title row (including Close) in view. Other rows can pass
     -- the bottom edge so a tall card can still be placed anywhere on the map.
@@ -79,6 +93,41 @@ local function position(v,remember)
         w:SetXY(w.x+x-row.x,w.y+y-row.y)
         v.adjusting=false
     end
+    placeTab(v)
+end
+
+local function bindTouch(v,handle)
+    local function point(ctx)
+        local parent=showing(v)
+        local input=ctx.inputEvent
+        if parent and input then return parent:GlobalToLocal(input.position),input.touchId end
+    end
+    handle.onTouchBegin:Add(function(ctx)
+        if v.touch then return end
+        local p,id=point(ctx)
+        if not p then return end
+        v.touch={id=id,x=p.x,y=p.y,windowX=v.win.x,windowY=v.win.y}
+        ctx:CaptureTouch()
+        ctx:StopPropagation()
+    end)
+    local function move(ctx,finished)
+        local touch=v.touch
+        if not touch then return end
+        local p,id=point(ctx)
+        if not p or id~=touch.id then return end
+        local dx,dy=p.x-touch.x,p.y-touch.y
+        if touch.moved or math.abs(dx)+math.abs(dy)>2 then
+            touch.moved=true
+            v.adjusting=true
+            v.win:SetXY(touch.windowX+dx,touch.windowY+dy)
+            v.adjusting=false
+            position(v,true)
+        end
+        if finished then v.touch=nil end
+        ctx:StopPropagation()
+    end
+    handle.onTouchMove:Add(function(ctx) move(ctx,false) end)
+    handle.onTouchEnd:Add(function(ctx) move(ctx,true) end)
 end
 
 local function release()
@@ -86,13 +135,10 @@ local function release()
     if not v then return end
     view=nil
     if not v.win.isDisposed then
-        if v.moved then
-            v.win.onDragMove:Remove(v.moved)
-            v.win.onDragEnd:Remove(v.moved)
-        end
         if v.reposition then v.win.onPositionChanged:Remove(v.reposition) end
     end
     if v.changedTouch and not v.pane.isDisposed then v.pane.touchable=false end
+    if v.tab and not v.tab.isDisposed then v.tab:Dispose() end
     if not v.grip.isDisposed then v.grip:Dispose() end
 end
 
@@ -104,21 +150,43 @@ local function attach(w,pane,inner,hud,close)
     pane:AddChild(g)
     layout(v)
     if not pane.touchable then pane.touchable=true;v.changedTouch=true end
-    g.draggable=true
-    g.onDragStart:Add(function(context)
-        if not showing(v) then return end
-        -- Native Window.dragArea returns early when Window.NoMove is set.
-        -- Transfer just this title gesture to this window using its touch ID.
-        context:PreventDefault()
-        w:StartDrag(Lib.ToNumber(context.data))
-    end)
-    v.moved=function() position(v,true) end
+    bindTouch(v,g)
+    local ok,obj=pcall(UIPackage.CreateObjectFromURL,"ui://ncbwb41mv6076")
+    local tab=ok and obj and obj.asButton
+    if not tab then
+        if ok and obj then obj:Dispose() end
+        tab=UIPackage.CreateObject("Jai_HotkeyAdapter","OpenButton").asButton
+    end
+    v.tab=tab
+    tab.name,tab.title="ACSMoreInfoGrip","拖动"
+    if tab.pivotAsAnchor then tab:SetPivot(0,0,false) end
+    tab:SetSize(70,34)
+    local bg=tab:GetChild("background")
+    if bg then bg:SetSize(tab.width,tab.height);bg:SetXY(0,0) end
+    local icon=tab:GetChild("icon")
+    if icon then icon.visible=false end
+    local text=tab:GetTextField()
+    if text then
+        text.autoSize=CS.FairyGUI.AutoSizeType.Shrink
+        text.singleLine=true
+        text.align=CS.FairyGUI.AlignType.Center
+        text.verticalAlign=CS.FairyGUI.VertAlignType.Middle
+        local format=text.textFormat
+        format.size=20
+        text.textFormat=format
+        text:SetSize(tab.width,tab.height);text:SetXY(0,0)
+        text.touchable=false
+    end
+    -- A mobile HUD sibling keeps the tab outside the red panel's clipping
+    -- rectangle and above the right-side actions. The red X remains native.
+    local host=hud or pane
+    tab.sortingOrder=(w.sortingOrder or 0)+1
+    host:AddChild(tab)
+    bindTouch(v,tab)
     -- Wnd_TipPopPanel.OnShowUpdate repositions a reused popup; OnUpdate may
     -- reposition it again two frames later. Restore user placement on each
     -- native layout change, without overwriting a finger's live drag.
     v.reposition=function() position(v,false) end
-    w.onDragMove:Add(v.moved)
-    w.onDragEnd:Add(v.moved)
     w.onPositionChanged:Add(v.reposition)
     position(v,false)
 end
