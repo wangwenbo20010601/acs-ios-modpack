@@ -176,13 +176,102 @@ local function textEntry(initial,caption,callback)
     end,true,caption,1,0,"")
 end
 
-function env:RoomPicker()
+local function anchor(room,map)
+    if not room or room.map~=map then return end
+    local keys=room.m_lisGrids
+    if keys then
+        for i=0,number(keys.Count)-1 do
+            local key=number(keys[i])
+            if key and roomAt(key)==room then return key end
+        end
+    end
+end
+
+local function shape(room)
+    local grids=room.m_lisGrids
+    if not grids then return end
+    local keys={}
+    for i=0,number(grids.Count)-1 do keys[#keys+1]=number(grids[i]) end
+    return table.concat(keys,",")
+end
+
+local function editTemperatures(map, targets, batch, valid)
+    local caption=batch and ("已选 "..#targets.." 间，输入目标温度（℃）或「自动」") or "目标温度（℃），输入「自动」解除"
+    local initial=batch and 20 or number(targets[1].room.Temperature)
+    if not initial then message("当前版本未能读取房间温度。","房间温控"); return end
+    local ok=pcall(textEntry,string.format("%.2f",initial),caption,function(text)
+        if not valid(map) then return end
+        generation=generation+1
+        local automatic=text=="自动"
+        local value=tonumber(text)
+        if not automatic and (not value or not (value>=-273 and value<math.huge)) then
+            message("请输入不低于 -273℃ 的数字，或输入「自动」。","房间温控"); return
+        end
+        local succeeded,applied,missing,failed={},0,0,0
+        local firstError
+        for _,entry in ipairs(targets) do
+            local room=entry.room
+            if roomAt(entry.key)~=room or (entry.shape and shape(room)~=entry.shape) then
+                missing=missing+1
+            else
+                local done,reason=pcall(function()
+                    if automatic then
+                        if locked[room] then
+                            room.lastupdate=0
+                            assert(number(room.lastupdate)==0,"未能恢复房间温度运算")
+                        end
+                    else pin(room,value) end
+                end)
+                if done then
+                    locked[room]=not automatic or nil
+                    succeeded[room]=true
+                    applied=applied+1
+                else
+                    firstError=firstError or tostring(reason)
+                    failed=failed+1
+                end
+            end
+        end
+        local remaining={}
+        for _,entry in ipairs(settings.rooms) do
+            if not succeeded[roomAt(entry.key)] then remaining[#remaining+1]=entry end
+        end
+        if not automatic then
+            for _,entry in ipairs(targets) do
+                if succeeded[entry.room] then remaining[#remaining+1]={key=entry.key,temp=value} end
+            end
+        end
+        settings.rooms=remaining
+        if not batch then
+            if missing>0 then message("这个房间已经改变，请重新选取。","房间温控")
+            elseif failed>0 then message((automatic and "未能解除：" or "未能锁定：")..firstError,"房间温控")
+            else message(automatic and "该房间已恢复自然温度运算。" or "该房间已锁定为 "..text.."℃。","房间温控") end
+        else
+            local msg=automatic and ("已解除所选 "..applied.." 间房的恒温。") or ("已将所选 "..applied.." 间房设为 "..text.."℃。")
+            if missing>0 then msg=msg.." 跳过 "..missing.." 间已变化的房间。" end
+            if failed>0 then msg=msg.." "..failed.." 间未能设置："..firstError end
+            message(msg,"批量房间温控")
+        end
+    end)
+    if not ok then message("未能打开温度输入框。","房间温控") end
+end
+
+local function roomSession()
     local map=homeMap()
     if not map then message("请先进入门派主地图。","房间温控"); return end
     syncMap(map)
     generation=generation+1
     local session=generation
-    local function valid(m) return session==generation and m==map and homeMap()==map end
+    return map,function(m) return session==generation and m==map and homeMap()==map end
+end
+
+function env:RoomPicker(selectedRoom,key)
+    local map,valid=roomSession()
+    if not map then return end
+    if selectedRoom then
+        if roomAt(key)==selectedRoom then editTemperatures(map,{{room=selectedRoom,key=key}},false,valid) end
+        return
+    end
     world:EnterUILuaMode("TableCtrl",{
         Self=self, KC="InLight", HeadMsg="点房间内的一格，设置或解除恒温",
         Check=function(_,m,k)
@@ -193,37 +282,48 @@ function env:RoomPicker()
             local key=number(k)
             if not valid(m) or not key then return end
             local room=roomAt(key)
-            if not room then return end
-            local target=number(room.Temperature)
-            if not target then message("当前版本未能读取房间温度。","房间温控"); return end
-            local ok=pcall(textEntry,string.format("%.2f",target),"目标温度（℃），输入「自动」解除",function(text)
-                if not valid(m) or roomAt(key)~=room then return end
-                generation=generation+1
-                local value=tonumber(text)
-                if text~="自动" then
-                    if not value or not (value>=-273 and value<math.huge) then
-                        message("请输入不低于 -273℃ 的数字，或输入「自动」。","房间温控")
-                        return
-                    end
-                    local applied,err=pcall(pin,room,value)
-                    if not applied then message("未能锁定："..tostring(err),"房间温控"); return end
-                end
-                for i=#settings.rooms,1,-1 do
-                    local old=settings.rooms[i]
-                    if old.key==key or roomAt(old.key)==room then table.remove(settings.rooms,i) end
-                end
-                if text=="自动" then
-                    if locked[room] then release(room); locked[room]=nil end
-                    message("该房间已恢复自然温度运算。","房间温控")
-                else
-                    settings.rooms[#settings.rooms+1]={key=key,temp=value}
-                    locked[room]=true
-                    message("该房间已锁定为 "..text.."℃。","房间温控")
-                end
-            end)
-            if not ok then message("未能打开温度输入框。","房间温控") end
+            if room then editTemperatures(map,{{room=room,key=key}},false,valid) end
         end
     })
+end
+
+local function roomLabel(room,key)
+    local name=room.Name
+    if type(name)~="string" or name=="" then name="房间" end
+    local ok,x,y=pcall(function()
+        local p=GridMgr:Key2P(key)
+        return number(p[0]),number(p[1])
+    end)
+    return name.."　"..(ok and x and y and ("("..x..", "..y..")") or ("地格 "..key))
+end
+
+function env:BatchRoomPicker()
+    local map,valid=roomSession()
+    if not map then return end
+    local list=CS.XiaWorld.AreaMgr.Instance:GetAreas("Room")
+    local rows,seen={},{}
+    if list then
+        for i=0,number(list.Count)-1 do
+            local room=list[i]
+            if room and not seen[room] then
+                local key=anchor(room,map)
+                if key then rows[#rows+1]={key=key,room=room,shape=shape(room)};seen[room]=true end
+            end
+        end
+    end
+    if #rows==0 then message("当前地图没有可选的室内房间。","批量房间温控");return end
+    table.sort(rows,function(a,b)return a.key<b.key end)
+    local names={}
+    for i,row in ipairs(rows) do names[i]=roomLabel(row.room,row.key) end
+    world:ShowSelectBox("勾选要调温的房间",names,0,#rows,function(indices)
+        if not indices or not valid(map) then return end
+        local targets,picked={},{}
+        for i=0,number(indices.Count)-1 do
+            local n=number(indices[i]); local row=n and rows[n+1]
+            if row and not picked[row.room] then targets[#targets+1]=row;picked[row.room]=true end
+        end
+        if #targets>0 then editTemperatures(map,targets,true,valid) end
+    end)
 end
 
 function env:GrowthPicker()
@@ -249,10 +349,105 @@ end
 
 local actions={
     {id="ACSRoomThermostat",label="房间温控",method="RoomPicker"},
+    {id="ACSBatchRoomThermostat",label="批量房间温控",method="BatchRoomPicker"},
     {id="ACSPlantMultiplier",label="植物生长倍率",method="GrowthPicker"}
 }
 
+local roomHud,roomButtons,displayed,nextHud
+local entered=false
+local function dropHud()
+    if roomButtons then
+        for _,b in ipairs(roomButtons) do if not b.isDisposed then b:Dispose() end end
+    end
+    roomButtons,roomHud,displayed=nil,nil,nil
+end
+
+local function selectedRoom()
+    local map=homeMap()
+    if not map then return end
+    local engine=CS.XiaWorld
+    local s=engine.UILogicMode_Select.Instance
+    local logic=engine.UILogicMgr.Instance
+    if not s or (logic and logic:GetCurMode()~=s) then return end
+    local kind=engine.g_emSelectThingSort
+    local key,room
+    if s.CurSelectType==kind.RoomSpace then
+        room=s.CurSelectArea
+        key=number(s.CurSelectKey)
+        if not key or key<0 or roomAt(key)~=room then key=anchor(room,map) end
+    elseif s.CurSelectType==kind.Building and s.CurSelectThing then
+        local t=s.CurSelectThing
+        if not t.IsValid or t.map~=map or (s.SelectThings and number(s.SelectThings.Count)>1) then return end
+        key=number(t.Key)
+        if key then room=roomAt(key) end
+    end
+    if room and key then return room,key end
+end
+
+local function refreshHud()
+    local room=selectedRoom()
+    local game=room and CS.Wnd_GameMain.Instance
+    local ui=game and game.UIInfo
+    local panel=ui and ui:GetChild("thinginfo")
+    if panel and not panel.visible then room=nil end
+    displayed=room
+    if not room or not ui then
+        if roomButtons then for _,b in ipairs(roomButtons) do b.visible=false end end
+        return
+    end
+    if roomHud~=ui or not roomButtons then
+        dropHud()
+        roomHud,roomButtons,displayed=ui,{},room
+        for index,title in ipairs({"房间温控","批量房间温控"}) do
+            local ok,obj=pcall(UIPackage.CreateObjectFromURL,"ui://ncbwb41mv6076")
+            local b=ok and obj and obj.asButton
+            if not b then
+                if ok and obj then obj:Dispose() end
+                b=UIPackage.CreateObject("Jai_HotkeyAdapter","OpenButton")
+                b:GetChild("background"):SetSize(144,44)
+                b:GetChild("icon").visible=false
+                local label=b:GetChild("title")
+                label:SetSize(144,44);label:SetXY(0,0)
+            end
+            roomButtons[index]=b
+            b.title=title
+            b.name=index==1 and "ACSSelectedRoomTemperature" or "ACSBatchRoomTemperature"
+            b:SetSize(144,44)
+            ui:AddChild(b)
+            b.onClick:Add(function()
+                if not roomButtons or roomButtons[index]~=b or not b.visible then return end
+                local current,key=selectedRoom()
+                if not current or displayed~=current then return end
+                if index==1 then env:RoomPicker(current,key) else env:BatchRoomPicker() end
+            end)
+        end
+    end
+    local ok,x,y=pcall(function()
+        local row=panel:GetChild("cmdbnts")
+        local anchor=row and row.visible and row or panel
+        local p=ui:GlobalToLocal(anchor:LocalToGlobal(CS.UnityEngine.Vector2(anchor.width/2,0)))
+        return p.x,p.y
+    end)
+    if not ok or not x or y<ui.height*0.4 or y>ui.height then x,y=ui.width/2,ui.height*0.77 end
+    local left=math.max(0,math.min(ui.width-296,x-148))
+    for i,b in ipairs(roomButtons) do b:SetXY(left+(i-1)*152,math.max(0,y-52));b.visible=true end
+end
+function env:OnRender()
+    if not entered then return end
+    local now=CS.UnityEngine and CS.UnityEngine.Time and CS.UnityEngine.Time.realtimeSinceStartup
+    if type(now)=="number" then
+        if nextHud and now<nextHud and now>=nextHud-0.25 then return end
+        nextHud=now+0.25
+    end
+    local ok,err=pcall(refreshHud)
+    if not ok then
+        dropHud()
+        if self.hudError~=tostring(err) then self.hudError=tostring(err);print("[ACSMapEnvironment] "..self.hudError) end
+    end
+end
+
 function env:OnEnter()
+    entered,nextHud=true,nil
     if xlua and xlua.private_accessible then pcall(xlua.private_accessible,CS.XiaWorld.AreaRoom) end
     local adapter=GameMain:GetMod("Jai_HotkeyAdapter",true)
     if adapter and type(adapter.register)=="function" then
@@ -310,7 +505,7 @@ function env:OnLoad(data)
     end
 end
 
-function env:OnLeave() self:OnLoad(nil) end
+function env:OnLeave() entered=false;dropHud();self:OnLoad(nil) end
 function env:NeedSyncData() return true end
 function env:OnSyncSave() return self:OnSave() end
 function env:OnSyncLoad(data) self:OnLoad(data) end

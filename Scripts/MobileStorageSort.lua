@@ -99,23 +99,30 @@ local function sortArea(area)
     for i = 0, num(list.Count)-1 do
         local s = list[i]
         if s and s.ParentArea == area and free(map,s) then
-            slots[#slots+1] = s
-            local item = s.CurThing
-            if item then
-                locations[item] = s
-                rows[#rows+1] = {item=item, num(item.def.Rate), item.def.Name, num(item.YouPower),
-                                num(item.LingPower), -num(item.Count), num(s.Key)}
-            end
+            local xy = GridMgr:Key2P(num(s.Key))
+            slots[#slots+1] = {space=s, x=num(xy[0]), y=num(xy[1])}
         else excluded = excluded + 1 end
     end
-    table.sort(slots,function(a,b) return num(a.Key)<num(b.Key) end)
+    -- Grid2Pos maps increasing grid Y to world up.
+    table.sort(slots,function(a,b)
+        if a.y ~= b.y then return a.y > b.y end
+        return a.x < b.x
+    end)
+    for index,slot in ipairs(slots) do
+        local item=slot.space.CurThing
+        if item then
+            locations[item]=slot.space
+            rows[#rows+1]={item=item, num(item.def.Rate), item.def.Name, num(item.YouPower),
+                           num(item.LingPower), -num(item.Count), index}
+        end
+    end
     table.sort(rows,function(a,b)
         for k=1,6 do if a[k] ~= b[k] then return a[k]<b[k] end end
         return false
     end)
     local swaps=0
     for i,row in ipairs(rows) do
-        local dest, src = slots[i], locations[row.item]
+        local dest, src = slots[i].space, locations[row.item]
         if dest ~= src then
             local displaced = dest.CurThing
             assert(src.CurThing == row.item, "物品位置已变化")
@@ -135,7 +142,32 @@ local function connector()
     if w then w:Hide() end
     pending = mapNow()
 end
+local function storagePage()
+    local ok,window=pcall(function() return CS.Wnd_StorageArea.Instance end)
+    if ok and window and window.isShowing==true then
+        local pane=window.contentPane or window.UIInfo
+        if pane and not pane.isDisposed then return window,pane end
+    end
+end
+local function sortPage(window)
+    -- Wnd_StorageArea.Select writes its bound AreaStorage before refreshing the page.
+    -- A map selection can still refer to a different warehouse during that frame.
+    local ok,area=pcall(function() return window.area end)
+    if (not ok or not area) and xlua and type(xlua.access)=="function" then
+        ok,area=pcall(xlua.access,window,"area")
+    end
+    if not ok or not area then
+        ok,area=pcall(function()
+            local flags=CS.System.Reflection.BindingFlags.__CastFrom(36) -- NonPublic | Instance
+            return window:GetType():GetField("area",flags):GetValue(window)
+        end)
+    end
+    if ok and storage(area,mapNow()) then run(area)
+    else world:ShowMsgBox("未能读取这个仓库。请关闭仓库页，点仓库地格后再整理。",title) end
+end
 local function pick(map)
+    local page=storagePage()
+    if page then sortPage(page); return end
     local area = selected(map)
     if area then run(area); return end
     local function at(m,k)
@@ -168,14 +200,18 @@ local function update()
         pending=nil
         if requested==map then pick(map) end
     end
-    local selectMode=CS.XiaWorld.UILogicMode_Select.Instance
-    local area=selected(map)
-    local game=CS.Wnd_GameMain.Instance
-    local ui=game and game.UIInfo
-    local logic=CS.XiaWorld.UILogicMgr.Instance
-    if area and logic and logic:GetCurMode() ~= selectMode then area=nil end
+    local page,ui=storagePage()
+    local area
+    if not page then
+        local selectMode=CS.XiaWorld.UILogicMode_Select.Instance
+        area=selected(map)
+        local game=CS.Wnd_GameMain.Instance
+        ui=game and game.UIInfo
+        local logic=CS.XiaWorld.UILogicMgr.Instance
+        if area and logic and logic:GetCurMode() ~= selectMode then area=nil end
+    end
     shown=area
-    if not area or not ui then
+    if not (page or area) or not ui then
         if button and not button.isDisposed then button.visible=false end
         return
     end
@@ -194,15 +230,25 @@ local function update()
         end
         host=ui
         local b=button
+        b.name="ACSStorageSort"
         ui:AddChild(b)
         b.title=title
         b:SetSize(140,48)
         b.onClick:Add(function()
-            if active and b==button and shown and shown==selected(mapNow()) then run(shown) end
+            if not active or b~=button or not b.visible then return end
+            local current,pane=storagePage()
+            if page then
+                if current==page and pane==host then sortPage(current) end
+            elseif not current and shown and shown==selected(mapNow()) then run(shown) end
         end)
     end
-    -- Leave the middle of the action bar free for the selected stack's split button.
-    button:SetXY(math.max(0,ui.width/2-button.width*1.6),math.max(0,ui.height-185))
+    if page then
+        -- Leave the title and the right-hand close control accessible.
+        button:SetXY(math.max(0,ui.width-button.width-64),6)
+    else
+        -- Leave the middle of the action bar free for the selected stack's split button.
+        button:SetXY(math.max(0,ui.width/2-button.width*1.6),math.max(0,ui.height-185))
+    end
     button.visible=true
 end
 function sorter:OnRender()

@@ -13,6 +13,14 @@ local function corpse(t)
     local hunt = GameMain:GetMod("ACSWildHunt", true)
     return not (hunt and hunt.IsActiveQuarry and hunt:IsActiveQuarry(t))
 end
+-- A felled tree keeps its original definition. Ling plants also inherit TreeBase,
+-- so use the normal tree definitions and the state set by PlantThing.CutRemove.
+local normalTree = named({TreePoplar=true,TreePine=true,TreePine_Big=true,TreePear=true,
+    TreeGinkgo=true,TreeGinkgo_Big=true,Plant_Bamboo=true})
+local function stump(t)
+    return normalTree(t) and t.def.Plant and t.def.Plant.Kind == CS.XiaWorld.g_emPlantKind.HighPlant
+        and t.PlantState == CS.XiaWorld.g_emPlantState.HarvestedDie
+end
 local kinds = {
     {key="weed", label="一键清除杂草", type="Plant", match=named({Grass=true, IceGrass=true, Reed=true, LongGrass=true})},
     {key="trash", label="一键清理垃圾", type="Item", match=groundItem({Item_Garbage=true, Item_DirtyWater=true, Item_GuanyinMud=true})},
@@ -22,7 +30,9 @@ local kinds = {
         return corpse(t) and t.RaceDefName == "Human" and t.OCamp ~= nil and t.OCamp ~= g_emFightCamp.Player
     end},
     {key="allCorpses", label="清理所有地面尸体", type="Npc", match=corpse},
-    {key="dust", label="清理地图灰尘污迹", type="CMD", match=function(t) return t:CheckCommandSingle("NeedClean", false) end}
+    {key="dust", label="清理地图灰尘污迹", type="CMD", match=function(t) return t:CheckCommandSingle("NeedClean", false) end},
+    {key="stump", label="一键清理树桩", type="Plant", match=stump},
+    {key="rock", label="一键清理小石块", type="Plant", match=named({LittleRock=true,IceLittleRock=true})}
 }
 local function message(text, kind) world:ShowMsgBox(text, kind and kind.label or "一键清理") end
 local function matches(t, map, kind)
@@ -103,13 +113,12 @@ function cleaner:Choose()
     end)
 end
 local function decorate(_, npc)
-    if npc and npc.IsValid and not npc.IsDeath and npc.Camp == g_emFightCamp.Player and npc.IsSmartRace then
-        npc:RemoveBtnData(kinds[1].label)
-        npc:AddBtnData(kinds[1].label, "res/Sprs/ui/icon_hand", "GameMain:GetMod('ACSWeedCleaner'):Run()",
-            "直接移除地面野草、冰草、芦苇和长草。", nil)
-        npc:RemoveBtnData("一键清理")
+    if not npc or not npc.IsValid then return end
+    npc:RemoveBtnData("一键清除杂草") -- Remove the saved shortcut from earlier versions.
+    npc:RemoveBtnData("一键清理")
+    if not npc.IsDeath and npc.Camp == g_emFightCamp.Player and npc.IsSmartRace then
         npc:AddBtnData("一键清理", "res/Sprs/ui/icon_hand", "GameMain:GetMod('ACSWeedCleaner'):Choose()",
-            "按类别直接清理垃圾、粪便、杂草、尸体或尘污。", nil)
+            "按类别直接清理杂草、树桩、小石块、垃圾、粪便、尸体或尘污。", nil)
     end
 end
 function cleaner:OnEnter()
@@ -118,7 +127,7 @@ function cleaner:OnEnter()
     if menu and menu.register then
         for _,kind in ipairs(kinds) do
             local key = kind.key
-            menu:register(key == "weed" and "地图工具" or "一键清理", kind.label, function() self:Run(key) end)
+            menu:register("一键清理", kind.label, function() self:Run(key) end)
         end
     end
 end

@@ -20,6 +20,20 @@ function mod:NumberValue(value, field) return numberValue(value, field) end
 
 local function numberField(object, field) return numberValue(object[field], field) end
 
+local function enableDungStacks(def)
+    if def and def.Name == "Item_Shit" and numberField(def, "MaxStack") < 9999 then
+        def.MaxStack = 9999
+        assert(numberField(def, "MaxStack") == 9999, "无法调整普通粪便的堆叠上限")
+    end
+end
+
+local function loadDungDefinition()
+    local mgr = CS.XiaWorld.ThingMgr.Instance
+    if mgr and type(mgr.GetDef) == "function" then
+        enableDungStacks(mgr:GetDef(CS.XiaWorld.g_emThingType.Item, "Item_Shit", false))
+    end
+end
+
 local function notify(text)
     world:ShowMsgBox(text, "地面物品")
 end
@@ -68,7 +82,16 @@ local function available(item, map)
 end
 
 local function stackable(item)
-    return item.CanStack and numberField(item.def, "MaxStack") > 1 and not item.IsArt
+    local def = item.def
+    if def.Name == "Item_Shit" then
+        enableDungStacks(def)
+        if item.IsFabaoEmbryo or numberField(item, "Rate") ~= numberField(def, "Rate")
+            or numberField(item, "Hp") <= 0 then return false end
+    elseif def.Name == "Item_DragonShit" or (item.TagData
+        and numberValue(item.TagData:CheckTag("_SHIT", 0, 999), "_SHIT") > 0) then
+        return false
+    end
+    return item.CanStack and numberField(def, "MaxStack") > 1 and not item.IsArt
         and not item.IsFaBao and not item.IsRent and numberField(item, "Bind2Npc") <= 0
         and numberField(item, "TaskFlag") == 0 and not item.IsEsoterica and not item.IsFish
 end
@@ -82,23 +105,25 @@ local function compatible(item, target)
     return numberField(item, "ID") ~= numberField(target, "ID") and stackable(item) and item.def.Name == target.def.Name
         and item.StuffDef == target.StuffDef and numberField(item, "Rate") == numberField(target, "Rate")
         and item.ElementKind == target.ElementKind and numberValue(item:GetQuality(), "GetQuality") == numberValue(target:GetQuality(), "GetQuality")
-        and item.m_szName == target.m_szName and numberField(item, "Hp") == numberField(target, "Hp") and numberField(item, "MaxHp") == numberField(target, "MaxHp")
+        and numberField(item, "MaxHp") == numberField(target, "MaxHp")
+        and (item.def.Name == "Item_Shit"
+            or (item.m_szName == target.m_szName and numberField(item, "Hp") == numberField(target, "Hp")))
 end
 
 local function canDivide(item)
     -- Native Split initializes a new piece at full health.
     return numberField(item, "Hp") == numberField(item, "MaxHp")
+        or (item.def.Name == "Item_Shit" and numberField(item, "Hp") > 0)
 end
 
-local function copyExpiry(item, remaining)
-    -- RotStartDay is the remaining simulation time. Some bridges expose its
-    -- property setter only through xLua's built-in member accessor.
+local function copyNumber(item, field, value)
+    -- Hp and RotStartDay have nonpublic native setters.
     if xlua and type(xlua.access) == "function" then
-        xlua.access(item, "RotStartDay", remaining)
+        xlua.access(item, field, value)
     else
-        item.RotStartDay = remaining
+        item[field] = value
     end
-    assert(numberField(item, "RotStartDay") == numberValue(remaining, "RotStartDay"), "无法保留原有保鲜时间")
+    assert(numberField(item, field) == numberValue(value, field), "无法写入 "..field)
 end
 
 local function restore(piece, map, origin)
@@ -168,8 +193,13 @@ local function transfer(map, source, count, key, target)
         expiry = source.RotStartDay
         numberValue(expiry, "RotStartDay")
         -- Verify the setter on the same item type before Split changes its count.
-        local writable = pcall(copyExpiry, source, expiry)
+        local writable = pcall(copyNumber, source, "RotStartDay", expiry)
         if not writable then return false, "此版本无法保留肉干或其他食物的保鲜时间，原堆未拆分。" end
+    end
+    local dung = not whole and source.def.Name == "Item_Shit"
+    local condition = dung and numberField(source, "Hp") < numberField(source, "MaxHp") and source.Hp
+    if condition and not pcall(copyNumber, source, "Hp", condition) then
+        return false, "此版本无法保留粪便的腐朽程度，原堆未拆分。"
     end
     local piece = whole and source or nil
     local ok, err = pcall(function()
@@ -179,8 +209,10 @@ local function transfer(map, source, count, key, target)
             piece = source:Split(count, false)
             assert(piece and piece ~= source and numberField(piece, "Count") == count)
             if quality >= 0 then piece:SetQuality(quality) end
+            if dung and source.Author and piece.Author ~= source.Author then piece.Author = source.Author end
+            if condition then copyNumber(piece, "Hp", condition) end
             if expiry ~= nil then
-                copyExpiry(piece, expiry)
+                copyNumber(piece, "RotStartDay", expiry)
                 assert(piece.StuffDef == source.StuffDef and numberField(piece, "Hp") == numberField(source, "Hp")
                     and numberField(piece, "Rate") == numberField(source, "Rate")
                     and numberValue(piece:GetQuality(), "GetQuality") == quality, "拆出的食物状态与原堆不同")
@@ -260,6 +292,7 @@ local function merge(target, map, selectedIds, job)
     local moved, stacks = 0, 0
     local food = perishable(target)
     local earlier, tooFarApart, usesEarlierExpiry = false, false, false
+    local dung = target.def.Name == "Item_Shit"
     local key = numberField(target, "Key")
     for index = 1, #snapshot do
         if job then job.step() end
@@ -276,7 +309,7 @@ local function merge(target, map, selectedIds, job)
             -- Compare remaining time (in simulation seconds), never a displayed rounded day.
             local sourceClock = food and numberField(item, "RotStartDay")
             local targetClock = food and numberField(target, "RotStartDay")
-            if food and (math.abs(sourceClock - targetClock) >= 600
+            if food and not dung and (math.abs(sourceClock - targetClock) >= 600
                 or (sourceClock <= 0) ~= (targetClock <= 0)) then
                 -- Game definitions initialize DaysToRotStart * 600 simulation seconds.
                 tooFarApart = true
@@ -286,13 +319,22 @@ local function merge(target, map, selectedIds, job)
                 local shortens = food and sourceClock ~= targetClock
                 local shortenTarget = food and sourceClock < targetClock
                 local oldExpiry = shortenTarget and target.RotStartDay
-                local writable = not shortenTarget or pcall(copyExpiry, target, item.RotStartDay)
+                local writable = not shortenTarget or pcall(copyNumber, target, "RotStartDay", item.RotStartDay)
                 if writable then
+                    local older = dung and numberField(item, "Hp") < numberField(target, "Hp")
+                    local oldHp = older and target.Hp
+                    if older and not pcall(copyNumber, target, "Hp", item.Hp) then
+                        if shortenTarget then copyNumber(target, "RotStartDay", oldExpiry) end
+                        return "已合入 "..moved.." 个。无法保留粪便的腐朽程度，本次转移已停止。"
+                    end
                     local before = numberField(target, "Count")
                     local called, done, err = pcall(transfer, map, item, count, key, target)
                     if not called or not done then
                         if not called then err = done end
-                        if shortenTarget and numberField(target, "Count") == before then copyExpiry(target, oldExpiry) end
+                        if numberField(target, "Count") == before then
+                            if older then copyNumber(target, "Hp", oldHp) end
+                            if shortenTarget then copyNumber(target, "RotStartDay", oldExpiry) end
+                        end
                         if job then error(failure("转移下一堆", err), 0) end
                         return "已合并 "..moved.." 个。"..failure("转移下一堆", err)
                     end
@@ -319,6 +361,7 @@ local function merge(target, map, selectedIds, job)
     local result = location.."从 "..stacks.." 堆合入 "..moved.." 个，当前 "..numberField(target, "Count").." / "..numberField(target.def, "MaxStack").."。"
     if numberField(target, "Count") >= numberField(target.def, "MaxStack") then result = result.." 目标堆已满。" end
     if usesEarlierExpiry then result = result.." 保鲜时间采用较早的到期时间。" end
+    if dung and moved > 0 then result = result.." 粪便保留目标堆的名称，腐朽程度取较重的一堆。" end
     return result
 end
 
@@ -560,7 +603,10 @@ local function registerMenu()
     end
 end
 
-function mod:OnInit() registerMenu() end
+function mod:OnInit()
+    pcall(loadDungDefinition)
+    registerMenu()
+end
 function mod:OnRender()
     if bulk then
         local job = bulk
@@ -601,6 +647,7 @@ local function decorate(_, item)
 end
 
 function mod:OnEnter()
+    pcall(loadDungDefinition)
     registerMenu()
     GameMain:GetMod("_Event"):RegisterEvent(event, decorate, self)
 end
