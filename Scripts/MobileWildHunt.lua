@@ -44,6 +44,8 @@ local function markCorpse(n, map, busy)
         or n.IsLingering or n.InTomb or n.Hide or not n.AtG or n.IsSmartRace or n.IsPuppet
         or n.IsLingShou or not n.CanBeSlaughter or number(n.ID) == active
         or busy[number(n.ID)] or (n.CMDLock and n.CMDLock.IsLocked) then return end
+    local haul = GameMain:GetMod("ACSCorpseHaul", true)
+    if haul and haul.AutoSlaughter and (not haul:AutoSlaughter() or haul:ShouldHaul(map,n)) then return end
     local types = CS.XiaWorld.g_emNpcRaceType
     local kind = n.Race.RaceType
     if kind ~= types.Animal and kind ~= types.Monster then return end

@@ -181,13 +181,8 @@ refresh=function()
         elseif b.visible then floating[#floating+1]={button=b,order=row.order};occupied[b.title or ""]=true end
     end
     table.sort(floating,function(a,b) return a.order<b.order end)
-    -- Keep object actions anchored below the clock. Room, storage and stack
-    -- tools are polled independently and must not push the object rows around.
-    local n,trailing=1,0
-    for _,row in ipairs(floating) do
-        if row.order==10 then GameMain.ACSPanelButton(ui,row.button,1,false)
-        else trailing=trailing+1 end
-    end
+    -- Room, storage and stack controls follow the stable object rows.
+    local n,trailing=0,#floating
     local current,empty=selected()
     local now=CS.UnityEngine.Time.realtimeSinceStartup
     if empty and owner and owner.IsValid and owner.map==CS.XiaWorld.World.Instance.map and type(now)=="number" then
@@ -237,7 +232,7 @@ refresh=function()
         pageButton.visible=true
     elseif pageButton then pageButton.visible=false end
     for _,row in ipairs(floating) do
-        if row.order~=10 then n=n+1;GameMain.ACSPanelButton(ui,row.button,n,false) end
+        n=n+1;GameMain.ACSPanelButton(ui,row.button,n,false)
     end
 end
 

@@ -193,8 +193,7 @@
 				
 				local nR = world:RandomSchool(-4,4);
 				local sR = world:GetSchoolName(nR);
-				local nQ = me:RandomInt(1, 2)
-				if nQ == 1 then
+				if GameMain:GetMod("ACSTreasureChance"):Roll(me) then
 					me:AddMsg(XT("[NAME]来到此处，愕然发现此地竟然并非普通法宝出土，而是上古秘宝灵胎现世。[NAME]施展神通，一番争斗，最终从{0}的弟子手中夺得法宝灵胎。"), sR);me:AddSchoolRelation(nR,-25);me:AddSchoolScore(1,150);me:DropAwardItemFromCache(story.ItemCache, 1);
 				else
 					me:AddMsg(XT("[NAME]施展神通，一番争斗，最终从一名{0}的弟子手中夺得法宝。"), sR);me:AddSchoolRelation(nR,-25);me:AddSchoolScore(1,150);me:DropRandomItem("FightFabao", 4, 12);
@@ -236,8 +235,7 @@
 				
 				local nR = world:RandomSchool(-4,4);
 				local sR = world:GetSchoolName(nR);
-				local nQ = me:RandomInt(1, 2)
-				if nQ == 1 then
+				if GameMain:GetMod("ACSTreasureChance"):Roll(me) then
 					me:AddMsg(XT("[NAME]来到此处，愕然发现此地竟然并非普通法宝出土，而是上古秘宝灵胎现世。[NAME]施展神通，一番争斗，最终从{0}的弟子手中夺得法宝灵胎。"), sR);me:AddSchoolRelation(nR,-25);me:AddSchoolScore(1,150);me:DropAwardItemFromCache(story.ItemCache, 1);
 				else
 					me:AddMsg(XT("[NAME]施展神通护体，隔绝四周极寒，进入法宝出土之处。经过一番争斗，最终从一名{0}的弟子手中夺得法宝。"), sR);me:AddSchoolRelation(nR,-25);me:AddSchoolScore(1,150);me:DropRandomItem("FightFabao", 4, 12);
@@ -290,8 +288,7 @@
           <OKResult><![CDATA[	
 				
 				local nR = world:RandomSchool(-4,4);
-				local sR = world:GetSchoolName(nR);local nQ = me:RandomInt(1, 2)
-				if nQ == 1 then
+				local sR = world:GetSchoolName(nR);if GameMain:GetMod("ACSTreasureChance"):Roll(me) then
 					me:AddMsg(XT("[NAME]来到此处，愕然发现此地竟然并非普通法宝出土，而是上古秘宝灵胎现世。[NAME]施展神通，一番争斗，最终从{0}的弟子手中夺得法宝灵胎。"), sR);me:AddSchoolRelation(nR,-25);me:AddSchoolScore(1,150);me:DropAwardItemFromCache(story.ItemCache, 1);
 				else
 					me:AddMsg(XT("[NAME]施展神通护体，隔绝四周炎热，进入法宝出土之处。经过一番争斗，最终从一名{0}的弟子手中夺得法宝。"), sR);me:AddSchoolRelation(nR,-25);me:AddSchoolScore(1,150);me:DropRandomItem("FightFabao", 4, 12);

@@ -415,10 +415,17 @@ function env:GrowthPicker()
     end)
 end
 
+function env:SpringImp()
+    local helper=GameMain:GetMod("ACSSpringImp",true)
+    if not helper then return end
+    local ok,reason=helper:Trigger()
+    if reason then message(reason,"春节小妖") end
+end
 local actions={
     {id="ACSRoomThermostat",label="房间温控",method="RoomPicker"},
     {id="ACSBatchRoomThermostat",label="批量房间温控",method="BatchRoomPicker"},
-    {id="ACSPlantMultiplier",label="植物生长倍率",method="GrowthPicker"}
+    {id="ACSPlantMultiplier",label="植物生长倍率",method="GrowthPicker"},
+    {id="ACSSummonSpringImp",label="春节小妖",method="SpringImp"}
 }
 
 local roomHud,roomButtons,displayed,nextHud

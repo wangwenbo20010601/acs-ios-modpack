@@ -14,6 +14,7 @@ import tempfile
 
 from lxml import etree as ET
 from PIL import Image, ImageDraw, ImageFont
+from format_sunflower_help import format_help
 
 parser=argparse.ArgumentParser(description='Rebuild local Amazing Cultivation Simulator mobile data packages.')
 parser.add_argument('--workshop',type=Path,required=True,help='Steam workshop/content/955900')
@@ -95,6 +96,8 @@ def build(item, args, root, mapping):
         op=record['op']
         if op=='copy':
             shutil.copyfile(inp,dest)
+        elif op=='format-sunflower-help':
+            dest.write_bytes(format_help(inp))
         elif op=='metadata':
             old=load(inp)
             name='AcsIos'+re.sub('[^A-Za-z0-9]','',mid)

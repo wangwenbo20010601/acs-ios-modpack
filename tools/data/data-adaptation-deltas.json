@@ -643,7 +643,7 @@
     {
       "id": "2546598335",
       "name": "葵花手册更新",
-      "note": "保留 57 条工坊攻略与原图文引用；请在移动端帮助入口检查图文布局。",
+      "note": "游戏帮助收录 4 类、51 篇工坊攻略，长文按段分页，保留原版署名和更新来源。",
       "files": [
         {
           "input": "Info.json",
@@ -660,7 +660,7 @@
         {
           "input": "Settings/Ui/Help/Help.xml",
           "output": "Settings/Ui/Help/Help.xml",
-          "op": "copy",
+          "op": "format-sunflower-help",
           "source_sha256": "74c637a51ae7a0fa3adfde25841613c7cd847b4e3adebac6b96b8e6112005a47"
         }
       ]
