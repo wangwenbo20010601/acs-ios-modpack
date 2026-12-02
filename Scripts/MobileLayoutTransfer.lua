@@ -106,7 +106,15 @@ local function guarded(fn)
 end
 local function step(label,f,...)
     local ok,result,why=pcall(f,...)
-    if not ok or result==false then error(label.."："..tostring(ok and (why or "未完成") or result),0) end
+    if not ok or result==false then
+        local message=tostring(ok and (why or "未完成") or result)
+        local native=message:match("[\r\n]%s*at%s+([%w_.+]+)")
+        if native then
+            print("同图新开 "..label.."："..message)
+            message=message:match("^[^\r\n]+").."（"..native.."）"
+        end
+        error(label.."："..message,0)
+    end
     return result
 end
 local function inventory(buildings,items)
@@ -172,7 +180,10 @@ local function run(map,plans,all,actions)
         else call("还原"..names[key],all[key].Apply,all[key],map,plans[key]) end
     end
     for _,key in ipairs(order) do
-        call("复核"..names[key],function() return all[key]:Verify(map,plans[key])==true end)
+        call("复核"..names[key],function()
+            local verified,reason=all[key]:Verify(map,plans[key])
+            return verified==true,reason
+        end)
     end
 end
 

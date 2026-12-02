@@ -252,6 +252,11 @@ function layout:Apply(map,plan)
     local mgr=CS.XiaWorld.ThingMgr.Instance
     local now=number(map.World.TolSecond)
     for key,t in pairs(current) do
+        -- An area can already be gone while its destroyed PlantSpace is
+        -- still resolvable by ID. Native PickUp would notify that null area.
+        -- Clear just the obsolete backlink, including for crops reused below.
+        local slot=t.SpaceThing
+        if slot and not slot.IsValid and not slot.ParentArea then t.SpaceThing=nil end
         local r=plan.byKey[key]
         local dead=t.PlantState==CS.XiaWorld.g_emPlantState.HarvestedDie or t.PlantState==CS.XiaWorld.g_emPlantState.FireDie
         if not r or t.def.Name~=r.name or (dead and number(nativeData(t).Plant.P[5])~=r.state[6]) then

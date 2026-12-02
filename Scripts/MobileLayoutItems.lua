@@ -67,7 +67,7 @@ local function integerToken(s)
     return type(s)=="string" and s:match("^%d+$") and tonumber(s)
 end
 
-local function itemJson(raw,customBook)
+local function itemJson(raw,customBook,fsState)
     local src,order=elements(raw,true)
     assert(src._tn=='"XiaWorld.ItemThing"' and src._dn=='"SL_Thing"',"物品存档类型不符")
     assert(not src["PackBuilding|P"] or src["PackBuilding|P"]=="0","请先在旧档放下已打包的建筑")
@@ -107,6 +107,9 @@ local function itemJson(raw,customBook)
     for _,key in ipairs(order) do
         if out[key] then fields[#fields+1]='"'..key..'":'..out[key] end
     end
+    assert(type(fsState)=="number" and fsState%1==0 and fsState>=-2147483648 and fsState<=2147483647,
+        "无法读取物品风水状态")
+    fields[#fields+1]='"FSItemState|P":'..string.format("%.0f",fsState)
     fields[#fields+1]='"_dn":'..src._dn
     fields[#fields+1]='"_hd":'..save
     return "{"..table.concat(fields,",").."}"
@@ -162,7 +165,7 @@ local function encodeItem(item)
         end
     end
     local raw=json.SerializeObject(item,CS.GameWatch.JsonSetting)
-    return itemJson(raw,book~=""),book,skill
+    return itemJson(raw,book~="",num(item.FSItemState)),book,skill
 end
 
 -- Match FightMapMgr.MakeItem's public operations without constructing its
@@ -237,7 +240,7 @@ function layout:Capture(map)
         rows[#rows+1]=record(r.key,r.owner,r.slot,r.item.def.Name,data,book,skill)
     end
     table.sort(rows)
-    return "ACSI1\n"..field(num(map.Size))..field(#rows)..table.concat(rows)
+    return "ACSI2\n"..field(num(map.Size))..field(#rows)..table.concat(rows)
 end
 
 local function parseFields(text,start)
@@ -252,7 +255,7 @@ local function parseFields(text,start)
 end
 
 function layout:Plan(map,text)
-    assert(type(text)=="string" and text:sub(1,6)=="ACSI1\n","物品快照版本不符")
+    assert(type(text)=="string" and (text:sub(1,6)=="ACSI2\n" or text:sub(1,6)=="ACSI1\n"),"物品快照版本不符")
     local nextField=parseFields(text,7)
     local size=nextField()
     local count,pos=nextField()
@@ -273,10 +276,14 @@ function layout:Plan(map,text)
         local skill;skill,pos=nextField()
         key,slot=integerToken(key),integerToken(slot)
         assert(key and map:KeyVaild(key) and slot and name~="","物品位置或数量无效")
-        assert(itemJson(data,book~="")==data and bookJson(book,skill~="")==book and bookJson(skill,false)==skill,
+        local attrs=elements(data,true)
+        if not attrs["FSItemState|P"] and text:sub(1,6)=="ACSI1\n" then
+            error("旧版预约缺少物品的风水状态，请更新主包后回原存档重新预约同图新开。",0)
+        end
+        local fsState=tonumber(attrs["FSItemState|P"])
+        assert(itemJson(data,book~="",fsState)==data and bookJson(book,skill~="")==book and bookJson(skill,false)==skill,
             "物品数据校验失败："..name)
         assert(skill=="" or book~="","秘籍缺少本体")
-        local attrs=elements(data,true)
         local json=CS.Newtonsoft.Json.JsonConvert
         local sys
         if book~="" then readBook(book,skill)
@@ -298,7 +305,11 @@ function layout:Plan(map,text)
             local k=field(key)..field(owner)..field(slot)
             assert(not slots[k],"容器槽位重复");slots[k]=true
         end
-        plan.rows[i]={key=key,owner=owner,slot=slot,name=name,data=data,book=book,skill=skill,systemBook=sys}
+        -- The converter omits zero-valued properties, including a fully aged stack.
+        local rot=attrs["RotStartDay|P"]
+        assert(not rot or tonumber(rot),"物品腐朽时间无效："..name)
+        plan.rows[i]={key=key,owner=owner,slot=slot,name=name,data=data,book=book,skill=skill,
+            systemBook=sys,rotStart=tonumber(rot) or 0,hasRot=rot~=nil,fsState=fsState}
     end
     assert(pos==#text+1,"物品快照多出数据")
     table.sort(plan.rows,function(a,b)
@@ -359,6 +370,49 @@ function layout:Clear(map,objects)
     self.newBooks=nil
 end
 
+local expiryProperty,expirySetter,singleArg,boxedArg
+local function expiryInfo()
+    if not expiryProperty then
+        local flags=CS.System.Reflection.BindingFlags.__CastFrom(52) -- Instance|Public|NonPublic
+        expiryProperty=assert(typeof(CS.XiaWorld.ItemThing):GetProperty("RotStartDay",flags))
+    end
+    return expiryProperty
+end
+
+local function restoreExpiry(item,row)
+    local function read()
+        local ok,value=pcall(function() return item.RotStartDay end)
+        if ok and value~=nil then return num(value) end
+        if not row.hasRot and not (item.def.Item and item.def.Item.Rot) then return end
+        return num(assert(expiryInfo():GetValue(item,nil),"无法读取原生腐朽时间"))
+    end
+    local function matches(value)
+        if value==nil then return false end
+        if value==row.rotStart then return true end
+        if string.pack then return string.pack("f",value)==string.pack("f",row.rotStart) end
+        local a=CS.System.Array.CreateInstance(typeof(CS.System.Single),2)
+        a[0],a[1]=value,row.rotStart
+        return a[0]==a[1]
+    end
+    local value=read()
+    if value==nil or matches(value) then return end
+    if xlua and xlua.access then
+        local ok=pcall(xlua.access,item,"RotStartDay",row.rotStart)
+        if ok and matches(read()) then return end
+    end
+    local ok=pcall(function() item.RotStartDay=row.rotStart end)
+    if ok and matches(read()) then return end
+    -- Array.Copy boxes the Single inside the CLR; moving it through Lua as
+    -- a number here would box a Double for MethodInfo.Invoke instead.
+    expirySetter=expirySetter or assert(expiryInfo():GetSetMethod(true))
+    singleArg=singleArg or CS.System.Array.CreateInstance(typeof(CS.System.Single),1)
+    boxedArg=boxedArg or CS.System.Array.CreateInstance(typeof(CS.System.Object),1)
+    singleArg[0]=row.rotStart
+    CS.System.Array.Copy(singleArg,boxedArg,1)
+    expirySetter:Invoke(item,boxedArg)
+    assert(matches(read()),"读取的剩余时间与原档不符")
+end
+
 function layout:Apply(map,plan)
     assert(plan.map==map,"物品方案对应另一张地图")
     local e=CS.XiaWorld
@@ -407,8 +461,18 @@ function layout:Apply(map,plan)
         self.pending={item=item,map=map,host=owners[r.key] and owners[r.key][r.owner]}
         mgr:AddThing(item,nil)
         item:AfterLoad()
+        if num(item.FSItemState)~=r.fsState then item.FSItemState=r.fsState end
+        -- ItemThing.OnInit resets RotStartDay to DaysToRotStart * 600 even on
+        -- load. Restore the original Single once all native load hooks have run.
+        local restored,why=pcall(restoreExpiry,item,r)
+        assert(restored,"无法写回物品腐朽时间："..r.name.."，格子 "..r.key.."："..tostring(why))
         if r.owner=="" then
-            item:SetPostion(r.key,false,true,true,true)
+            -- A native first drop at state zero rolls feng shui and may split
+            -- a unit from the stack. This is an existing stack, so suppress
+            -- just that roll; keep the original state for future gameplay.
+            if r.fsState==0 then item.FSItemState=-1 end
+            item:SetPostion(r.key,num(item.Key)==r.key,true,true,true)
+            if r.fsState==0 then item.FSItemState=0 end
             local found=false
             each(map.Things:GetThingsAtGrid(r.key),function(t) if t==item then found=true end end)
             assert(found and onMap(item,map) and num(item.Key)==r.key,"物品未放回原格："..r.name)
@@ -429,6 +493,92 @@ function layout:Apply(map,plan)
     return true
 end
 
+-- Ignore object-member order and equivalent spellings of a JSON number.
+-- Arrays (including the game's save-field arrays) always compare in order.
+local function difference(a,b,path)
+    if a==b then return end
+    if a and b then
+        local first=a:sub(1,1)
+        if (first=="{" or first=="[") and b:sub(1,1)==first then
+            local obj=first=="{"
+            local oka,aa,order=pcall(elements,a,obj)
+            local okb,bb=pcall(elements,b,obj)
+            if oka and okb then
+                if obj then
+                    for _,key in ipairs(order) do
+                        local d=difference(aa[key],bb[key],path.."."..key)
+                        if d then return d end
+                    end
+                    for key in pairs(bb) do if not aa[key] then return path.."."..key end end
+                else
+                    for i=1,math.max(#aa,#bb) do
+                        local d=difference(aa[i],bb[i],path.."["..i.."]")
+                        if d then return d end
+                    end
+                end
+                return
+            end
+        elseif tonumber(a) and tonumber(a)==tonumber(b) and math.abs(tonumber(a))<9007199254740992 then
+            return
+        end
+    end
+    local label=({["物品._hd.Ns[2]"]="数量",["物品.RotStartDay|P"]="腐朽时间",["物品.FSItemState|P"]="风水状态",
+        ["物品._hd.Fs[1]"]="耐久",["物品._hd.Fs[2]"]="灵气",["物品._hd.Fs[3]"]="品质"})[path] or path
+    if (not a or tonumber(a)) and (not b or tonumber(b)) then
+        return label.."（原档 "..(a or "无").."，新局 "..(b or "无").."）"
+    end
+    return label
+end
+
+local function location(row)
+    return row.owner=="" and ("地面格 "..row.key) or (row.owner.."（格 "..row.key.."，槽 "..(row.slot+1).."）")
+end
+
+local function itemName(def,name)
+    local display=def and def.DisplayName
+    if type(display)=="string" and display~="" and display~=name then return display.."（"..name.."）" end
+    return name
+end
+
 function layout:Verify(map,plan)
-    return plan.map==map and self:Capture(map)==plan.payload
+    if plan.map~=map then return false,"物资清单对应另一张地图" end
+    local actual,owners=survey(map)
+    local groups={}
+    local function groupKey(row,name)
+        return field(row.key)..field(row.owner)..field(row.slot)..field(name)
+    end
+    for _,r in ipairs(plan.rows) do
+        local key=groupKey(r,r.name)
+        local group=groups[key] or {}
+        groups[key]=group
+        group[#group+1]=r
+    end
+    for _,r in ipairs(actual) do
+        local name=r.item.def.Name
+        local label=itemName(r.item.def,name)
+        assert(r.owner=="" or owners[r.key][r.owner],"同格有多个同名且装有物品的容器："..r.owner)
+        local group=groups[groupKey(r,name)]
+        if not group or #group==0 then return false,location(r).." 多出 "..label end
+        local stored,data,book,skill=pcall(encodeItem,r.item)
+        assert(stored,location(r).." 无法复核 "..label.."："..tostring(data))
+        local match,firstDifference
+        for i,expected in ipairs(group) do
+            local d=difference(expected.data,data,"物品") or difference(expected.book,book,"秘籍")
+                or difference(expected.skill,skill,"术法")
+            if not d then match=i;break end
+            firstDifference=firstDifference or d
+        end
+        if not match then return false,location(r).." "..label.." 的"..firstDifference.."不一致" end
+        group[match]=group[#group]
+        group[#group]=nil
+    end
+    for _,group in pairs(groups) do
+        local missing=group[1]
+        if missing then
+            local e=CS.XiaWorld
+            local def=e.ThingMgr.Instance:GetDef(e.g_emThingType.Item,missing.name,true)
+            return false,location(missing).." 缺少 "..itemName(def,missing.name)
+        end
+    end
+    return true
 end

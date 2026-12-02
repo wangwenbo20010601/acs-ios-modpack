@@ -141,11 +141,32 @@ local function configure(a,row)
     for _,id in ipairs(row.labels) do a.ExcludeItemLable:Add(id) end
     a:UpdateStorageCharValue()
 end
+local function removeArea(mgr,area)
+    -- Storage already detaches its items and schedules carrying them in
+    -- OnRemoveGird. Keep that native behavior when replacing a stockpile.
+    if area.def.Name=="Storage" then mgr:RemoveArea(area);return end
+    -- A removed PlantSpace can stay registered until the native destruction
+    -- queue runs. PickOutThing needs its parent area for lock notifications.
+    -- Release the occupant while the area is live, without moving the thing.
+    each(area.m_lisSpace,function(space)
+        local occupant=space.CurThing
+        if occupant and occupant.IsValid then
+            assert(space.ParentArea==area and occupant.SpaceThing==space,
+                "区域「"..area.Name.."」的格子 "..n(space.Key).." 与占用物关联不符")
+            local reserved=n(space.Lock:GetOwerCout(n(occupant.ID)))
+            space:PickOutThing(reserved)
+            assert(not space.CurThing and not occupant.SpaceThing,
+                "未能释放区域「"..area.Name.."」的格子 "..n(space.Key))
+        end
+    end)
+    mgr:RemoveArea(area)
+end
+
 function zones:Clear(map)
     local mgr=manager(map)
     local remove={}
     each(mgr.m_lisAreas,function(a) if managed(a) then remove[#remove+1]=a end end)
-    for _,a in ipairs(remove) do mgr:RemoveArea(a) end
+    for _,a in ipairs(remove) do removeArea(mgr,a) end
     return true
 end
 function zones:Apply(map,plan)
@@ -159,7 +180,7 @@ function zones:Apply(map,plan)
             if desired[key] and not existing[key] then existing[key]=a else remove[#remove+1]=a end
         end
     end)
-    for _,a in ipairs(remove) do mgr:RemoveArea(a) end
+    for _,a in ipairs(remove) do removeArea(mgr,a) end
     for _,row in ipairs(plan.rows) do
         local a=existing[row.kind.."\t"..row.keyText]
         if not a then
@@ -170,7 +191,7 @@ function zones:Apply(map,plan)
                 configure(a,row)
                 for _,key in ipairs(row.keys) do a:AddGrid(key); assert(a:GridInArea(key),"不能添加区域格点："..key) end
             end)
-            if not ok then mgr:RemoveArea(a);error(err) end
+            if not ok then removeArea(mgr,a);error(err) end
         elseif snapshot(a,row.keyText)~=row.line then
             configure(a,row)
         end
