@@ -6,8 +6,7 @@ from lxml import etree as E
 
 ROOT_IDS = {"XC1", "XC2", "XC3", "XC5"}
 TEMPLATES = {"更多帮助1", "更多帮助2"}
-PAGE_CHARS = 1350
-MOBILE_NOTE = "游戏帮助收录 4 类、51 篇工坊攻略，长文按段分页，保留原版署名和更新来源。"
+MOBILE_NOTE = "游戏帮助收录 4 类、51 篇工坊攻略，各篇全文连续滚动，保留原版署名和更新来源。"
 COLOR = re.compile(r"\[color=#[\da-fA-F]{6}\]|\[/color\]")
 SOURCE = (
     '原版 · <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=1887170498">画面好难看《葵花手册》</a>\n'
@@ -16,7 +15,7 @@ SOURCE = (
 
 
 def mobile_lines(text):
-    """Keep the guide's wording and carry an open color over a line/page boundary."""
+    """Keep the guide's wording and carry an open color over a line boundary."""
     colors, result = [], []
     for raw in text.splitlines():
         line = re.sub(r"[\t\u3000 ]+", " ", raw.strip())
@@ -38,27 +37,6 @@ def mobile_lines(text):
         elif result and result[-1]:
             result.append("")
     return result
-
-
-def pages(lines):
-    start = 0
-    while start < len(lines):
-        while start < len(lines) and not lines[start]:
-            start += 1
-        if start == len(lines):
-            break
-        stop, length, paragraph = start, 0, None
-        while stop < len(lines):
-            amount = len(COLOR.sub("", lines[stop])) + 1
-            if length + amount > PAGE_CHARS and stop > start:
-                break
-            length += amount
-            if not lines[stop] and length >= PAGE_CHARS * 0.65:
-                paragraph = stop
-            stop += 1
-        end = paragraph if stop < len(lines) and paragraph is not None else stop
-        yield "\n".join(lines[start:end]).strip()
-        start = end
 
 
 def add_entry(section, key, title, body, root=None):
@@ -106,15 +84,12 @@ def format_help(source):
         children = [node for node in docs if node.get("Root") == original_key]
         title = category.findtext("Title")
         contents = "\n".join(node.findtext("Title") for node in children)
-        intro = f"展开「葵花手册 · {title}」，点子标题阅读。长文页码列在标题后。\n\n{contents}\n\n{SOURCE}"
+        intro = f"点「{title}」下的篇名，可在右侧上下滑动查看全文。\n\n{contents}\n\n{SOURCE}"
         add_entry(index, group_key, "葵花手册 · " + title, intro)
         for child in children:
-            body = list(pages(mobile_lines(child.findtext("Text"))))
-            title = child.findtext("Title")
+            body = "\n".join(mobile_lines(child.findtext("Text"))).strip()
             key = "ACSSunflower_" + child.get("Name")
-            for i, part in enumerate(body, 1):
-                page_title = title if len(body) == 1 else f"{title}（{i}/{len(body)}）"
-                add_entry(index, key if i == 1 else f"{key}_{i}", page_title, part, group_key)
+            add_entry(index, key, child.findtext("Title"), body, group_key)
     return E.tostring(xml, encoding="UTF-8", xml_declaration=True, pretty_print=True)
 
 
