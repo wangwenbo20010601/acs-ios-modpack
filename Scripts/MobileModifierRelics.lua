@@ -218,10 +218,11 @@ local function numeric(s,t,title,initial,r,submit)
         submit(raw)
     end)
 end
-abilities=function(s,t)
+abilities=function(s,t,query,page)
     current(s,t)
     local rows={}
     local list=t.Fabao.AbilityDatas
+    local function refresh() abilities(s,t,query,page) end
     for i=0,n(list.Count)-1 do
         local a,index=list[i],i
         local label=(a.Desc and a.Desc~="" and a.Desc) or tostring(a.Kind)
@@ -234,24 +235,26 @@ abilities=function(s,t)
                     local r=p
                     options[#options+1]={r[2].." · "..n(a[r[1]]),function()
                         numeric(s,t,r[2],n(a[r[1]]),r,function(v)
-                            edit:SetAbility(s,t,index,a,r[1],v);abilities(s,t)
+                            edit:SetAbility(s,t,index,a,r[1],v);refresh()
                         end)
                     end}
                 end
                 if index>=n(t.Fabao.FabaoWithAbilityCount) then
-                    options[#options+1]={"移除这条特效",function() edit:RemoveAbility(s,t,index,a);abilities(s,t) end}
+                    options[#options+1]={"移除这条特效",function() edit:RemoveAbility(s,t,index,a);refresh() end}
                 end
             end
-            options[#options+1]={"返回特效列表",function() abilities(s,t) end}
+            options[#options+1]={"返回上级",refresh}
             s.pick(label,options)
         end}
     end
     table.insert(rows,1,{id="add",label="添加秘宝战斗特效",show=function()
         s.browse("从游戏内的秘宝选择特效",edit:Templates(),function(r)
-            edit:AddAbility(s,t,r.source);abilities(s,t)
-        end,function() abilities(s,t) end)
+            edit:AddAbility(s,t,r.source);refresh()
+        end,refresh)
     end})
-    s.browse(t:GetName().." · 秘宝特效",rows,function(r) r.show() end,function() details(s,t) end)
+    s.browse(t:GetName().." · 秘宝特效",rows,function(r,q,p)
+        query,page=q,p; r.show()
+    end,function() details(s,t) end,query,page)
 end
 details=function(s,t)
     current(s,t)
@@ -273,7 +276,7 @@ details=function(s,t)
         if t.Fabao.AbilityDatas then rows[#rows+1]={"秘宝战斗特效",function() abilities(s,t) end} end
     end
     if itemFS(t) then
-        rows[#rows+1]={"镇物属性与生效条件",function()
+        local function fengshuiMenu()
             current(s,t)
             local fs=fsData(t)
             local opts={}
@@ -291,26 +294,30 @@ details=function(s,t)
                             local c=enums[i]
                             options[#options+1]={id=c[1],label=c[2]}
                         end
-                        s.browse(r[2],options,function(c) apply(c.id) end,function() details(s,t) end)
+                        s.browse(r[2],options,function(c) apply(c.id) end,fengshuiMenu)
                     else numeric(s,t,r[2],v,r,apply) end
                 end}
             end
-            opts[#opts+1]={"返回物品",function() details(s,t) end}
+            opts[#opts+1]={"返回上级",function() details(s,t) end}
             s.pick(t:GetName().." · 镇物",opts)
-        end}
+        end
+        rows[#rows+1]={"镇物属性与生效条件",fengshuiMenu}
     end
-    rows[#rows+1]={"重新选择物品",function() home(s) end}
-    rows[#rows+1]={"返回修改器",s.back}
+    rows[#rows+1]={"重新选择物品",function()
+        local origin=s.listBack
+        home(s,function() s.listBack=origin; details(s,t) end)
+    end}
+    rows[#rows+1]={"返回上级",s.listBack or s.back}
     s.pick(t:GetName(),rows)
 end
-home=function(s)
+home=function(s,back)
     local all=mod("ACSModifierThings"):List(s.map,"Item","")
     local rows={}
     for _,r in ipairs(all) do
         if r.t.IsFaBao or itemFS(r.t) then rows[#rows+1]=r end
     end
     s.browse(#rows>0 and "选择地面法宝、秘宝或镇物" or "地面上没有法宝或镇物，可先从人物身上卸下",rows,
-        function(row) details(s,row.t) end,s.back)
+        function(row,q,p,list) s.listBack=list; details(s,row.t) end,back or s.back)
 end
 function edit:Open(anchor)
     local s=mod("ACSModifierTouch"):Session(anchor)

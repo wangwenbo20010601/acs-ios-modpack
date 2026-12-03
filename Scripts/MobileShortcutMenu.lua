@@ -46,19 +46,25 @@ local function styleLabel(label, size)
     label.textFormat = fmt
 end
 
-local function buttonFor(v, section, name)
-    local button = section.sub:AddItemFromPool()
+local function prepareButton(button, name)
     local label = assert(button:GetTextField(), "快捷按钮缺少标题")
     -- The stock AutoSizeButton sizes *itself* from the title's width.
     -- Turn off just that relation so the title can shrink inside a fixed-width cell.
     button:RemoveRelation(label, CS.FairyGUI.RelationType.Width)
     styleLabel(label, 18)
     button.title = name
+    return label
+end
+
+local function buttonFor(v, section, name)
+    local button = section.sub:AddItemFromPool()
+    local label = prepareButton(button, name)
     button.onClick:Add(function()
         if not usable(v) or v.byName[section.name] ~= section or isFolded(section.name) then return end
         local group = v.adapter.data and v.adapter.data:get(section.name)
         local run = group and group:get(name)
         if run then
+            v.returnTicket = nil
             readScroll(v)
             commitScroll(v)
             local ok, err = pcall(run)
@@ -208,6 +214,7 @@ local function detach()
         if v.onEnd then list.scrollPane.onScrollEnd:Remove(v.onEnd) end
         if v.onHide then list.onRemovedFromStage:Remove(v.onHide) end
     end
+    if v.backButton and not v.backButton.isDisposed then v.backButton:Dispose() end
     clearSections(v)
     for _,row in ipairs(v.original) do
         if not row.isDisposed then
@@ -222,6 +229,24 @@ end
 local function attach(v)
     local list = v.list
     if rememberedY == nil then rememberedY = preference("ScrollY", 0) end
+    -- The frame leaves a fixed band above the scroll viewport. Keep Back in
+    -- that band so it stays reachable even at the bottom of a long list.
+    local back = assert(UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton)
+    v.backButton = back
+    back.name = "ACSShortcutBack"
+    local label = prepareButton(back, "返回上级")
+    back:SetSize(108, 38)
+    label:SetXY(4, 0)
+    label:SetSize(100, 38)
+    back:SetXY(list.x, math.max(0, (list.y-back.height)/2))
+    v.pane:AddChild(back)
+    back.onClick:Add(function()
+        if not usable(v) then return end
+        readScroll(v)
+        commitScroll(v)
+        v.returnTicket = nil
+        v.holder:Hide()
+    end)
     -- Retain untouched upstream rows (and their listeners) for a clean fallback.
     while list.numChildren > 0 do
         local row = list:GetChildAt(0)
@@ -255,15 +280,53 @@ local function poll()
     if not view then
         local list = pane:GetChild("list")
         if not list or not list.scrollPane or list.width <= 0 then return end
-        view = {window=w, pane=pane, list=list, adapter=adapter, original={}, sections={}, byName={},
+        view = {window=w, pane=pane, list=list, holder=holder, adapter=adapter, original={}, sections={}, byName={},
                 baseX=w.scaleX or 1, baseY=w.scaleY or 1, showing=true}
         attach(view)
     else
         local reopened = not view.showing
+        if reopened then view.returnTicket = nil end
         view.showing = true
         refresh(view, reopened)
     end
     fitWindow(view)
+end
+
+-- Call inside a connector action, before hiding this window. Children own
+-- the decision to return, so map shortcuts never reopen an unrelated panel.
+function menu:CaptureReturn()
+    local v = view
+    if not v or not usable(v) then
+        -- A native row can receive a tap before the first layout poll.
+        local windows = GameMain:GetMod("Windows", true)
+        local holder = windows and windows:GetWindow("ModListWindow")
+        local w = holder and holder.window
+        if not running or not w or w.isDisposed or not w.isShowing then return end
+        local used = false
+        return function()
+            if used or not running or holder.window ~= w or w.isDisposed then return false end
+            used = true
+            holder:Show()
+            return true
+        end
+    end
+    readScroll(v)
+    commitScroll(v)
+    local ticket, y = {}, v.lastY or rememberedY or 0
+    v.returnTicket = ticket
+    return function()
+        if not running or view ~= v or v.returnTicket ~= ticket or v.window.isDisposed
+            or v.holder.window ~= v.window or v.window.contentPane ~= v.pane then return false end
+        v.returnTicket = nil
+        v.holder:Show()
+        if not usable(v) then return false end
+        v.showing = true
+        refresh(v, true)
+        v.list.scrollPane:SetPosY(y, false)
+        readScroll(v)
+        commitScroll(v)
+        return true
+    end
 end
 
 function menu:OnEnter() running=true; nextPoll=0 end

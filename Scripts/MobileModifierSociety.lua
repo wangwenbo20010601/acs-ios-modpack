@@ -121,10 +121,10 @@ local function editMember(ui,t,action,back)
     end
     ui.browse("选择本门人物",rows,function(r) society:Member(ui.map,t,r.object,action);back() end,back)
 end
-local function chooseTang(ui,home)
+local function chooseTang(ui,home,query,page)
     local rows={}
     vector(school().Tangs,function(t) rows[#rows+1]={id=num(t.Id),label=t.Name,object=t} end)
-    local function listAgain() chooseTang(ui,home) end
+    local function listAgain() chooseTang(ui,home,query,page) end
     local function edit(ref,note)
         local t=tang(ref)
         local function back() edit(t) end
@@ -173,10 +173,10 @@ local function chooseTang(ui,home)
             {t.close and "开放堂口" or "关闭堂口",function()
                 local cur=tang(ref)
                 cur.close=not cur.close;school():UpdateTangPower(cur,cur.close);back()
-            end},{"返回堂口列表",listAgain}
+            end},{"返回上级",listAgain}
         })
     end
-    ui.browse("门派堂口",sorted(rows),function(r) edit(r.object) end,home)
+    ui.browse("门派堂口",sorted(rows),function(r,q,p) query,page=q,p; edit(r.object) end,home,query,page)
 end
 local function preferences(seed)
     local def=assert(jhm():GetJHNpcDataByRandomSeed(seed),"此人没有可用江湖资料")
@@ -190,9 +190,9 @@ local function preferences(seed)
     end
     return "称号："..(def.Title or "").."\n声望："..num(def.Fame).."\n喜爱："..items(def.LikeItems).."\n厌恶："..items(def.HateItems)
 end
-local function jianghu(ui,onlyKnown,home)
+local function jianghu(ui,onlyKnown,home,query,page)
     local rows=society:People(onlyKnown)
-    local function listAgain() jianghu(ui,onlyKnown,home) end
+    local function listAgain() jianghu(ui,onlyKnown,home,query,page) end
     local function edit(seed,label,note)
         local k=known(seed)
         local function refresh(n) edit(seed,label,n) end
@@ -213,7 +213,7 @@ local function jianghu(ui,onlyKnown,home)
             if not dest then
                 entries[#entries+1]={"邀请来访并查看人物",function()
                     local n=society:Visit(seed,"invite")
-                    GameMain:GetMod("ACSModifierTouch",true):Open("npc",n)
+                    ui.openPerson(n,refresh)
                 end}
             end
             entries[#entries+1]={dest and "返回江湖" or "离开江湖",function()
@@ -223,12 +223,14 @@ local function jianghu(ui,onlyKnown,home)
         local act=dead and "解除江湖死亡记录" or "标记为已故"
         entries[#entries+1]={act,function()
             ui.pick(act.."？",{{"确定",function() society:Visit(seed,dead and "revive" or "die");listAgain() end},
-                {"返回",function() refresh() end}})
+                {"返回上级",function() refresh() end}})
         end}
-        entries[#entries+1]={"返回名册",listAgain}
+        entries[#entries+1]={"返回上级",listAgain}
         ui.pick((label:match("^(.-) ·") or label)..(note and "\n"..note or ""),entries)
     end
-    ui.browse(onlyKnown and "已结识人物" or "江湖人物名册",rows,function(r) edit(r.id,r.label) end,home)
+    ui.browse(onlyKnown and "已结识人物" or "江湖人物名册",rows,function(r,q,p)
+        query,page=q,p; edit(r.id,r.label)
+    end,home,query,page)
 end
 local tradeFields={{"ComeInterval","来访间隔"},{"KillTrader","已击杀行商数"},{"FirstComeDay","首次来访日",true},
     {"NextComeDay_Min","下次来访最短天数",true},{"NextComeDay_Max","下次来访最长天数",true},{"WalkTradeStaySec","停留秒数",true}}
@@ -255,7 +257,7 @@ local function trader(ui,home)
             again()
         end)
     end}
-    entries[#entries+1]={"返回",home}
+    entries[#entries+1]={"返回上级",home}
     ui.pick("行商设置",entries)
 end
 function society:Unlock(kind,id)
@@ -288,7 +290,7 @@ local function clues(ui,home,kind,note)
             clues(ui,home,kind,"本次新增 "..count.." 条")
         end}
     end
-    entries[#entries+1]={"返回",home}
+    entries[#entries+1]={"返回上级",home}
     ui.pick(label..(note and "\n"..note or ""),entries)
 end
 function society:Open(anchor)
@@ -298,7 +300,7 @@ function society:Open(anchor)
             {"全部江湖人物",function() jianghu(ui,false,home) end},{"已结识人物",function() jianghu(ui,true,home) end},
             {"调查线索",function() clues(ui,home,"clue") end},{"江湖秘闻",function() clues(ui,home,"secret") end},
             {"行商设置",function() trader(ui,home) end},{"门派堂口",function() chooseTang(ui,home) end},
-            {"返回修改器",ui.back}
+            {"返回上级",ui.back}
         })
     end
     home()

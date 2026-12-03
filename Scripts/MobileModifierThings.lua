@@ -136,9 +136,9 @@ local function pick(s,title,rows)
         end
     end))
 end
-local function input(s,title,initial,run)
+local function input(s,title,initial,run,cancel)
     CS.Wnd_Message.Show(tostring(initial),2,guard(s,function(txt)
-        if txt~=nil then run(tostring(txt):match("^%s*(.-)%s*$")) end
+        if txt==nil then cancel() else run(tostring(txt):match("^%s*(.-)%s*$")) end
     end),true,title,1,0,"")
 end
 local home,browse,details
@@ -160,7 +160,7 @@ details=function(s,k,t,note)
                     local ok,msg=pcall(editor.SetValue,editor,s.map,t,k,key,raw)
                     if editor:Current(s.map,t,k) then details(s,k,t,tostring(msg):gsub("^.-:%d+:%s*",""))
                     elseif not ok then error(msg) end
-                end)
+                end,function() details(s,k,t) end)
             end}
         end
     end
@@ -175,12 +175,12 @@ details=function(s,k,t,note)
                         if option[2]=="transform" then return end
                         if editor:Current(s.map,t,k) then details(s,k,t,msg) else browse(s,k,s.q or "",s.page or 1) end
                     end},
-                    {"返回物件",function() if editor:Current(s.map,t,k) then details(s,k,t) end end}
+                    {"返回上级",function() if editor:Current(s.map,t,k) then details(s,k,t) else s.detailBack() end end}
                 })
             end}
         end end
     end
-    rows[#rows+1]={"返回"..categories[k],function() browse(s,k,s.q or "",s.page or 1) end}
+    rows[#rows+1]={"返回上级",s.detailBack}
     pick(s,t:GetName().."  ·  "..near(t)..(note and "\n"..note or ""),rows)
 end
 browse=function(s,k,q,page,entries)
@@ -190,16 +190,20 @@ browse=function(s,k,q,page,entries)
     page=math.max(1,math.min(page or 1,pages))
     s.page,s.q=page,q
     local rows={{"搜索名称、编号或坐标",function()
-        input(s,"物件名称、定义名、编号或 x,y（留空显示全部）",q,function(new) browse(s,k,new,1) end)
+        input(s,"物件名称、定义名、编号或 x,y（留空显示全部）",q,function(new) browse(s,k,new,1) end,
+            function() browse(s,k,q,page) end)
     end}}
     for i=(page-1)*8+1,math.min(page*8,#entries) do
         local row=entries[i]
-        rows[#rows+1]={row.label,function() details(s,k,row.t) end}
+        rows[#rows+1]={row.label,function()
+            s.detailBack=function() browse(s,k,q,page) end
+            details(s,k,row.t)
+        end}
     end
     if page>1 then rows[#rows+1]={"上一页",function() browse(s,k,q,page-1,entries) end} end
     if page<pages then rows[#rows+1]={"下一页",function() browse(s,k,q,page+1,entries) end} end
     rows[#rows+1]={"刷新本页",function() browse(s,k,q,page) end}
-    rows[#rows+1]={"返回物件管理",function() home(s) end}
+    rows[#rows+1]={"返回上级",function() home(s) end}
     pick(s,categories[k].."  ·  "..#entries.." 个  ·  "..page.."/"..pages,rows)
 end
 local function tools(s)
@@ -217,7 +221,7 @@ local function tools(s)
             if arg then target[method](target,arg) else target[method](target) end
         end} end
     end
-    rows[#rows+1]={"返回物件管理",function() home(s) end}
+    rows[#rows+1]={"返回上级",function() home(s) end}
     pick(s,"画符与区域工具",rows)
 end
 home=function(s)
@@ -225,13 +229,18 @@ home=function(s)
     local sel=CS.XiaWorld.UILogicMode_Select
     local thing=sel and sel.Instance and sel.Instance.CurSelectThing
     local k=kindOf(thing)
-    if editor:Current(s.map,thing,k) then rows[1]={"修改选中的"..thing:GetName(),function() details(s,k,thing) end} end
+    if editor:Current(s.map,thing,k) then
+        rows[1]={"修改选中的"..thing:GetName(),function()
+            s.detailBack=function() home(s) end
+            details(s,k,thing)
+        end}
+    end
     for _,key in ipairs({"Item","Building","Plant"}) do
         local kind=key
         rows[#rows+1]={categories[kind],function() browse(s,kind,"",1) end}
     end
     rows[#rows+1]={"画符与区域工具",function() tools(s) end}
-    rows[#rows+1]={"返回修改器",function() session=nil;mod("ACSCheatMenu"):Open(s.anchor) end}
+    rows[#rows+1]={"返回上级",function() session=nil;mod("ACSCheatMenu"):Resume(s.anchor) end}
     pick(s,"地图物件管理",rows)
 end
 function editor:Open(anchor)

@@ -218,17 +218,18 @@ local function browse(s,title,entries,activate,back,q,page)
         if q=="" or r.label:find(q,1,true) or tostring(r.id)==q then visible[#visible+1]=r end
     end
     local pages=math.max(1,math.ceil(#visible/8))
+    local function samePage() browse(s,title,entries,activate,back,q,page) end
     local rows={{"搜索名称或编号",function()
         CS.Wnd_Message.Show(q,2,guard(s,function(value)
-            if value~=nil then browse(s,title,entries,activate,back,tostring(value),1) end
+            if value==nil then samePage() else browse(s,title,entries,activate,back,tostring(value),1) end
         end),true,"搜索（留空显示全部）",1,0,"")
     end}}
     for i=(page-1)*8+1,math.min(#visible,page*8) do
-        local r=visible[i];rows[#rows+1]={r.label,function() activate(r) end}
+        local r=visible[i];rows[#rows+1]={r.label,function() activate(r,samePage) end}
     end
     if page>1 then rows[#rows+1]={"上一页",function() browse(s,title,entries,activate,back,q,page-1) end} end
     if page<pages then rows[#rows+1]={"下一页",function() browse(s,title,entries,activate,back,q,page+1) end} end
-    rows[#rows+1]={"返回",back}
+    rows[#rows+1]={"返回上级",back}
     choose(s,title.."  "..page.."/"..pages,rows)
 end
 local home,transfers,awards
@@ -238,7 +239,7 @@ transfers=function(s)
     local rows={}
     local function selectNpc(copy)
         local entries=api():People(s.map,false)
-        browse(s,"选择在场人物",entries,function(r)
+        browse(s,"选择在场人物",entries,function(r,backToList)
             local n=r.object
             assert(valid(s.map,n),"人物已离开地图。")
             local info=copy and ("把「"..n:GetName().."」写入本设备人物槽"..(p and "并替换旧模板" or "").."？")
@@ -247,7 +248,7 @@ transfers=function(s)
                 local note
                 if copy then note="已存入本设备："..extras:Store(s.map,n) else note="已在本图生成："..extras:Clone(s.map,n):GetName() end
                 world:ShowMsgBox(note,"人物复制")
-            end},{"返回",function() transfers(s) end}})
+            end},{"返回上级",backToList}})
         end,function() transfers(s) end)
     end
     rows[#rows+1]={"复制人物到设备槽",function() selectNpc(true) end}
@@ -271,7 +272,7 @@ transfers=function(s)
                     if not placed then world:ShowMsgBox(clean(why),"人物导入") end
                 end
                 world:EnterUILuaMode("TableCtrl",req)
-            end},{"返回",function() transfers(s) end}}
+            end},{"返回上级",function() transfers(s) end}}
             choose(s,"选择「"..p.name.."」的落点（保留原阵营）",choices)
         end}
     end
@@ -279,29 +280,29 @@ transfers=function(s)
         if not pending.object or not pending.object.IsValid then pending=nil;error("新人物已离开。") end
         applyCamp(s.map,pending.object,pending.camp);pending=nil;transfers(s)
     end} end
-    rows[#rows+1]={"返回",function() home(s) end}
+    rows[#rows+1]={"返回上级",function() home(s) end}
     choose(s,"人物复制与克隆  ·  设备槽："..text.."\n迁移普通人物和已打包的装备。背包散物、任务、师徒亲友及床位留在原档。",rows)
 end
 awards=function(s,note)
     local rows=extras:Achievements(s.map)
     local count=0
     for _,r in ipairs(rows) do if r.unlocked then count=count+1 end;r.label=(r.unlocked and "✓ " or "")..r.name.."  #"..r.id end
-    local function ask(id,name)
+    local function ask(id,name,back)
         choose(s,"解锁"..name.."？游戏会保存成就，并可向已连接平台同步。",{{"确认解锁",function()
             awards(s,extras:Unlock(s.map,id))
-        end},{"返回",function() awards(s) end}})
+        end},{"返回上级",back}})
     end
     choose(s,"成就 "..count.."/"..#rows..(note and "\n"..note or ""),{
-        {"查看或解锁单项",function() browse(s,"成就列表",rows,function(r)
-            if r.unlocked then awards(s,"「"..r.name.."」已解锁。") else ask(r.id,"「"..r.name.."」") end
+        {"查看或解锁单项",function() browse(s,"成就列表",rows,function(r,backToList)
+            if r.unlocked then awards(s,"「"..r.name.."」已解锁。") else ask(r.id,"「"..r.name.."」",backToList) end
         end,function() awards(s) end) end},
-        {"解锁全部未完成成就",function() ask(nil,"全部未完成成就") end},{"返回",function() home(s) end}
+        {"解锁全部未完成成就",function() ask(nil,"全部未完成成就",function() awards(s) end) end},{"返回上级",function() home(s) end}
     })
 end
 home=function(s)
     choose(s,"人物模板与成就",{{"人物跨档复制与克隆",function() transfers(s) end},
-        {"成就管理",function() awards(s) end},{"返回修改器",function()
-            active=nil;GameMain:GetMod("ACSCheatMenu"):Open(s.anchor)
+        {"成就管理",function() awards(s) end},{"返回上级",function()
+            active=nil;GameMain:GetMod("ACSCheatMenu"):Resume(s.anchor)
         end}})
 end
 function extras:Open(anchor)

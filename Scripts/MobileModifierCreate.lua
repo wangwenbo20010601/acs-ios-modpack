@@ -150,8 +150,8 @@ function create:Place(map,key,kind,id,value)
     return t
 end
 local function active(s) return s.active() and x().World.Instance.map==s.map end
-local function browse(s,kind,title,notice)
-    s.browse(title..(notice and ("\n"..notice) or ""),create:List(kind),function(row)
+local function browse(s,kind,title,notice,query,page)
+    s.browse(title..(notice and ("\n"..notice) or ""),create:List(kind),function(row,q,p)
         local function place(value)
             local task={session=s}
             create.pending=task
@@ -163,7 +163,7 @@ local function browse(s,kind,title,notice)
                     local ok,result=pcall(create.Place,create,map,k,kind,row.id,value)
                     task.note=ok and ("已放置「"..row.label.."」") or tostring(result):gsub("^.-:%d+:%s*","")
                 end}
-            task.resume=function() if active(s) then browse(s,kind,title,task.note) end end
+            task.resume=function() if active(s) then browse(s,kind,title,task.note,q,p) end end
             local ok,err=pcall(world.EnterUILuaMode,world,"TableCtrl",task.request)
             if not ok then create.pending=nil;error(err) end
             task.mode=GameMain:GetMod("_LogicMode"):GetMode("TableCtrl")
@@ -173,7 +173,7 @@ local function browse(s,kind,title,notice)
         elseif kind=="spell" then
             s.input(row.label.." · 符箓品质（1～100%）",100,function(raw) place(readOptions(kind,raw)) end)
         else place() end
-    end,function() create:Open(s.anchor) end)
+    end,function() create:Open(s.anchor) end,query,page)
 end
 function create:OnRender()
     local task=self.pending
@@ -194,6 +194,6 @@ function create:Open(anchor)
         local k,name=cat[1],cat[2]
         rows[#rows+1]={name,function() browse(s,k,name) end}
     end
-    rows[#rows+1]={"返回修改器",s.back}
+    rows[#rows+1]={"返回上级",s.back}
     s.pick("生成特殊物品",rows)
 end

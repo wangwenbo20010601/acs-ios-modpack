@@ -10,7 +10,7 @@ local menu = GameMain:GetMod("ACSCheatMenu")
 local title = "修改器"
 local windowKey = "ACS_TouchCheatWindow"
 local window, session, pick, revision = nil, nil, nil, 0
-local render
+local render, suspended
 
 local function service(name) return GameMain:GetMod(name, true) end
 local function mapNow() local world=CS.XiaWorld.World.Instance;return world and world.map end
@@ -71,6 +71,42 @@ local function leavePicker()
     local mode=task and tileMode()
     if mode and mode.tbInfo==task.request then
         CS.XiaWorld.UILogicMgr.Instance:ChangeMode(CS.XiaWorld.g_emUILogicMode.Select,nil,false)
+    end
+end
+
+-- The catalogue is reachable through search, favourites, and several category
+-- pages. Keep the actual list the player was reading, including its page.
+local function keepCatalogue(s)
+    s.trail[#s.trail+1]={page=s.page,rows=s.rows,heading=s.heading,inStars=s.inStars,
+        itemPage=s.itemPage,categoryPage=s.categoryPage,goldenPage=s.goldenPage}
+end
+local function backOne(s)
+    local page=s.page
+    if page=="home" then
+        local ret=s.returnTo
+        s.returnTo=nil
+        window:Hide()
+        if ret then ret() end
+    elseif page=="items" or page=="categories" or page=="golden" then
+        local parent=table.remove(s.trail)
+        go(s,parent and parent.page or "home")
+        if parent then
+            s.rows,s.heading,s.inStars=parent.rows,parent.heading,parent.inStars
+            s.itemPage,s.categoryPage,s.goldenPage=parent.itemPage,parent.categoryPage,parent.goldenPage
+        end
+    elseif page=="pickTile" or page=="tileResult" or page=="itemResult" then
+        leavePicker()
+        go(s,"quantity")
+    elseif page=="worldRows" and s.worldParents then
+        s.worldRows,s.worldPage,s.worldParents=s.worldParents,s.worldParentPage,nil
+        go(s,"worldRows")
+    elseif page=="worldEdit" and s.worldFlagParent then
+        s.worldEntry,s.worldFlagParent=s.worldFlagParent,nil
+        go(s,"worldEdit")
+    else
+        local parent={quantity="items",person="people",personResult="people",
+            worldRows="worldSections",worldEdit="worldRows"}
+        go(s,parent[page] or "home")
     end
 end
 local function chooseTile(s)
@@ -173,7 +209,10 @@ render=function()
         return "<a href='"..token(callback).."'><font color='#175968'>"..escape(label).."</font></a>"
     end
     local function row(text) lines[#lines+1]=text end
-    local function back(label,page) return link(label,function() go(s,page) end) end
+    local up=link("返回上级",function() backOne(s) end)
+    local function catalogueLink(label,page)
+        return link(label,function() keepCatalogue(s); go(s,page) end)
+    end
     local function pageRange(total,pageKey,each)
         local pages=math.max(1,math.ceil(total/each))
         local page=math.max(1,math.min(pages,s[pageKey] or 1))
@@ -198,6 +237,7 @@ render=function()
         local cw=(usable+gap)/columns-gap
         local ch=(available+gap)/rows-gap
         local first,last,controls=pageRange(#entries,pageKey,columns*rows)
+        nav=up..(nav~="" and "　"..nav or "")
         if separatePages and controls~="" then row(nav); row(controls)
         else row(nav.."　"..controls) end
         local textRow={}
@@ -226,6 +266,7 @@ render=function()
         return true
     end
     local function itemList(category,query)
+        if s.page~="items" or query or s.heading~=(category or "全部物品") then keepCatalogue(s) end
         local rows=service("ACSCheatItems"):List(category)
         if query then
             local needle=query:lower()
@@ -257,6 +298,7 @@ render=function()
             if tool and tool.Open then
                 shortcuts[#shortcuts+1]={label,function()
                     local target=s.anchor
+                    suspended=s
                     window:Hide()
                     if section then tool:Open(section,target) else tool:Open(target) end
                 end}
@@ -278,8 +320,9 @@ render=function()
         if not grid(editor:Sections(),"worldSectionsPage",tostring,function(name)
             s.worldRows=editor:Entries(name,s.map,s.anchor)
             s.worldSection,s.worldPage=name,1
+            s.worldParents=nil
             go(s,"worldRows")
-        end,back("返回修改器","home")) then return render() end
+        end,"") then return render() end
     elseif s.page=="worldRows" then
         heading=s.worldSection
         if #s.worldRows==0 then row("当前没有可操作的条目。") end
@@ -290,13 +333,9 @@ render=function()
                 return
             end
             s.worldEntry=v
+            s.worldFlagParent=nil
             go(s,"worldEdit")
-        end,link(s.worldParents and "返回区域列表" or "返回分类",function()
-            if s.worldParents then
-                s.worldRows,s.worldPage=s.worldParents,s.worldParentPage
-                s.worldParents=nil
-            else go(s,"worldSections") end
-        end)) then return render() end
+        end,"") then return render() end
     elseif s.page=="worldEdit" then
         local editor=service("ACSModifierWorld")
         local v=s.worldEntry
@@ -314,7 +353,7 @@ render=function()
                 if v.kind=="toggle" and previous==nil then s.note="当前版本无法读取该设置。";return end
                 v.set(not previous)
                 go(s,"worldRows")
-                s.worldRows=editor:Entries(s.worldSection,s.map,s.anchor)
+                if not s.worldParents then s.worldRows=editor:Entries(s.worldSection,s.map,s.anchor) end
                 s.note=v.name.." · 已执行"
             end))
         else
@@ -323,6 +362,7 @@ render=function()
                     local value,msg=editor:Validate(v,text)
                     if value==nil then s.note=msg;return end
                     if v.kind=="flag" then
+                        s.worldFlagParent=s.worldEntry
                         s.worldEntry=editor:Flag(value)
                         s.note=nil
                         return
@@ -332,27 +372,27 @@ render=function()
                 end)
             end))
         end
-        row(back("返回项目","worldRows"))
+        row(up)
     elseif s.page=="categories" then
         heading="物品分类"
         local categories={"全部物品","星标收藏","结丹专用"}
         for _,category in ipairs(service("ACSCheatItems"):Categories()) do categories[#categories+1]=category end
         if not grid(categories,"categoryPage",tostring,function(name)
-            if name=="结丹专用" then go(s,"golden")
+            if name=="结丹专用" then keepCatalogue(s);go(s,"golden")
             elseif name=="全部物品" then itemList(nil,nil) else itemList(name,nil) end
-        end,back("返回物品列表","items").."　"..link("搜索物品",search)) then return render() end
+        end,link("搜索物品",search)) then return render() end
     elseif s.page=="golden" then
         heading="结丹专用"
         local sections=service("ACSCheatItems"):GoldenSections()
         if not grid(sections,"goldenPage",tostring,function(name) itemList(name,nil) end,
-            link("全部物品",function() itemList(nil,nil) end).."　"..back("选择分类","categories")) then return render() end
+            link("全部物品",function() itemList(nil,nil) end).."　"..catalogueLink("选择分类","categories")) then return render() end
     elseif s.page=="items" then
         heading=s.heading
         local items=service("ACSCheatItems")
         local readMessage
         if s.inStars then s.rows,readMessage=items:List("星标收藏") end
-        local nav=back("返回修改器","home").."　"..back("选择分类","categories").."　"..link("搜索物品",search)
-        nav=nav..(s.width<540 and "<br>" or "　")..link("星标收藏",function() itemList("星标收藏",nil) end).."　"..back("结丹专用","golden")
+        local nav=catalogueLink("选择分类","categories").."　"..link("搜索物品",search)
+        nav=nav..(s.width<540 and "<br>" or "　")..link("星标收藏",function() itemList("星标收藏",nil) end).."　"..catalogueLink("结丹专用","golden")
         if not grid(s.rows,"itemPage",function(v) return items:IsStarred(v.id) and ("★ "..v.name) or v.name end,function(v)
             s.item,s.count=v,1
             go(s,"quantity")
@@ -382,17 +422,17 @@ render=function()
             if ready(s) then produce(s,s.item,s.count,s.anchor) end
         end))
         row(link("点地图放置",function() if ready(s) then chooseTile(s) end end))
-        row(back("返回物品列表","items"))
+        row(up)
     elseif s.page=="pickTile" or s.page=="tileResult" then
         heading=s.item.name.." ×"..s.count
         if s.page=="pickTile" then row("点地图空地放置") else
             row(link("再放一堆",function() if ready(s) then chooseTile(s) end end))
         end
         row(link("选择其他物品",function() leavePicker();go(s,"items") end))
-        row(link("返回修改器",function() leavePicker();go(s,"home") end))
+        row(up.."　"..link("返回修改器",function() leavePicker();s.trail={};go(s,"home") end))
     elseif s.page=="itemResult" then
         heading=s.item.name
-        row(back("继续添加此物品","quantity").."　　 "..back("选择其他物品","items"))
+        row(up.."　　 "..link("选择其他物品",function() go(s,"items") end))
     elseif s.page=="people" then
         heading="人物救治与复活"
         local rows,reason=service("ACSCheatRevive"):List()
@@ -418,7 +458,7 @@ render=function()
             end))
         end
         if controls~="" then row(controls) end
-        row(link("刷新名单",function() go(s,"people") end).."　　 "..back("返回修改器","home"))
+        row(link("刷新名单",function() go(s,"people") end).."　　 "..up)
     elseif s.page=="person" then
         local v=s.person
         heading=v.name
@@ -430,10 +470,10 @@ render=function()
             s.page="personResult"
             s.note=ok and (msg or (done and "已完成。" or "本次未能完成。")) or "操作中断，请核对人物当前状态。"
         end)) end
-        row(back("返回人物名单","people"))
+        row(up)
     elseif s.page=="personResult" then
         heading=s.person.name
-        row(back("返回人物名单","people"))
+        row(up)
     end
     if s.note then row(escape(s.note)) end
     window:SetTitle(heading)
@@ -491,7 +531,7 @@ local function setupWindow()
     return w
 end
 
-function menu:Open(anchor)
+local function open(anchor, returnTo, resume)
     local ok=pcall(function()
         local map=mapNow()
         if not map then notify("请先进入门派地图。"); return end
@@ -501,11 +541,24 @@ function menu:Open(anchor)
         window=setupWindow()
         leavePicker()
         if session and session.docked then window.window.modal=session.originalModal or false end
-        session={map=map,anchor=anchor,page="home",perPage=4}
+        session=resume or {map=map,anchor=anchor,page="home",perPage=4,trail={},returnTo=returnTo}
+        session.actions=nil
         window:Show()
         if not session.actions then render() end
     end)
     if not ok then notify("未能打开修改器，请确认已进入门派地图。") end
+end
+function menu:Open(anchor, returnTo)
+    suspended=nil
+    local editor=service("ACSModifierTouch")
+    if editor and editor.CloseSession then editor:CloseSession() end
+    open(anchor,returnTo)
+end
+function menu:Resume(anchor)
+    local s=suspended
+    if not s or s.map~=mapNow() or s.anchor~=anchor then return end
+    suspended=nil
+    open(anchor,nil,s)
 end
 local function decorate(_,npc)
     if npc and npc.IsValid and not npc.IsDeath and npc.IsPlayerThing then
@@ -516,7 +569,10 @@ local function decorate(_,npc)
 end
 local function register()
     local adapter=service("Jai_HotkeyAdapter")
-    if adapter and adapter.register then adapter:register("修改器","打开修改器",function() menu:Open() end) end
+    if adapter and adapter.register then adapter:register("修改器","打开修改器",function()
+        local shortcut=service("ACSMobileShortcutMenu")
+        menu:Open(nil,shortcut and shortcut.CaptureReturn and shortcut:CaptureReturn())
+    end) end
 end
 function menu:OnInit() register() end
 function menu:OnEnter()
@@ -526,6 +582,6 @@ end
 function menu:OnLeave()
     if window and window.window and not window.window.isDisposed then clearGrid(window) end
     revision=revision+1
-    session,pick,window=nil,nil,nil
+    session,pick,window,suspended=nil,nil,nil,nil
     service("_Event"):UnRegisterEvent(g_emEvent.SelectNpc,self)
 end

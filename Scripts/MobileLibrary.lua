@@ -46,6 +46,7 @@ function library:Record(shelf,mode,person)
             end
         end
     elseif mode=="books" then
+        if person then assert(member(person,map),"录入弟子已离开当前地图。") end
         local found={}
         -- Enumerate actual placed things, including maps with a partial global registry.
         GameMain:GetMod("ACSLayoutBuildings",true):VisitPlaced(map,nil,function(t)
@@ -57,9 +58,9 @@ function library:Record(shelf,mode,person)
                 and n(t.InWhoseHand)<=0 and n(t.EquipByWho)<=0 and not lib:CheckEso(t.EsotericaID) then
                 local book=e.EsotericaMgr.Instance:GetSysEsoterica(t.EsotericaID,false)
                 local def=book and e.EsotericaMgr.Instance:GetEsotericaTemplate(book.TID)
-                if def and def.Name==book.TID and n(def.Hide)<=0 then
+                if def and def.Name==book.TID and n(def.Hide)==0 then
                     if n(book.Difficulty)>n(lib.GetFreeMemorySize) then full=full+1
-                    elseif lib:AddEsoterica(t.EsotericaID,nil) then
+                    elseif lib:AddEsoterica(t.EsotericaID,person) then
                         if n(t.Count)>1 then t:ChangeCount(n(t.Count)-1,false)
                         else e.ThingMgr.Instance:RemoveThing(t,true,false) end
                         done=done+1
@@ -95,9 +96,18 @@ function library:Open(shelf)
     if not self:IsShelf(shelf) then world:ShowMsgBox("请选中本门已完工的藏经阁书架。",title);return end
     pick(title.." · 剩余容量 "..n(CS.CangJingGeMgr.Instance.GetFreeMemorySize),
         {"录入门派已解锁功法","录入地面秘籍（每种收取一本）","录入弟子自身功法"},function(i)
-        if i<=2 then run(shelf,i==1 and "gong" or "books");return end
+        if i==1 then run(shelf,"gong");return end
         if not library:IsShelf(shelf) then return end
         local people=disciples(shelf.map)
+        if i==2 then
+            if #people==0 then run(shelf,"books");return end
+            local labels={"直接录入（不分配参悟）"}
+            for _,t in ipairs(people) do labels[#labels+1]=t:GetName().."  #"..n(t.ID) end
+            pick("选择获得录入参悟的弟子",labels,function(j)
+                if j==1 or people[j-1] then run(shelf,"books",people[j-1]) end
+            end)
+            return
+        end
         if #people==0 then world:ShowMsgBox("当前地图没有可录入自身功法的本门内门弟子。",title);return end
         local labels={"全部在场内门弟子"}
         for _,t in ipairs(people) do labels[#labels+1]=t:GetName() end

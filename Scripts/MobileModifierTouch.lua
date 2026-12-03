@@ -3,7 +3,8 @@ local state
 local function api() return GameMain:GetMod("ACSModifierData",true) end
 local function number(v) return type(v)=="number" and v or Lib.ToNumber(v) end
 local function live(s)
-    return s==state and CS.XiaWorld.World.Instance.map==s.map
+    local w=CS.XiaWorld.World.Instance
+    return s==state and w and w.map==s.map
 end
 local function target(s)
     assert(api():Current(s.map,s.npc),"人物已离开地图或不可编辑，请重新选择")
@@ -23,6 +24,7 @@ local function pick(s,title,rows)
     local g=token(s)
     local labels={}
     for i,r in ipairs(rows) do labels[i]=r[1] end
+    s.repaint=function() pick(s,title,rows) end
     world:ShowSelectBox(title,labels,1,1,function(indices)
         if not consume(s,g) or not indices or number(indices.Count)<1 then return end
         local row=rows[number(indices[0])+1]
@@ -34,11 +36,16 @@ local function pick(s,title,rows)
 end
 local function input(s,title,initial,submit)
     local g=token(s)
-    CS.Wnd_Message.Show(tostring(initial),2,function(text)
-        if not consume(s,g) or text==nil then return end
+    local parent=s.repaint
+    s.repaint=function() s.repaint=parent; input(s,title,initial,submit) end
+    local w=CS.Wnd_Message.Show(tostring(initial),2,function(text)
+        if not consume(s,g) then return end
+        s.prompt=nil
+        if text==nil then if parent then parent() end; return end
         local ok,err=pcall(submit,tostring(text):match("^%s*(.-)%s*$"))
         if not ok then say(err) end
     end,true,title,1,0,"")
+    if w and s.gen==g then s.prompt={window=w,gen=g,parent=parent} end
 end
 local function browse(s,title,entries,onPick,back,query,page,notice)
     query=query or ""
@@ -54,19 +61,19 @@ local function browse(s,title,entries,onPick,back,query,page,notice)
     local rows={}
     for i=(page-1)*9+1,math.min(page*9,#filtered) do
         local r=filtered[i]
-        rows[#rows+1]={r.label,function() onPick(r,query,page) end}
+        rows[#rows+1]={r.label,function() onPick(r,query,page,function() show(query,page) end) end}
     end
     if page>1 then rows[#rows+1]={"上一页",function() show(query,page-1) end} end
     if page<pages then rows[#rows+1]={"下一页",function() show(query,page+1) end} end
     if #entries>9 or query~="" then
         rows[#rows+1]={"搜索名称或编号",function() input(s,"搜索（清空可显示全部）",query,function(q) show(q,1) end) end}
     end
-    rows[#rows+1]={"返回",back}
+    rows[#rows+1]={"返回上级",back}
     pick(s,title.."　"..page.."/"..pages..(query~="" and "　"..query or "")..(notice and "\n"..notice or ""),rows)
 end
 local function backHome(s)
     state=nil
-    GameMain:GetMod("ACSCheatMenu"):Open(s.anchor)
+    if s.returnTo then s.returnTo() else GameMain:GetMod("ACSCheatMenu"):Resume(s.anchor) end
 end
 local function weather(s,note)
     local function back() weather(s) end
@@ -75,7 +82,7 @@ local function weather(s,note)
             browse(s,"选择天气",api():WeatherList(),function(r) weather(s,api():Weather(s.map,r.id)) end,back)
         end},
         {"结束当前天气",function() weather(s,api():Weather(s.map,nil)) end},
-        {"返回修改器",function() backHome(s) end}
+        {"返回上级",function() backHome(s) end}
     })
 end
 local npcHome,people
@@ -107,7 +114,7 @@ local function attrGroup(s,title,keys)
         local k=key
         rows[#rows+1]={kinds[k],function() attrs(s,k,back) end}
     end
-    rows[#rows+1]={"返回人物",function() npcHome(s) end}
+    rows[#rows+1]={"返回上级",function() npcHome(s) end}
     pick(s,target(s):GetName().." · "..title,rows)
 end
 local statusNames={mood="心情",feature="特性",exp="经历",buff="状态效果"}
@@ -117,7 +124,7 @@ local function status(s,kind,remove,q,p,note)
     local title=who:GetName().." · "..statusNames[kind]
     if remove==nil then
         pick(s,title,{{"添加",function() status(s,kind,false) end},
-            {"移除已有",function() status(s,kind,true) end},{"返回人物",back}})
+            {"移除已有",function() status(s,kind,true) end},{"返回上级",back}})
         return
     end
     local entries=api():StatusList(who,kind,remove)
@@ -128,7 +135,7 @@ local function status(s,kind,remove,q,p,note)
 end
 local function quick(s,notice)
     local who=target(s)
-    browse(s,who:GetName().." · 快捷调整",api():QuickActions(who),function(row)
+    browse(s,who:GetName().." · 快捷调整",api():QuickActions(who),function(row,q,p,list)
         local function run(value)
             for _,action in ipairs(api():QuickActions(target(s))) do
                 if action.id==row.id then
@@ -140,7 +147,7 @@ local function quick(s,notice)
             error("人物状态已经改变")
         end
         if row.id=="rename" then input(s,"输入新姓名",who:GetName(),run)
-        else pick(s,"对"..who:GetName().."执行「"..row.label.."」？",{{"确定",run},{"返回",function() quick(s) end}}) end
+        else pick(s,"对"..who:GetName().."执行「"..row.label.."」？",{{"确定",run},{"返回上级",list}}) end
     end,function() npcHome(s) end,nil,nil,notice)
 end
 local function training(s,note)
@@ -184,7 +191,7 @@ local function training(s,note)
         group("godbuilding","解锁神国建筑",false)
         group("godguard","添加神国护法",false)
     end
-    rows[#rows+1]={"返回人物",function() npcHome(s) end}
+    rows[#rows+1]={"返回上级",function() npcHome(s) end}
     pick(s,who:GetName().." · 功法与修炼"..(note and "\n"..note or ""),rows)
 end
 npcHome=function(s,note)
@@ -223,31 +230,45 @@ npcHome=function(s,note)
         end}
     end
     rows[#rows+1]={"快捷调整",function() quick(s) end}
-    rows[#rows+1]={"选择动物",function() people(s,true) end}
-    rows[#rows+1]={"更换人物",function() people(s) end}
-    rows[#rows+1]={"返回修改器",function() backHome(s) end}
+    local origin=s.npcParent
+    local function backToNpc() s.npc,s.npcParent=n,origin; npcHome(s) end
+    rows[#rows+1]={"选择动物",function() people(s,true,backToNpc) end}
+    rows[#rows+1]={"更换人物",function() people(s,false,backToNpc) end}
+    rows[#rows+1]={"返回上级",origin or function() backHome(s) end}
     pick(s,n:GetName()..(note and "\n"..note or ""),rows)
 end
-people=function(s,animals)
+people=function(s,animals,parent,query,page)
     s.npc=nil
     local entries=api():People(s.map,animals)
     local switch={id="switch",label=animals and "切换到人物" or "切换到动物"}
     table.insert(entries,1,switch)
-    browse(s,animals and "选择本图动物" or "选择本图人物",entries,function(row)
-        if row==switch then people(s,not animals);return end
+    browse(s,animals and "选择本图动物" or "选择本图人物",entries,function(row,q,p)
+        if row==switch then people(s,not animals,parent);return end
+        s.npcParent=function() people(s,animals,parent,q,p) end
         s.npc=row.object
         npcHome(s)
-    end,function() backHome(s) end)
+    end,parent or function() backHome(s) end,query,page)
 end
-function editor:Open(kind,anchor)
+function editor:Open(kind,anchor,returnTo)
     local world=CS.XiaWorld.World.Instance
     if not world or not world.map then say("请先载入门派地图");return end
-    local s={gen=0,map=world.map,anchor=anchor}
+    local s={gen=0,map=world.map,anchor=anchor,returnTo=returnTo}
     state=s
     if kind=="weather" then weather(s)
     elseif api():Current(s.map,anchor) then s.npc=anchor;npcHome(s)
     else people(s) end
 end
+function editor:OnRender()
+    local s=state
+    local prompt=s and s.prompt
+    if not prompt or not live(s) then return end
+    if prompt.gen~=s.gen then s.prompt=nil;return end
+    if prompt.window.isDisposed or not prompt.window.isShowing then
+        s.prompt=nil
+        if consume(s,prompt.gen) and prompt.parent then prompt.parent() end
+    end
+end
+function editor:CloseSession() state=nil end
 function editor:OnLeave() state=nil end
 function editor:Session(anchor)
     local map=CS.XiaWorld.World.Instance.map
@@ -259,7 +280,10 @@ function editor:Session(anchor)
         active=function() return live(s) end,
         pick=function(title,rows) pick(s,title,rows) end,
         input=function(title,initial,submit) input(s,title,initial,submit) end,
-        browse=function(title,rows,choose,back) browse(s,title,rows,choose,back) end,
+        browse=function(title,rows,choose,back,query,page) browse(s,title,rows,choose,back,query,page) end,
+        openPerson=function(n,parent)
+            editor:Open("npc",n,function() state=s; parent() end)
+        end,
         back=function() backHome(s) end
     }
 end

@@ -49,7 +49,7 @@ local function selectPart(ui,n,home)
     assert(list,why)
     local choices={}
     for _,p in ipairs(list) do choices[#choices+1]={id=p.id,label=p.name or p.id} end
-    ui.browse(n:GetName().." · 淬体部位",sorted(choices),function(p)
+    ui.browse(n:GetName().." · 淬体部位",sorted(choices),function(p,query,page,partList)
         local function edit()
             matchPart(ui.map,n,p.id)
             local bp=body(n)
@@ -65,7 +65,7 @@ local function selectPart(ui,n,home)
                 ui.input(r.label.." · 0 移除，上限 "..r.max,r.level,function(raw)
                     mod:SetLabel(ui.map,n,p.id,r.id,raw);edit()
                 end)
-            end,function() selectPart(ui,n,home) end)
+            end,partList)
         end
         edit()
     end,home)
@@ -143,19 +143,20 @@ function mod:Choose(r,index)
     end
     r.w:OnOK(card,slot)
 end
-local function roundUI()
+local function roundUI(parentSession,parent)
     local r=mod:Round()
-    local ui=session(r.n)
+    local ui=parentSession or session(r.n)
+    local function reopen() roundUI(parentSession,parent) end
     local options={}
     items(r.cards,function(c,i)
         local d=x().PracticeMgr.Instance:GetBodyQuenchingLabelDef(c.Label)
         options[#options+1]={id=i,label=(i==0 and "基础 · " or "")..(d and d.DisplayName or c.Label).." +"..num(c.Lv)}
     end)
     ui.pick("当前淬体候选 · "..#options.." 张",{
-        {"刷新本轮候选",function() mod:Refresh(r);roundUI() end},
+        {"刷新本轮候选",function() mod:Refresh(r);reopen() end},
         {"选择词条",function()
-            ui.browse("选择本轮词条",options,function(row) mod:Choose(r,row.id) end,roundUI)
-        end},{"返回原版选卡",function() end}
+            ui.browse("选择本轮词条",options,function(row) mod:Choose(r,row.id) end,reopen)
+        end},{"返回上级",parent or function() end}
     })
 end
 local function detach()
@@ -203,7 +204,7 @@ local function care(ui,anchor,home)
         if body(r.object) and r.object.IsPlayerThing then rows[#rows+1]=r end
     end
     if data():Current(ui.map,anchor) and body(anchor) and anchor.IsPlayerThing then selectPart(ui,anchor,home)
-    else ui.browse("选择本门体修",rows,function(r) selectPart(ui,r.object,home) end,home) end
+    else ui.browse("选择本门体修",rows,function(r,q,p,list) selectPart(ui,r.object,list) end,home) end
 end
 function mod:Open(anchor)
     local ui=session(anchor)
@@ -214,8 +215,8 @@ function mod:Open(anchor)
                 ui.input("候选总数（含基础卡，填 0 恢复原版）",wanted or 0,function(raw)
                     local n=integer(raw,0,32);if n==0 then mod:SetCount(nil) else mod:SetCount(n) end;home()
                 end)
-            end},{"当前淬体候选",roundUI},
-            {"招募、来访与轮回者",function() mod:RecruitUI(ui,home) end},{"返回修改器",ui.back}
+            end},{"当前淬体候选",function() roundUI(ui,home) end},
+            {"招募、来访与轮回者",function() mod:RecruitUI(ui,home) end},{"返回上级",ui.back}
         })
     end
     home()
@@ -284,9 +285,9 @@ function mod:RecruitUI(ui,back,note)
     for _,pair in ipairs({{"join","招募"}, {"visit","路人来访"}, {"enemy","敌人来袭"}, {"pet","添加灵宠"}, {"reincarnate","指定轮回者加入"}}) do
         local mode,label=pair[1],pair[2]
         rows[#rows+1]={label,function()
-            ui.browse(label,mod:RecruitList(mode),function(r)
+            ui.browse(label,mod:RecruitList(mode),function(r,q,p,list)
                 if mode=="reincarnate" or mode=="pet" then
-                    ui.pick("添加「"..r.label.."」？",{{"确定",function() home(mod:Recruit(ui.map,mode,r)) end},{"返回",home}})
+                    ui.pick("添加「"..r.label.."」？",{{"确定",function() home(mod:Recruit(ui.map,mode,r)) end},{"返回上级",list}})
                 else
                     ui.input(r.label.." · 到场数量（1～100）",1,function(raw)
                         local count=integer(raw,1,100)
@@ -296,6 +297,6 @@ function mod:RecruitUI(ui,back,note)
             end,home)
         end}
     end
-    rows[#rows+1]={"返回",back}
+    rows[#rows+1]={"返回上级",back}
     ui.pick("招募与来访"..(note and "\n"..note or ""),rows)
 end
