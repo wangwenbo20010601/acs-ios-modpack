@@ -54,23 +54,40 @@ local function markCorpse(n, map, busy)
 end
 -- A public hunt can keep slaughtering after its Hunting marker disappears.
 -- This reconciliation only observes those jobs and never assigns their worker.
+local function jobMatches(job,match)
+    local visited
+    while job do
+        if match(job) then return true end
+        local parent=job.ParentJobID and number(job.ParentJobID)
+        if not parent or parent<=0 then return false end
+        visited=visited or {}
+        if visited[parent] then return false end
+        visited[parent]=true
+        job=CS.XiaWorld.JobMgr.Instance:FindJobByID(parent)
+    end
+    return false
+end
 local function scanCorpses(map, list)
     if not list then return end
     local busy, corpses = {}, {}
+    local function recordQuarry(job)
+        local def=job.jobdef
+        local name=def and def.Name
+        local cmd=job.CMD
+        if cmd and (name=="JobHunting" or name=="JobSlaughter"
+            or cmd.CommandType=="Hunting" or cmd.CommandType=="Slaughter") then
+            local target=cmd.OwnerThing
+            if target and target.ID then busy[number(target.ID)]=true;return true end
+        end
+        return false
+    end
     for i=0,number(list.Count)-1 do
         local n = list[i]
         if n and n.IsValid and n.map == map then
             if n.IsCorpse then
                 corpses[#corpses+1] = n
             else
-                local job = n.JobEngine and n.JobEngine.CurJob
-                if job and job.jobdef.Name == "JobFight" and number(job.ParentJobID) > 0 then
-                    job = CS.XiaWorld.JobMgr.Instance:FindJobByID(number(job.ParentJobID))
-                end
-                if job and (job.jobdef.Name == "JobHunting" or job.jobdef.Name == "JobSlaughter") then
-                    local target = job.CMD and job.CMD.OwnerThing
-                    if target then busy[number(target.ID)] = true end
-                end
+                jobMatches(n.JobEngine and n.JobEngine.CurJob, recordQuarry)
             end
         end
     end
@@ -78,15 +95,9 @@ local function scanCorpses(map, list)
 end
 -- CurJob becomes JobFight during the native hunt. Its parent still owns the
 -- quarry and appends the kill and slaughter toils before it exits.
+local function assigned(job) return job.ID and number(job.ID)==jobId end
 local function ownJob(worker)
-    local job = worker and worker.JobEngine and worker.JobEngine.CurJob
-    while job and jobId do
-        if number(job.ID) == jobId then return true end
-        local parent = number(job.ParentJobID)
-        if parent <= 0 then break end
-        job = CS.XiaWorld.JobMgr.Instance:FindJobByID(parent)
-    end
-    return false
+    return jobId and jobMatches(worker and worker.JobEngine and worker.JobEngine.CurJob,assigned)
 end
 -- The stock mobile worker scripts revoke an order through Thing.RemoveCommand.
 -- Some native callbacks throw after applying it; check the ID before retrying.

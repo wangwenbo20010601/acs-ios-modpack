@@ -165,15 +165,43 @@ local function buildings(map,visit)
     layout:VisitPlaced(map,visit,nil)
 end
 
-local function snapshot(map)
-    local lines,incomplete={},0
+-- BuildFinish changes the visible state but doesn't cancel construction jobs
+-- created earlier by OnPutToGround. Production and fuel requests are valid.
+local function unfinished(t,row)
+    local states=CS.XiaWorld.g_emBuildingState
+    if row.state=="ruin" then return end
+    local issue
+    if t.BuildingState~=(row.state=="stop" and states.Stoped or states.Working) then issue="仍有待办施工"
+    elseif t:CheckCommandSingle("Build",false) then issue="仍有建造工单"
+    else
+        local requests=t.Bag and t.Bag.m_lisGetingList
+        if requests then
+            for i=0,n(requests.Count)-1 do
+                local request=requests[i]
+                if request.IsVaild then
+                    local kind=request.begtype
+                    if kind==1 or (type(kind)~="number" and kind:ToString()=="Build") then
+                        issue="仍在请求建材";break
+                    end
+                end
+            end
+        end
+    end
+    if issue then return row.name.."（格 "..row.key.."）"..issue end
+end
+
+local function snapshot(map,verify)
+    local lines,incomplete,problem={},0,nil
     buildings(map,function(t)
         local row=readBuilding(map,t)
-        if row then lines[#lines+1]=row.line else incomplete=incomplete+1 end
+        if row then
+            lines[#lines+1]=row.line
+            if verify and not problem then problem=unfinished(t,row) end
+        else incomplete=incomplete+1 end
     end)
     table.sort(lines)
     table.insert(lines,1,"ACSB1\t"..n(map.Size).."\t"..#lines)
-    return table.concat(lines,"\n"),incomplete
+    return table.concat(lines,"\n"),incomplete,problem
 end
 
 function layout:Capture(map)
@@ -316,7 +344,7 @@ function layout:Apply(map,plan,extraBlocked)
     for _,row in ipairs(plan.rows) do desired[row.line]=(desired[row.line] or 0)+1 end
     buildings(map,function(t)
         local r=readBuilding(map,t)
-        if r and (desired[r.line] or 0)>0 then
+        if r and (desired[r.line] or 0)>0 and not unfinished(t,r) then
             desired[r.line]=desired[r.line]-1
         else remove[#remove+1]=t end
     end)
@@ -334,13 +362,25 @@ function layout:Apply(map,plan,extraBlocked)
     for _,row in ipairs(plan.rows) do
         if (present[row.line] or 0)>0 then present[row.line]=present[row.line]-1
         else
-            local t=mgr:AddBuildingThing(row.key,row.name,map,optional(row.stuff),engine.g_emThingDir[row.dir],
-                engine.Fight.g_emFightCamp[row.camp],nil,row.state=="ruin")
+            -- This flag is read synchronously inside AddBuildingThing. Using
+            -- the game's completed-placement path prevents AddMatNeed from
+            -- queuing work or consuming existing warehouse materials.
+            local game=CS.GameMain.Instance
+            local instant=game.QuickBuild
+            assert(type(instant)=="boolean","当前版本无法读取原生即时建造设置")
+            local change=not instant and row.state~="ruin"
+            if change then game.QuickBuild=true end
+            local ok,t=pcall(mgr.AddBuildingThing,mgr,row.key,row.name,map,optional(row.stuff),
+                engine.g_emThingDir[row.dir],engine.Fight.g_emFightCamp[row.camp],nil,row.state=="ruin")
+            if change then game.QuickBuild=instant end
+            if not ok then error(t,0) end
             assert(t and t.IsValid,"创建建筑失败："..row.name)
-            if row.state~="ruin" and t.BuildingState~=states.Working and t.BuildingState~=states.Stoped then
-                t:BuildFinish(false,false)
+            if row.state=="stop" and t.BuildingState~=states.Stoped then
+                assert(t.BuildingState==states.Working,"建筑未竣工，不能恢复停工设置："..row.name)
+                t:ChangeState(states.Stoped)
             end
-            if row.state=="stop" then t:ChangeState(states.Stoped) end
+            local issue=unfinished(t,row)
+            assert(not issue,issue)
             if (t.RoofDef or "")~=row.roof or (t.RoofStuff or "")~=row.roofStuff then
                 t.RoofDef=optional(row.roof)
                 t.RoofStuff=optional(row.roofStuff)
@@ -353,6 +393,7 @@ end
 
 function layout:Verify(map,plan)
     if plan.map~=map then return false end
-    local actual,incomplete=snapshot(map)
+    local actual,incomplete,problem=snapshot(map,true)
+    if problem then return false,problem end
     return actual==plan.payload and incomplete==0
 end

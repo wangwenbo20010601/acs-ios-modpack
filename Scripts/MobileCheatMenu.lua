@@ -13,7 +13,7 @@ local window, session, pick, revision = nil, nil, nil, 0
 local render
 
 local function service(name) return GameMain:GetMod(name, true) end
-local function mapNow() return CS.XiaWorld.World.Instance.map end
+local function mapNow() local world=CS.XiaWorld.World.Instance;return world and world.map end
 local function escape(value)
     return tostring(value or ""):gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;")
 end
@@ -61,40 +61,54 @@ local function freeTile(map,key)
     if map:KeyVaild(key) and not map:IsInDark(key,true) and not map.Things:GetItemAtGrid(key) then return key end
 end
 
+local function tileMode()
+    local logic=service("_LogicMode")
+    return logic and logic.pLogicMode and logic:GetMode("TableCtrl")
+end
+local function leavePicker()
+    local task=pick
+    pick=nil
+    local mode=task and tileMode()
+    if mode and mode.tbInfo==task.request then
+        CS.XiaWorld.UILogicMgr.Instance:ChangeMode(CS.XiaWorld.g_emUILogicMode.Select,nil,false)
+    end
+end
 local function chooseTile(s)
     local task={map=s.map, item=s.item, count=s.count, state=s, readyAt=now()+0.30}
-    window:Hide()
-    session, pick=nil,task
+    pick=task
+    go(s,"pickTile")
     local ok=pcall(function()
-        world:EnterUILuaMode("TableCtrl",{
+        task.request={
             Self=task, KC="Walkable|InLight", HeadMsg="点地图上要放置物品的可通行空地",
             Check=function(t,m,k)
                 if pick~=t or m~=t.map or m~=mapNow() or not ready(t) then return false end
                 return freeTile(m,k)~=nil
             end,
             Apply=function(t,m,k)
-                if pick~=t or m~=t.map or m~=mapNow() or not ready(t) then return end
+                if pick~=t or not isCurrent(s) or m~=t.map or not ready(t) then return end
                 pick=nil
                 k=freeTile(m,k)
                 if not k then
-                    notify("该格已变化，请重新选择空地。")
-                    return
-                end
-                produce(t.state,t.item,t.count,k)
-                notify(t.state.note)
+                    s.note="该格已变化，请重新选择空地。"
+                else produce(s,t.item,t.count,k) end
+                s.page="tileResult"
+                arm(s)
+                render()
             end
-        })
+        }
+        world:EnterUILuaMode("TableCtrl",task.request)
     end)
     if not ok then
         pick=nil
-        notify("未能打开选格模式，请重新打开修改器并使用默认位置。")
+        go(s,"quantity")
+        s.note="未能打开地图选格。可以重选落点或放在出生点附近。"
     end
 end
 
 -- GRoot uses FairyGUI units. Unity reports the iPhone safe area in screen pixels.
-local function windowBounds(root,browsing)
+local function windowBounds(root,browsing,docked)
     local x,y,w,h=0,0,root.width,root.height
-    if browsing then
+    if browsing or docked then
         local screen=CS.UnityEngine.Screen
         if screen and screen.width and screen.height and screen.width>0 and screen.height>0 then
             local area=screen.safeArea
@@ -106,6 +120,11 @@ local function windowBounds(root,browsing)
         end
     end
     local width,height=w-12,h-12
+    if docked then
+        width=math.floor(math.min(295,w*0.48))
+        height=math.floor(math.min(228,h-18))
+        return math.floor(x+w-width-6),math.floor(y+(h-height)/2),width,height
+    end
     if not browsing then width,height=math.min(width,620),math.min(height,440) end
     return math.floor(x+(w-width)/2),math.floor(y+(h-height)/2),math.floor(width),math.floor(height)
 end
@@ -118,7 +137,11 @@ end
 local function fitWindow(w,s,browsing)
     local root=CS.FairyGUI.GRoot.inst
     s.rootWidth,s.rootHeight=root.width,root.height
-    local x,y,width,height=windowBounds(root,browsing)
+    local docked=s.page=="pickTile" or s.page=="tileResult"
+    if docked and not s.docked then s.originalModal=w.window.modal;w.window.modal=false
+    elseif not docked and s.docked then w.window.modal=s.originalModal or false end
+    s.docked=docked
+    local x,y,width,height=windowBounds(root,browsing,docked)
     if s.width~=width or s.height~=height or s.x~=x or s.y~=y then
         w:SetSize(width,height)
         local pane=w.window.contentPane
@@ -136,7 +159,7 @@ end
 render=function()
     local s=session
     if not s or not window then return end
-    local browsing=s.page=="items" or s.page=="categories" or s.page=="golden"
+    local browsing=s.page=="items" or s.page=="categories" or s.page=="golden" or s.page=="worldRows"
     fitWindow(window,s,browsing)
     clearGrid(window)
     revision=revision+1
@@ -225,8 +248,91 @@ render=function()
     end
     local heading=title
     if s.page=="home" then
-        row(link("添加物品",function() itemList(nil,nil) end))
-        row(back("人物救治与复活","people"))
+        local shortcuts={
+            {"添加物品",function() itemList(nil,nil) end},
+            {"人物救治与复活",function() go(s,"people") end}
+        }
+        local function external(label,modName,section)
+            local tool=service(modName)
+            if tool and tool.Open then
+                shortcuts[#shortcuts+1]={label,function()
+                    local target=s.anchor
+                    window:Hide()
+                    if section then tool:Open(section,target) else tool:Open(target) end
+                end}
+            end
+        end
+        external("修改天气","ACSModifierTouch","weather")
+        external("人物属性与状态","ACSModifierTouch","npc")
+        if service("ACSModifierWorld") then shortcuts[#shortcuts+1]={"门派与世界",function() go(s,"worldSections") end} end
+        external("物品、建筑与植物","ACSModifierThings")
+        external("江湖人物与堂口","ACSModifierSociety")
+        external("制作特殊物品","ACSModifierCreate")
+        external("淬体与招募","ACSModifierPractice")
+        external("人物转存与成就","ACSModifierExtras")
+        external("法宝、镇物与秘宝","ACSModifierRelics")
+        if not grid(shortcuts,"homePage",function(v)return v[1] end,function(v)v[2]()end,"") then return render() end
+    elseif s.page=="worldSections" then
+        heading="门派与世界"
+        local editor=service("ACSModifierWorld")
+        if not grid(editor:Sections(),"worldSectionsPage",tostring,function(name)
+            s.worldRows=editor:Entries(name,s.map,s.anchor)
+            s.worldSection,s.worldPage=name,1
+            go(s,"worldRows")
+        end,back("返回修改器","home")) then return render() end
+    elseif s.page=="worldRows" then
+        heading=s.worldSection
+        if #s.worldRows==0 then row("当前没有可操作的条目。") end
+        if not grid(s.worldRows,"worldPage",function(v) return v.name end,function(v)
+            if v.kind=="group" then
+                s.worldParents,s.worldParentPage=s.worldRows,s.worldPage
+                s.worldRows,s.worldPage=v.choices(),1
+                return
+            end
+            s.worldEntry=v
+            go(s,"worldEdit")
+        end,link(s.worldParents and "返回区域列表" or "返回分类",function()
+            if s.worldParents then
+                s.worldRows,s.worldPage=s.worldParents,s.worldParentPage
+                s.worldParents=nil
+            else go(s,"worldSections") end
+        end)) then return render() end
+    elseif s.page=="worldEdit" then
+        local editor=service("ACSModifierWorld")
+        local v=s.worldEntry
+        heading=v.name
+        local previous
+        if v.get then
+            local ok,value=pcall(v.get)
+            if ok then previous=value end
+        end
+        if previous~=nil then
+            row("当前　"..escape(type(previous)=="boolean" and (previous and "开启" or "关闭") or tostring(previous)))
+        end
+        if v.kind=="action" or v.kind=="toggle" then
+            row(link(v.kind=="action" and "确认执行" or (previous and "关闭" or "开启"),function()
+                if v.kind=="toggle" and previous==nil then s.note="当前版本无法读取该设置。";return end
+                v.set(not previous)
+                go(s,"worldRows")
+                s.worldRows=editor:Entries(s.worldSection,s.map,s.anchor)
+                s.note=v.name.." · 已执行"
+            end))
+        else
+            row(link("输入数值或名称",function()
+                input(s,v.name,previous~=nil and tostring(previous) or "",function(text)
+                    local value,msg=editor:Validate(v,text)
+                    if value==nil then s.note=msg;return end
+                    if v.kind=="flag" then
+                        s.worldEntry=editor:Flag(value)
+                        s.note=nil
+                        return
+                    end
+                    local ok,reason=pcall(v.set,value)
+                    s.note=ok and "已提交修改。" or tostring(reason):gsub("^.-:%d+:%s*","")
+                end)
+            end))
+        end
+        row(back("返回项目","worldRows"))
     elseif s.page=="categories" then
         heading="物品分类"
         local categories={"全部物品","星标收藏","结丹专用"}
@@ -277,6 +383,13 @@ render=function()
         end))
         row(link("点地图放置",function() if ready(s) then chooseTile(s) end end))
         row(back("返回物品列表","items"))
+    elseif s.page=="pickTile" or s.page=="tileResult" then
+        heading=s.item.name.." ×"..s.count
+        if s.page=="pickTile" then row("点地图空地放置") else
+            row(link("再放一堆",function() if ready(s) then chooseTile(s) end end))
+        end
+        row(link("选择其他物品",function() leavePicker();go(s,"items") end))
+        row(link("返回修改器",function() leavePicker();go(s,"home") end))
     elseif s.page=="itemResult" then
         heading=s.item.name
         row(back("继续添加此物品","quantity").."　　 "..back("选择其他物品","items"))
@@ -338,7 +451,16 @@ local function setupWindow()
     function w:OnShown() render() end
     function w:OnUpdate()
         local s=session
-        if not s or (s.page~="items" and s.page~="categories" and s.page~="golden") then return end
+        if not s then return end
+        if pick and s.page=="pickTile" then
+            local mode=tileMode()
+            if not mode or mode.tbInfo~=pick.request then
+                pick=nil
+                go(s,"quantity")
+                render()
+                return
+            end
+        end
         local root=CS.FairyGUI.GRoot.inst
         if s.rootWidth~=root.width or s.rootHeight~=root.height then
             render()
@@ -361,7 +483,11 @@ local function setupWindow()
         if not ok then s.note="此版本未能执行这项操作，请核对游戏状态。" end
         if isCurrent(s) then render() end
     end
-    function w:OnHide() revision=revision+1; session=nil; clearGrid(self) end
+    function w:OnHide()
+        leavePicker()
+        if session and session.docked then self.window.modal=session.originalModal or false end
+        revision=revision+1;session=nil;clearGrid(self)
+    end
     return w
 end
 
@@ -373,7 +499,8 @@ function menu:Open(anchor)
         local connector=windows and windows:GetWindow("ModListWindow")
         if connector and connector.window and connector.window.isShowing then connector:Hide() end
         window=setupWindow()
-        pick=nil
+        leavePicker()
+        if session and session.docked then window.window.modal=session.originalModal or false end
         session={map=map,anchor=anchor,page="home",perPage=4}
         window:Show()
         if not session.actions then render() end
