@@ -64,6 +64,10 @@ local function contents()
     return groups
 end
 
+function book:Contents()
+    return contents()
+end
+
 local function read(ui, topic, index, back)
     local page = topic.pages[index]
     local labels, actions = {}, {}

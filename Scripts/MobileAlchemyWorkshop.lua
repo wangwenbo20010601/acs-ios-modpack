@@ -272,11 +272,14 @@ function mod:Open()
     local connector=GameMain:GetMod("ACSMobileShortcutMenu",true)
     local returnToMenu=connector and connector.CaptureReturn and connector:CaptureReturn()
     local editor=GameMain:GetMod("ACSModifierTouch")
-    local ui=editor:Session(nil)
+    local base=editor:Session(nil)
+    local list=GameMain:GetMod("ACSAlchemyList",true)
     local function back()
+        if list then list:Close() end
         editor:CloseSession()
         if returnToMenu then returnToMenu() end
     end
+    local ui=list and list:Session(base,back) or base
     local function home()
         local function materials()
             local unique,rows={},{}
