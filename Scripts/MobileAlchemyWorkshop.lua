@@ -55,7 +55,7 @@ function mod:Catalog()
         local def=itemDef(f.ItemName)
         if def and def.Item and def.Item.BeMade then
             local label=def.ThingName
-            result[#result+1]={formula=f,def=def,name=f.Name,id=f.Name.." "..f.ItemName.." "..initials(label),
+            result[#result+1]={formula=f,def=def,iconDef=def,name=f.Name,id=f.Name.." "..f.ItemName.." "..initials(label),
                 starred=stars[f.Name]==true,label=(stars[f.Name] and "★ " or "")..label.." · "..num(def.Rate).."品"}
         end
     end
@@ -133,7 +133,8 @@ function mod:Locations(map,id)
         end
     end)
     add("小乾坤界",num(map:GetSpaceRingItemCount(id)))
-    for k,v in pairs(totals) do rows[#rows+1]={id=k,label=k.." ×"..v} end
+    local def=itemDef(id)
+    for k,v in pairs(totals) do rows[#rows+1]={id=k,label=k.." ×"..v,iconDef=def} end
     return sorted(rows)
 end
 local function freshDay(day)
@@ -192,7 +193,8 @@ local function recipe(ui,r,back,notice)
     end
     sorted(items)
     local function here() recipe(ui,r,back) end
-    local rows={}
+    local rows={{"成品 · "..r.def.ThingName.." · 查看库位",
+        function() locations(ui,r.formula.ItemName,here) end,iconDef=r.def}}
     if plain then
         rows[#rows+1]={"批量炼制 · 按库存最多 "..mod:Capacity(costs,999).." 炉",function()
             pickObjects(ui,"选择懂此丹方且当前灵气足够的弟子","Npc",
@@ -212,7 +214,7 @@ local function recipe(ui,r,back,notice)
     end}
     for _,it in ipairs(items) do
         local id=it.id
-        rows[#rows+1]={it.label,function() locations(ui,id,here) end}
+        rows[#rows+1]={it.label,function() locations(ui,id,here) end,iconDef=itemDef(id)}
     end
     rows[#rows+1]={"返回丹方清单",back}
     ui.pick(r.def.ThingName.." · "..num(r.def.Rate).."品"..(plain and "" or " · 特殊选材请用原版")
@@ -255,13 +257,15 @@ local function statistics(ui,home)
         for id,count in pairs(s.products) do products[id]=(products[id] or 0)+count end
     end
     local rows={}
-    for id,count in pairs(products) do rows[#rows+1]={id=id,label=readable(id).." ×"..count} end
+    for id,count in pairs(products) do
+        rows[#rows+1]={id=id,label=readable(id).." ×"..count,iconDef=itemDef(id)}
+    end
     local title="近七个游戏日 · "..runs.." 炉"
     if runs>0 then title=title..string.format(" · 成功 %.1f%%",good*100/runs) end
     if runs==0 then title=title.." · 暂无已完成的炼丹记录" end
     title=title..(samples>0 and string.format("\n平均炼制工时 %.1f 游戏秒（%d 炉有记录）",time/samples,samples) or "\n暂无工时样本")
     ui.browse(title,sorted(rows),function(r,q,p,list)
-        ui.pick(r.label,{{"返回统计",list or function() statistics(ui,home) end}})
+        locations(ui,r.id,list or function() statistics(ui,home) end)
     end,home)
 end
 function mod:Open()
@@ -281,7 +285,7 @@ function mod:Open()
                     if not unique[id] then
                         unique[id]=true
                         local label=readable(id)
-                        rows[#rows+1]={id=id.." "..initials(label),label=label,material=id}
+                        rows[#rows+1]={id=id.." "..initials(label),label=label,material=id,iconDef=itemDef(id)}
                     end
                 end
             end

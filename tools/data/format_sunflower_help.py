@@ -70,6 +70,25 @@ def add_entry(section, key, title, body, root=None):
     E.SubElement(entry, "Text").text = E.CDATA(body)
 
 
+def render_reader_catalog(xml_bytes):
+    """Make the direct reader and native help use the same IDs, order and text."""
+    def literal(text):
+        if text is None:
+            return "false"
+        level = "="
+        while "]" + level + "]" in text:
+            level += "="
+        return "[" + level + "[" + text + "]" + level + "]"
+
+    result = ['-- Generated from ACSSunflower.xml by format_sunflower_help.py.',
+              'local book = GameMain:GetMod("ACSSunflowerPages")', 'book.entries = {']
+    for node in E.fromstring(xml_bytes).findall("./List/Help"):
+        fields = (node.get("Name"), node.get("Root"), node.findtext("Title"), node.findtext("Text"))
+        result.append("    {" + ", ".join(map(literal, fields)) + "},")
+    result.append("}")
+    return ("\n".join(result) + "\n").encode("utf-8")
+
+
 def format_help(source):
     docs = E.parse(str(source)).findall("./List/Help")
     roots = [node for node in docs if not node.get("Root")]

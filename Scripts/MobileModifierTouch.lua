@@ -12,6 +12,7 @@ local function target(s)
 end
 local function say(msg) world:ShowMsgBox(tostring(msg):gsub("^.-:%d+:%s*",""),"修改器") end
 local function token(s)
+    s.icons=nil
     s.gen=s.gen+1
     return s.gen
 end
@@ -20,10 +21,67 @@ local function consume(s,g)
     token(s)
     return true
 end
+local function rowIcon(cell)
+    local icon=cell:GetChild("icon")
+    -- On phones the selectable cell contains a second button named "icon".
+    -- Its loader has the same name. The desktop skin uses a direct loader.
+    if icon and icon.asCom then icon=icon.asCom:GetChild("icon") end
+    return icon and icon.asLoader
+end
+local function itemTexture(def)
+    local ok,path=pcall(function() return def:GetTexPath(0) end)
+    if ok and type(path)=="string" and path~="" then return path end
+    local raw=def.TexPath
+    if type(raw)=="string" then
+        local first=raw:match("^%s*([^;]+)")
+        if first then return first:gsub("\\","/"):match("^%s*(.-)%s*$") end
+    end
+end
+local function paintSelectionIcons(page)
+    local root=CS.FairyGUI.GRoot.inst
+    local window=root:GetTopWindow()
+    local pane=window and window.isShowing and window.contentPane
+    local frame=pane and pane:GetChild("frame")
+    local list=pane and pane:GetChild("n25")
+    if not frame or not list or list.numChildren~=#page.rows then return false end
+    local field=frame:GetChild("title")
+    if (not field or field.text~=page.title) and frame.title~=page.title then return false end
+    for i,row in ipairs(page.rows) do
+        local def=row.iconDef
+        if def then
+            pcall(function()
+                local path=page.paths[def]
+                if path==nil then
+                    path=itemTexture(def) or false
+                    page.paths[def]=path
+                end
+                if not path or path=="" then return end
+                local loader=rowIcon(list:GetChildAt(i-1))
+                if not loader then return end
+                if loader.url~=path then loader.url=path end
+                if def.Color then loader.color=def.Color end
+            end)
+        end
+    end
+    return true
+end
+local function finishIcons(s)
+    local page=s.icons
+    if not page then return end
+    local ok,done=pcall(paintSelectionIcons,page)
+    page.tries=page.tries+1
+    -- A popup opened inside the previous confirmation can be laid out after
+    -- the call returns. Check one more frame for recycled cells, reusing paths.
+    if not ok or (done and page.ready) or page.tries>=30 then s.icons=nil end
+    page.ready=done
+end
 local function pick(s,title,rows)
     local g=token(s)
-    local labels={}
-    for i,r in ipairs(rows) do labels[i]=r[1] end
+    local labels,illustrated={},false
+    for i,r in ipairs(rows) do
+        labels[i]=r[1]
+        if r.iconDef then illustrated=true end
+    end
     s.repaint=function() pick(s,title,rows) end
     world:ShowSelectBox(title,labels,1,1,function(indices)
         if not consume(s,g) or not indices or number(indices.Count)<1 then return end
@@ -33,6 +91,10 @@ local function pick(s,title,rows)
             if not ok then say(err) end
         end
     end)
+    if illustrated and live(s) and s.gen==g then
+        s.icons={title=title,rows=rows,tries=0,paths={}}
+        finishIcons(s)
+    end
 end
 local function input(s,title,initial,submit)
     local g=token(s)
@@ -61,7 +123,7 @@ local function browse(s,title,entries,onPick,back,query,page,notice)
     local rows={}
     for i=(page-1)*9+1,math.min(page*9,#filtered) do
         local r=filtered[i]
-        rows[#rows+1]={r.label,function() onPick(r,query,page,function() show(query,page) end) end}
+        rows[#rows+1]={r.label,function() onPick(r,query,page,function() show(query,page) end) end,iconDef=r.iconDef}
     end
     if page>1 then rows[#rows+1]={"上一页",function() show(query,page-1) end} end
     if page<pages then rows[#rows+1]={"下一页",function() show(query,page+1) end} end
@@ -260,6 +322,7 @@ function editor:Open(kind,anchor,returnTo)
 end
 function editor:OnRender()
     local s=state
+    if s and s.icons and live(s) then finishIcons(s) end
     local prompt=s and s.prompt
     if not prompt or not live(s) then return end
     if prompt.gen~=s.gen then s.prompt=nil;return end
