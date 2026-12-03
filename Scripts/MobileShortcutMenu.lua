@@ -1,216 +1,283 @@
 local menu = GameMain:GetMod("ACSMobileShortcutMenu")
 local running, view, nextPoll = false, nil, 0
-local pageSize = 8
-local groups = {"全部", "农田药田", "房间设置", "狩猎搬运", "地图事件", "其他"}
-local mapGroups = {
-    ["自动规划农田"]="农田药田", ["自动规划药田"]="农田药田",
-    ["规划农田和药田围墙"]="农田药田", ["植物生长倍率"]="农田药田",
-    ["房间温控"]="房间设置", ["批量房间温控"]="房间设置", ["房间面积上限"]="房间设置",
-    ["一键击杀小动物"]="狩猎搬运", ["自动搬运尸体"]="狩猎搬运",
-    ["同图新开"]="地图事件", ["秘宝灵胎概率"]="地图事件", ["春节小妖"]="地图事件"
-}
+local prefix = "ACSCommunityIOS.Connector."
+local folded, rememberedY = {}, nil
 
--- Read the adapter's live ordered registry. Its external register API and
--- callbacks continue to belong to the original mod.
-local function readRows(v)
-    local data = v.adapter.data
-    local actions = v.category and data and data:get(v.category)
-    local rows, filters = {}, {}
-    if not actions then
-        v.category, v.filter = nil, "全部"
-        if data then
-            for name in data:getOrderedPairs() do rows[#rows+1] = name end
-        end
-    else
-        local counts = {}
-        for name in actions:getOrderedPairs() do
-            local group = mapGroups[name] or "其他"
-            counts[group] = true
-            if v.category ~= "地图工具" or v.filter == "全部" or group == v.filter then rows[#rows+1] = name end
-        end
-        if v.category == "地图工具" then
-            for _, name in ipairs(groups) do
-                if name == "全部" or counts[name] then filters[#filters+1] = name end
-            end
-            if v.filter ~= "全部" and not counts[v.filter] then
-                v.filter, v.page = "全部", 1
-                return readRows(v)
-            end
-        end
-    end
-    return rows, filters
+local function preference(key, fallback)
+    local prefs = CS.UnityEngine.PlayerPrefs
+    return prefs and prefs.GetInt(prefix..key, fallback) or fallback
 end
 
-local function labelStyle(text, size)
-    local fui = CS.FairyGUI
-    text.autoSize = fui.AutoSizeType.Shrink
-    text.singleLine = true
-    text.align = fui.AlignType.Center
-    text.verticalAlign = fui.VertAlignType.Middle
-    local fmt = text.textFormat
+local function remember(key, value)
+    local prefs = CS.UnityEngine.PlayerPrefs
+    if prefs then prefs.SetInt(prefix..key, value); prefs.Save() end
+end
+
+local function isFolded(name)
+    if folded[name] == nil then folded[name] = preference("Fold."..name, 0) == 1 end
+    return folded[name]
+end
+
+local function readScroll(v)
+    if v.ready and not v.list.isDisposed then
+        v.lastY = math.max(0, math.floor(v.list.scrollPane.posY + 0.5))
+    end
+end
+
+local function commitScroll(v)
+    if v.lastY ~= nil and v.lastY ~= rememberedY then
+        remember("ScrollY", v.lastY)
+        rememberedY = v.lastY
+    end
+end
+
+local function usable(v)
+    return view == v and not v.window.isDisposed and v.window.isShowing and v.window.contentPane == v.pane
+end
+
+local function styleLabel(label, size)
+    local gui = CS.FairyGUI
+    label.singleLine = true
+    label.autoSize = gui.AutoSizeType.Shrink
+    label.align = gui.AlignType.Center
+    label.verticalAlign = gui.VertAlignType.Middle
+    local fmt = label.textFormat
     fmt.size = size
-    text.textFormat = fmt
-    text.touchable = false
+    label.textFormat = fmt
 end
 
-local function control(v, id, size, callback)
-    local obj
-    if callback then
-        obj = assert(UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076"), "缺少原生快捷按钮").asButton
-        assert(obj, "快捷按钮类型不匹配")
-    else obj = CS.FairyGUI.GTextField() end
-    v.owned[#v.owned+1] = obj
-    obj.name = "ACSShortcut"..id
-    v.pane:AddChild(obj)
-    local label = obj
-    if callback then
-        label = obj:GetTextField()
-        assert(label, "快捷按钮缺少文字")
-        obj.onClick:Add(function(ctx)
-            if ctx then ctx:StopPropagation() end
-            if view ~= v or not v.window.isShowing or not obj.visible or not obj.touchable then return end
-            local ok, err = pcall(callback)
+local function buttonFor(v, section, name)
+    local button = section.sub:AddItemFromPool()
+    local label = assert(button:GetTextField(), "快捷按钮缺少标题")
+    -- The stock AutoSizeButton sizes *itself* from the title's width.
+    -- Turn off just that relation so the title can shrink inside a fixed-width cell.
+    button:RemoveRelation(label, CS.FairyGUI.RelationType.Width)
+    styleLabel(label, 18)
+    button.title = name
+    button.onClick:Add(function()
+        if not usable(v) or v.byName[section.name] ~= section or isFolded(section.name) then return end
+        local group = v.adapter.data and v.adapter.data:get(section.name)
+        local run = group and group:get(name)
+        if run then
+            readScroll(v)
+            commitScroll(v)
+            local ok, err = pcall(run)
             if not ok then world:ShowMsgBox(tostring(err), "快捷键连接器") end
-        end)
-    end
-    labelStyle(label, size)
-    return {obj=obj, label=label, button=callback ~= nil}
-end
-
-local function draw(c, text, x, y, w, h, enabled)
-    local obj = c.obj
-    if not text then
-        if obj.visible then obj.visible = false end
-        return
-    end
-    if not obj.visible then obj.visible = true end
-    if c.text ~= text then
-        if c.button then obj.title = text else obj.text = text end
-        c.text = text
-    end
-    if obj.x ~= x or obj.y ~= y then obj:SetXY(x,y) end
-    if c.w ~= w or c.h ~= h then
-        obj:SetSize(w,h)
-        if c.button then
-            c.label:SetXY(3,0)
-            c.label:SetSize(w-6,h)
         end
-        c.w,c.h = w,h
-    end
-    if c.button then
-        if obj.grayed ~= (enabled == false) then obj.grayed = enabled == false end
-        if obj.touchable ~= (enabled ~= false) then obj.touchable = enabled ~= false end
-    end
-end
-
-local function refresh(v)
-    local rows, filters = readRows(v)
-    local list = v.list
-    local x,y,w,h = list.x+5,list.y+2,math.floor(list.width)-10,math.floor(list.height)-4
-    local gap, navH, filterH = 8, 42, 40
-    local pages = math.max(1, math.ceil(#rows/pageSize))
-    v.page = math.max(1, math.min(v.page,pages))
-    local footer = y+h-navH
-    local navW = math.min(112,math.floor(w/4))
-    draw(v.back, v.category and "‹  分类" or nil, x,y,navW,navH)
-    local heading = v.category or "功能分类"
-    local left = v.category and navW+gap or 0
-    draw(v.heading, heading.."  ·  "..#rows.." 项", x+left,y,w-left,navH)
-    local top = y+navH+gap
-    for i,c in ipairs(v.tabs) do
-        local f = filters[i]
-        c.key = f
-        if f then
-            local cell = math.floor((w-(#filters-1)*4)/#filters)
-            draw(c, (f==v.filter and "✓ " or "")..f,x+(i-1)*(cell+4),top,cell,filterH)
-        else draw(c,nil) end
-    end
-    if #filters > 0 then top = top+filterH+gap end
-    local cellW = math.floor((w-gap)/2)
-    local cellH = math.floor((footer-top-4*gap)/4)
-    for i,c in ipairs(v.tiles) do
-        local key = rows[(v.page-1)*pageSize+i]
-        c.key = key
-        draw(c,key,x+(i-1)%2*(cellW+gap),top+math.floor((i-1)/2)*(cellH+gap),cellW,cellH)
-    end
-    draw(v.empty, #rows==0 and "暂无已注册功能" or nil, x,top,w,cellH)
-    draw(v.prev,"上一页",x,footer,navW,navH,v.page>1)
-    draw(v.next,"下一页",x+w-navW,footer,navW,navH,v.page<pages)
-    draw(v.index,v.page.." / "..pages,x+navW,footer,w-2*navW,navH)
-end
-
-local function attach(v)
-    v.heading = control(v,"Heading",24)
-    v.empty = control(v,"Empty",20)
-    v.index = control(v,"Index",20)
-    v.back = control(v,"Back",20,function()
-        v.category, v.filter, v.page = nil, "全部", v.homePage
-        refresh(v)
     end)
-    v.prev = control(v,"Prev",20,function() v.page=v.page-1;refresh(v) end)
-    v.next = control(v,"Next",20,function() v.page=v.page+1;refresh(v) end)
-    for i=1,#groups do
-        local c
-        c = control(v,"Filter"..i,19,function()
-            if c.key then v.filter,v.page=c.key,1;refresh(v) end
-        end)
-        v.tabs[i]=c
+    section.buttons[#section.buttons+1] = {name=name, button=button, label=label}
+end
+
+local function viewportWidth(list)
+    return math.floor(math.min(list.width, list.viewWidth or list.scrollPane.viewWidth or list.width))
+end
+
+local function layout(v)
+    local width = math.max(1, viewportWidth(v.list))
+    local inset = math.min(16, math.floor(width / 12))
+    local inner = math.max(1, width - 2*inset)
+    local gap, height = 6, 38
+    local cols = math.min(3, math.max(1, math.floor((inner+gap)/160)))
+    local cell = math.floor((inner-(cols-1)*gap)/cols)
+    for _,s in ipairs(v.sections) do
+        local closed = isFolded(s.name)
+        s.nameLabel.text = (closed and "▶  " or "▼  ")..s.name
+        s.nameLabel:SetXY(inset, 4)
+        s.nameLabel:SetSize(inner, 36)
+        s.header:SetSize(width, 44)
+        s.sub:SetXY(inset, 44)
+        s.sub.columnGap, s.sub.lineGap = gap, gap
+        s.sub.autoResizeItem = false
+        local lines = math.ceil(#s.buttons/cols)
+        local subHeight = lines*height + math.max(0, lines-1)*gap
+        for _,entry in ipairs(s.buttons) do
+            entry.button:SetSize(cell, height)
+            entry.label:SetXY(4, 0)
+            entry.label:SetSize(math.max(1, cell-8), height)
+        end
+        s.sub:SetSize(inner, subHeight)
+        s.sub.visible = not closed
+        -- The template's bottom-ext relation is evaluated when the sublist resizes.
+        -- Give closed groups just the header even when they still contain buttons.
+        s.row:SetSize(width, 44 + (closed and 0 or subHeight+7))
     end
-    for i=1,pageSize do
-        local c
-        c = control(v,"Tile"..i,22,function()
-            if not c.key then return end
-            if not v.category then
-                v.homePage, v.category, v.filter, v.page = v.page, c.key, "全部", 1
-                refresh(v)
-            else
-                local group = v.adapter.data and v.adapter.data:get(v.category)
-                local callback = group and group:get(c.key)
-                if callback then callback() else refresh(v) end
+    v.width = width
+    v.list:EnsureBoundsCorrect()
+end
+
+local function addSection(v, name)
+    local row = v.list:AddItemFromPool()
+    local s = {name=name, row=row, buttons={}}
+    v.sections[#v.sections+1] = s
+    v.byName[name] = s
+    s.nameLabel = assert(row:GetChild("name"), "快捷栏目缺少名称")
+    s.sub = assert(row:GetChild("list"), "快捷栏目缺少按钮列表")
+    s.nameLabel.autoSize = CS.FairyGUI.AutoSizeType.Shrink
+    s.nameLabel.singleLine = true
+    -- A skin may include design-time sample children; active rows only contain registrations.
+    while s.sub.numChildren > 0 do s.sub:RemoveChildAt(s.sub.numChildren-1, true) end
+    local header = CS.FairyGUI.GComponent()
+    s.header = header
+    header.name, header.opaque = "ACSShortcutHeader", true
+    row:AddChild(header)
+    header.onClick:Add(function()
+        if not usable(v) or v.byName[name] ~= s then return end
+        local y = v.list.scrollPane.posY
+        folded[name] = not isFolded(name)
+        remember("Fold."..name, folded[name] and 1 or 0)
+        layout(v)
+        v.list.scrollPane:SetPosY(y, false)
+        readScroll(v)
+        commitScroll(v)
+    end)
+    return s
+end
+
+local function clearSections(v)
+    for _,s in ipairs(v.sections) do
+        if not s.row.isDisposed then
+            s.row:RemoveFromParent()
+            s.row:Dispose()
+        end
+    end
+    v.sections, v.byName = {}, {}
+end
+
+local function matchesRegistry(v)
+    local count = 0
+    if v.adapter.data then
+        for name,actions in v.adapter.data:getOrderedPairs() do
+            count = count+1
+            local s = v.sections[count]
+            if not s or s.name ~= name then return false end
+            local n = 0
+            for action in actions:getOrderedPairs() do
+                n = n+1
+                if not s.buttons[n] or s.buttons[n].name ~= action then return false end
             end
-        end)
-        v.tiles[i]=c
+            if n ~= #s.buttons then return false end
+        end
     end
-    refresh(v)
-    v.list.visible = false
+    return count == #v.sections
+end
+
+local function refresh(v, first)
+    local y = (first or not v.ready) and rememberedY or v.list.scrollPane.posY
+    local changed = not matchesRegistry(v)
+    if changed then
+        clearSections(v)
+        if v.adapter.data then
+            for name, actions in v.adapter.data:getOrderedPairs() do
+                local section = addSection(v, name)
+                for action in actions:getOrderedPairs() do buttonFor(v, section, action) end
+            end
+        end
+    end
+    if changed or first or viewportWidth(v.list) ~= v.width then
+        layout(v)
+        if #v.sections > 0 then v.list.scrollPane:SetPosY(y or 0, false) end
+    end
+    v.ready = #v.sections > 0
+    readScroll(v)
+end
+
+local function fitWindow(v)
+    local w = v.window
+    local parent = w.parent
+    if not parent or parent.width <= 0 or parent.height <= 0 or w.width <= 0 or w.height <= 0 then return end
+    local factor = math.min(1, parent.width/(w.width*v.baseX), parent.height/(w.height*v.baseY))
+    local sx, sy = v.baseX*factor, v.baseY*factor
+    if w.scaleX ~= sx or w.scaleY ~= sy then w:SetScale(sx, sy) end
+    -- Clamp transformed bounds; the native window can have a centre pivot.
+    local bounds = w:TransformRect(CS.UnityEngine.Rect(0,0,w.width,w.height), parent)
+    local x = math.max(0, math.min(parent.width-bounds.width, bounds.x))
+    local y = math.max(0, math.min(parent.height-bounds.height, bounds.y))
+    if math.abs(x-bounds.x) > 0.1 or math.abs(y-bounds.y) > 0.1 then
+        w:SetXY(w.x+x-bounds.x, w.y+y-bounds.y)
+    end
 end
 
 local function detach()
     local v = view
     view = nil
     if not v then return end
-    if not v.list.isDisposed then v.list.visible = v.wasVisible end
-    for _,obj in ipairs(v.owned) do if not obj.isDisposed then obj:Dispose() end end
+    local list = v.list
+    if v.showing and not list.isDisposed then readScroll(v) end
+    commitScroll(v)
+    if not list.isDisposed then
+        if v.onEnd then list.scrollPane.onScrollEnd:Remove(v.onEnd) end
+        if v.onHide then list.onRemovedFromStage:Remove(v.onHide) end
+    end
+    clearSections(v)
+    for _,row in ipairs(v.original) do
+        if not row.isDisposed then
+            if list.isDisposed then row:Dispose() else list:AddChild(row) end
+        end
+    end
+    if not v.window.isDisposed and v.window.scaleX and (v.window.scaleX ~= v.baseX or v.window.scaleY ~= v.baseY) then
+        v.window:SetScale(v.baseX, v.baseY)
+    end
 end
+
+local function attach(v)
+    local list = v.list
+    if rememberedY == nil then rememberedY = preference("ScrollY", 0) end
+    -- Retain untouched upstream rows (and their listeners) for a clean fallback.
+    while list.numChildren > 0 do
+        local row = list:GetChildAt(0)
+        list:RemoveChild(row)
+        v.original[#v.original+1] = row
+    end
+    refresh(v, true)
+    if list.scrollPane.onScrollEnd then
+        v.onEnd = function() if usable(v) then readScroll(v); commitScroll(v) end end
+        list.scrollPane.onScrollEnd:Add(v.onEnd)
+    end
+    if list.onRemovedFromStage then
+        v.onHide = function()
+            if view == v then readScroll(v); commitScroll(v); v.showing=false end
+        end
+        list.onRemovedFromStage:Add(v.onHide)
+    end
+end
+
 local function poll()
-    local windows = GameMain:GetMod("Windows",true)
-    local adapter = GameMain:GetMod("Jai_HotkeyAdapter",true)
-    local luaWindow = windows and windows.GetWindow and windows:GetWindow("ModListWindow")
-    local w = luaWindow and luaWindow.window
+    local windows = GameMain:GetMod("Windows", true)
+    local adapter = GameMain:GetMod("Jai_HotkeyAdapter", true)
+    local holder = windows and windows.GetWindow and windows:GetWindow("ModListWindow")
+    local w = holder and holder.window
     local pane = w and not w.isDisposed and w.contentPane
-    if view and (view.window ~= w or view.pane ~= pane) then detach() end
-    if not pane or not w.isShowing or not adapter then return end
-    if view then refresh(view);return end
-    local list = pane:GetChild("list")
-    if not list or list.width<200 or list.height<220 then return end
-    view = {window=w,pane=pane,list=list,wasVisible=list.visible,adapter=adapter,
-        owned={},tabs={},tiles={},filter="全部",page=1,homePage=1}
-    attach(view)
+    if view and (view.window ~= w or view.pane ~= pane or view.list.isDisposed) then detach() end
+    if not pane or not w.isShowing or not adapter then
+        if view and view.showing then readScroll(view); commitScroll(view); view.showing=false end
+        return
+    end
+    if not view then
+        local list = pane:GetChild("list")
+        if not list or not list.scrollPane or list.width <= 0 then return end
+        view = {window=w, pane=pane, list=list, adapter=adapter, original={}, sections={}, byName={},
+                baseX=w.scaleX or 1, baseY=w.scaleY or 1, showing=true}
+        attach(view)
+    else
+        local reopened = not view.showing
+        view.showing = true
+        refresh(view, reopened)
+    end
+    fitWindow(view)
 end
-function menu:OnEnter() running=true;nextPoll=0 end
+
+function menu:OnEnter() running=true; nextPoll=0 end
 function menu:OnRender()
     if not running then return end
     local clock = CS and CS.UnityEngine and CS.UnityEngine.Time
     local now = clock and clock.realtimeSinceStartup
     if type(now) ~= "number" or now < nextPoll then return end
-    nextPoll = now+0.25
-    local ok, err = pcall(poll)
+    nextPoll = now + 0.2
+    local ok,err = pcall(poll)
     if not ok then
         pcall(detach)
-        nextPoll = now+2
-        if self.lastError ~= tostring(err) then
-            self.lastError=tostring(err);print("[快捷键连接器] "..self.lastError)
-        end
+        nextPoll = now + 2
+        if self.lastError ~= tostring(err) then self.lastError=tostring(err); print("[快捷键连接器] "..self.lastError) end
     end
 end
-function menu:OnLeave() running=false;detach() end
+function menu:OnLeave() running=false; detach() end
