@@ -183,14 +183,10 @@ render=function()
             if eligible(n) then people[#people+1]=n end
         end
         table.sort(people,function(a,b) return a.ID<b.ID end)
-        local last=math.max(1,math.ceil(#people/4))
-        s.listPage=math.min(last,s.listPage)
         if #people==0 then row("当前没有符合极乐世界修炼条件的内门弟子。") end
-        for i=(s.listPage-1)*4+1,math.min(s.listPage*4,#people) do
-            local n=people[i]
+        for _,n in ipairs(people) do
             row(action(n:GetName(),function() s.npc=n; changePage(s,"npc") end))
         end
-        if last>1 then row(action("上一页",function() s.listPage=math.max(1,s.listPage-1) end).."　"..s.listPage.."/"..last.."　"..action("下一页",function() s.listPage=math.min(last,s.listPage+1) end)) end
     elseif s.page=="npc" then
         local n=s.npc
         if not eligible(n) then row("这名弟子已离开或不符合修炼条件。")
@@ -217,10 +213,11 @@ render=function()
         row(action("全部放置",function() s.note=shelfRun(plan,true) end).."　　 "..action("全部取下",function() s.note=shelfRun(plan,false) end))
         row("作用于全图同名材质的置物台。")
     end
+    if s.page=="npc" then row(nav("返回弟子名单","people")) end
     if s.page~="main" then row(nav("返回首页","main")) end
     if s.note then row(esc(s.note)) end
     window:SetTitle("极乐世界 · 触屏设置")
-    window:SetHtml("<font size='19'>"..table.concat(lines,"<br>").."</font>")
+    svc("ACSScrollableHtml"):Render(window,"<font size='19'>"..table.concat(lines,"<br>").."</font>",s,s.page)
 end
 local function size(w)
     local root=CS.FairyGUI.GRoot.inst
@@ -230,7 +227,7 @@ local function size(w)
     if pane then
         pane:SetSize(width,height,true)
         if pane.m_frame then pane.m_frame:SetSize(width,height) end
-        if pane.m_html then pane.m_html:SetSize(width-34,height-54); pane.m_html:SetXY(16,47) end
+        svc("ACSScrollableHtml"):Layout(w,16,47,width-34,height-54)
     end
     w.window:SetXY((root.width-width)/2,(root.height-height)/2)
 end
@@ -259,7 +256,7 @@ local function show(page,npc,slot)
         end
     end
     picking=nil
-    session={page=page,npc=npc,slot=slot or 1,listPage=1}
+    session={page=page,npc=npc,slot=slot or 1}
     window:Show()
     render()
 end

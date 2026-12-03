@@ -115,7 +115,11 @@ local function build(view)
     win.contentPane, win.modal = pane, true
     for i=0,pane.numChildren-1 do
         local child = pane:GetChildAt(i)
-        child.visible = child.name=="frame" or child.name=="n25" or child.name=="n30" or child.name=="n34"
+        local keep = child.name=="frame" or child.name=="n25" or child.name=="n30" or child.name=="n34"
+        -- n40 controls the stock selector. Our frame, header, background and
+        -- scroll list must remain visible when the selector hides its group.
+        if keep then child.group=nil end
+        child.visible = keep
     end
     view.frame = pane:GetChild("frame").asCom
     view.frame:GetChild("title").text = "天工录"

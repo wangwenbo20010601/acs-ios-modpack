@@ -1,7 +1,6 @@
 local mod = GameMain:GetMod("ACSStartReincarnate")
 local view, session, nextPoll = nil, nil, 0
 local personal = {[59946167]=1, [412573597]=2, [1996597556]=3}
-local pageSize = 18
 -- Exact contiguous ID ranges in the mobile Settings/Npc/Reincarnate baseline.
 -- They only identify provenance. Available characters always come from NpcMgr.
 local baseRanges={{1,20},{1000,1030},{1032,1075},{2001,2008},{3001,3001},
@@ -145,18 +144,30 @@ local function choose(s,id)
     s.view.tabs.onClickItem:Call(tab)
 end
 
-local function dialog(s,title,labels,actions)
-    s.serial=s.serial+1
-    local generation=s.serial
-    world:ShowSelectBox(title,labels,1,1,function(indices)
-        if not live(s) or generation~=s.serial or not indices or number(indices.Count)~=1 then return end
-        s.serial=s.serial+1
-        local action=actions[number(indices[0])+1]
-        if action then
-            local ok,err=pcall(action)
+local function reader()
+    return GameMain:GetMod("ACSMobileScrollMenu")
+end
+
+local function endSession(s)
+    if session == s then session = nil end
+    reader():Close(s)
+end
+
+local function present(s, spec)
+    s.serial = s.serial + 1
+    local serial = s.serial
+    local function active() return s.serial == serial and live(s) end
+    spec.active, spec.pause = active, false
+    local choose = spec.choose
+    spec.choose = function(...)
+        if active() then
+            local ok,err=pcall(choose,...)
             if not ok then message(err) end
         end
-    end)
+    end
+    spec.close = function() if active() then endSession(s) end end
+    local ok, err = reader():Show(s, spec)
+    if not ok then endSession(s); message(err or "轮回者名录未能打开") end
 end
 
 local dimensions={
@@ -166,63 +177,47 @@ local dimensions={
     {key="scope",title="搜索范围",values={"姓名","编号","来源"}}
 }
 
-local function show(s,query,page)
+local function show(s, query, offset)
     if not live(s) then return end
-    local filtered={}
-    local opts=s.filters
-    local needle=query:lower()
-    local function hit(field,value)
-        return (not opts.scope or opts.scope==field) and value:lower():find(needle,1,true)
-    end
+    local opts, entries = s.filters, {}
     for _,r in ipairs(s.rows) do
-        if (not opts.group or opts.group==r.group) and (not opts.sex or opts.sex==r.sex)
-            and (not opts.art or r.art[opts.art]) and
-            (query=="" or hit("姓名",r.name) or hit("编号",tostring(r.id)) or hit("来源",r.source)
-                or (not opts.scope and r.desc:lower():find(needle,1,true))) then
-            filtered[#filtered+1]=r
+        if (not opts.group or opts.group == r.group) and (not opts.sex or opts.sex == r.sex)
+            and (not opts.art or r.art[opts.art]) then
+            local label = r.name.." · "..r.sex.." · "..r.source.." · "..r.id
+            local search
+            if opts.scope == "姓名" then search = r.name
+            elseif opts.scope == "编号" then search = tostring(r.id)
+            elseif opts.scope == "来源" then search = r.source
+            else search = label.." "..r.desc end
+            entries[#entries+1] = {label=label, id=r.id, search=search}
         end
     end
-    local pages=math.max(1,math.ceil(#filtered/pageSize))
-    page=math.max(1,math.min(page,pages))
-    local labels,actions={},{}
-    local function add(text,fn) labels[#labels+1]=text;actions[#labels]=fn end
-    add("搜索"..(opts.scope or "姓名、编号或来源"),function()
-        local ticket=s.serial
-        CS.Wnd_Message.Show(query,2,function(raw)
-            if ticket==s.serial and live(s) then show(s,raw and tostring(raw):match("^%s*(.-)%s*$") or query,1) end
-        end,true,"搜索"..(opts.scope or "姓名、编号或来源"),1,0,"")
-    end)
-    if query~="" or next(opts) then add("清除搜索与筛选",function() s.filters={};show(s,"",1) end) end
-    add("筛选 · "..(opts.group or "全部来源").." / "..(opts.sex or "全部性别").." / "..(opts.art or "全部外观"),function()
-        local names,taps={},{}
+    local function filters(q,y)
+        local fields = {}
         for _,group in ipairs(dimensions) do
-            names[#names+1]=group.title.." · "..(opts[group.key] or "全部")
-            taps[#names]=function()
-                local entries,fns={},{}
-                local function option(value)
-                    entries[#entries+1]=(value or "全部")..(opts[group.key]==value and " ✓" or "")
-                    fns[#entries]=function() opts[group.key]=value;show(s,query,1) end
-                end
-                option(nil)
-                for _,value in ipairs(group.values) do option(value) end
-                entries[#entries+1]="返回名录";fns[#entries]=function() show(s,query,page) end
-                dialog(s,group.title,entries,fns)
-            end
+            fields[#fields+1] = {label=group.title.." · "..(opts[group.key] or "全部"), group=group}
         end
-        names[#names+1]="返回名录";taps[#names]=function() show(s,query,page) end
-        dialog(s,"轮回者筛选",names,taps)
-    end)
-    if page>1 then add("上一页",function() show(s,query,page-1) end) end
-    for i=(page-1)*pageSize+1,math.min(page*pageSize,#filtered) do
-        local r=filtered[i]
-        add(r.name.." · "..r.sex.." · "..r.source.." · "..r.id,function()
-            choose(s,r.id)
-            session=nil
-        end)
+        present(s, {title="轮回者筛选", rows=fields, back=function() show(s,q,y) end,
+            choose=function(field)
+                local group = field.group
+                local choices = {{label=not opts[group.key] and "全部 ✓" or "全部"}}
+                for _,value in ipairs(group.values) do
+                    choices[#choices+1] = {label=value..(opts[group.key]==value and " ✓" or ""), value=value}
+                end
+                present(s, {title=group.title, rows=choices, back=function() filters(q,y) end,
+                    choose=function(row) opts[group.key]=row.value; show(s,q,0) end})
+            end})
     end
-    if page<pages then add("下一页",function() show(s,query,page+1) end) end
-    add("返回选人",function() session=nil end)
-    dialog(s,"第 "..(s.index+1).." 栏 · 轮回者 "..page.."/"..pages.." · "..#filtered.." 位",labels,actions)
+    local actions = {{label="筛选", run=filters}}
+    if next(opts) then
+        actions[#actions+1] = {label="重置筛选", run=function() s.filters={}; show(s,"",0) end}
+    end
+    present(s, {title="第 "..(s.index+1).." 栏 · 轮回者", rows=entries, searchable=true,
+        query=query, offset=offset, actions=actions, back=function() endSession(s) end,
+        choose=function(row)
+            choose(s,row.id)
+            endSession(s)
+        end})
 end
 
 local function open(v)
@@ -232,11 +227,11 @@ local function open(v)
     local slots=machine and machine.npcs
     assert(slots and index>=0 and index<number(slots.Length) and slots[index],"请先点选一个开局人物栏")
     session={view=v,window=v.window,machine=machine,index=index,previous=slots[index],rows=rows(),filters={},serial=0}
-    show(session,"",1)
+    show(session,"",0)
 end
 
 local function detach()
-    session=nil
+    if session then endSession(session) end
     local v=view
     view=nil
     if v and v.button and not v.button.isDisposed then v.button:Dispose() end

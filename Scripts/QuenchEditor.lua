@@ -21,7 +21,6 @@ end
 
 local function partsPage(s)
     s.mode="parts"
-    s.page=s.partPage or 1
     s.draft=nil
 end
 local function editPart(s,part)
@@ -30,12 +29,8 @@ local function editPart(s,part)
     s.draft=plan and plan.targets or {}
     s.rerolls=service("ACSQuenchPlan"):Rerolls()
     s.catalog=service("ACSQuenchCatalog"):List(part.partName or part.id,part.kind,part.baseCache)
-    s.mode,s.page="edit",1
+    s.mode="edit"
     refreshLevels(s)
-end
-
-local function setMode(s,mode,page)
-    s.mode,s.page=mode,page or 1
 end
 
 local function realSize(w)
@@ -46,12 +41,8 @@ local function realSize(w)
     local pane=w.window.contentPane
     pane:SetSize(width,height,true)
     if pane.m_frame then pane.m_frame:SetSize(width,height) end
-    if pane.m_html then
-        pane.m_html:SetSize(width-40,height-62)
-        pane.m_html:SetXY(18,50)
-    end
+    service("ACSScrollableHtml"):Layout(w,18,50,width-40,height-62)
     w.window:SetXY(math.max(0,(root.width-width)/2),math.max(0,(root.height-height)/2))
-    return height
 end
 
 render=function()
@@ -64,58 +55,36 @@ render=function()
         local key=string.format("%d_%d",s.revision,#actions)
         return "<a href='"..key.."'><font color='#176071'>"..escape(title).."</font></a>"
     end
-    local function back(mode,page) setMode(s,mode,page) end
-    local function paginate(total,each,draw)
-        local pages=math.max(1,math.ceil(total/each))
-        s.page=math.max(1,math.min(s.page,pages))
-        for i=(s.page-1)*each+1,math.min(s.page*each,total) do draw(i) end
-        if pages>1 then
-            local controls={}
-            if s.page>1 then
-                controls[#controls+1]=link("上一页",function() s.page=s.page-1 end)
-            end
-            controls[#controls+1]=s.page.." / "..pages
-            if s.page<pages then
-                controls[#controls+1]=link("下一页",function() s.page=s.page+1 end)
-            end
-            if pages-s.page>=5 then controls[#controls+1]=link("后五页",function() s.page=s.page+5 end) end
-            if s.page>=6 then controls[#controls+1]=link("前五页",function() s.page=s.page-5 end) end
-            line(table.concat(controls,"　"))
-        end
-    end
+    local function back(mode) s.mode=mode end
     s.revision=s.revision+1
     local planMod=service("ACSQuenchPlan")
-    local perPage=math.max(2,math.min(8,math.floor((s.height-185)/35)))
     if s.mode=="parts" then
         window:SetTitle("淬体计划 · "..tostring(s.npc.Name or s.npc.ID))
         line("选择身体部位")
-        paginate(#s.parts,perPage,function(i)
-            local part=s.parts[i]
+        for _,part in ipairs(s.parts) do
             local saved=planMod:GetPlan(s.npc.ID,part.id)
             local state=""
             if saved then state=saved.enabled and "　已启用" or (saved.status=="done" and "　已达标" or "　已停用") end
-            line(link(displayPart(part)..state,function() s.partPage=s.page; editPart(s,part) end))
-        end)
+            line(link(displayPart(part)..state,function() editPart(s,part) end))
+        end
     elseif s.mode=="edit" then
         window:SetTitle("淬体计划 · "..displayPart(s.part))
         line(link("返回部位",function() partsPage(s) end).."　"..
-            link("添加词条",function() back("labels",s.labelPage) end).."　"..
+            link("添加词条",function() back("labels") end).."　"..
             link("共用重抽上限 "..s.rerolls.." 次",function() back("rerolls") end))
         local saved=planMod:GetPlan(s.npc.ID,s.part.id)
         if saved and saved.message then line(escape(saved.message)) end
         if #s.draft==0 then line("尚未设定目标。点击「添加词条」。")
         else line("优先级　词条　当前 / 目标层数（点词条调整）") end
-        paginate(#s.draft,math.max(2,perPage-2),function(i)
-            local t=s.draft[i]
+        for i,t in ipairs(s.draft) do
             local current=s.levels and tostring(s.levels[t.id] or 0) or "?"
             line(link(i.."　"..labelText(t.id).."　"..current.." / "..t.level,function()
                 s.target=i
                 s.digits=tostring(t.level)
                 s.replaceDigits=true
-                s.editPage=s.page
                 back("level")
             end))
-        end)
+        end
         local choices={link(#s.draft>0 and "保存并启用" or "保存空计划",function()
             local ok,err=planMod:Configure(s.npc,s.part.id,s.draft,s.rerolls)
             if not ok then message(err); return end
@@ -139,7 +108,7 @@ render=function()
         line(table.concat(choices,"　"));line(link("返回",function() back("edit") end))
     elseif s.mode=="labels" then
         window:SetTitle("选择词条 · "..displayPart(s.part))
-        line(link("返回计划",function() s.labelPage=s.page;back("edit") end).."　所选淬体方法和精华会影响可抽词条")
+        line(link("返回计划",function() back("edit") end).."　所选淬体方法和精华会影响可抽词条")
         if #s.catalog==0 then line("该部位缺少可核对的词条定义。") end
         local present,groups={},{}
         for _,t in ipairs(s.draft) do
@@ -147,22 +116,19 @@ render=function()
             local info=service("ACSQuenchCatalog"):Get(t.id)
             if info and info.group and info.group~="" then groups[info.group]=info.name end
         end
-        paginate(#s.catalog,perPage,function(i)
-            local item=s.catalog[i]
+        for _,item in ipairs(s.catalog) do
             if present[item.id] then line(escape(item.name).."　已添加")
             elseif groups[item.group] then line(escape(item.name).."　与"..escape(groups[item.group]).."互斥")
             else
                 line(link(item.name.."　上限 "..item.max,function()
                     s.draft[#s.draft+1]={id=item.id,level=item.max}
-                    s.labelPage=s.page
                     s.target=#s.draft
                     s.digits=tostring(item.max)
                     s.replaceDigits=true
-                    s.editPage=math.ceil(s.target/math.max(2,perPage-2))
                     back("level")
                 end))
             end
-        end)
+        end
     elseif s.mode=="level" then
         local t=s.draft[s.target]
         local info=service("ACSQuenchCatalog"):Get(t.id)
@@ -197,23 +163,21 @@ render=function()
             local j=s.target;s.draft[j+1],s.draft[j]=s.draft[j],s.draft[j+1];s.target=j+1
         end) end
         line("当前优先级 "..s.target.."　"..table.concat(order,"　"))
-        line(link("确定",function() if keep() then back("edit",s.editPage) end end).."　"..
-            link("移除此目标",function() table.remove(s.draft,s.target);back("edit",s.editPage) end))
+        line(link("确定",function() if keep() then back("edit") end end).."　"..
+            link("移除此目标",function() table.remove(s.draft,s.target);back("edit") end))
     end
     s.actions=actions
-    window:SetHtml("<font size='20'>"..table.concat(lines,"<br>").."</font>")
+    local key=s.mode
+    if s.part and s.mode~="parts" then key=key.."."..s.part.id end
+    service("ACSScrollableHtml"):Render(window,"<font size='20'>"..table.concat(lines,"<br>").."</font>",s,key)
 end
 
 local function bind(w)
     function w:OnInit()
-        if session then
-            local ok,height=pcall(realSize,self)
-            if ok then session.height=height end
-        end
+        if session then realSize(self) end
     end
     function w:OnShown()
-        local ok,height=pcall(realSize,self)
-        if session and ok then session.height=height end
+        if session then realSize(self) end
         render()
     end
     function w:OnObjectEvent(kind,obj,context)
@@ -244,7 +208,7 @@ function editor:ShowFor(npc,parts)
         if not window then return false end
         bind(window)
     end
-    session={npc=npc,parts=parts,revision=0,height=430}
+    session={npc=npc,parts=parts,revision=0}
     partsPage(session)
     window:Show()
     render()

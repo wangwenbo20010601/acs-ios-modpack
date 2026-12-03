@@ -191,46 +191,11 @@ function extras:Unlock(map,id)
     return ("新增 %d 项，游戏未解锁 %d 项。"):format(done,unchanged)
 end
 
-local function guard(s,run)
-    s.generation=s.generation+1
-    local token=s.generation
-    return function(arg)
-        if active~=s or token~=s.generation or s.map~=mapNow() then return end
-        s.generation=s.generation+1
-        local ok,why=pcall(run,arg)
-        if not ok then world:ShowMsgBox(clean(why),"修改器") end
-    end
-end
 local function choose(s,title,rows)
-    local labels={}
-    for i,r in ipairs(rows) do labels[i]=r[1] end
-    world:ShowSelectBox(title,labels,1,1,guard(s,function(selected)
-        if selected and num(selected.Count)==1 then
-            local r=rows[num(selected[0])+1]
-            if r then r[2]() end
-        end
-    end))
+    s.ui.pick(title,rows)
 end
-local function browse(s,title,entries,activate,back,q,page)
-    q=q or "";page=page or 1
-    local visible={}
-    for _,r in ipairs(entries) do
-        if q=="" or r.label:find(q,1,true) or tostring(r.id)==q then visible[#visible+1]=r end
-    end
-    local pages=math.max(1,math.ceil(#visible/8))
-    local function samePage() browse(s,title,entries,activate,back,q,page) end
-    local rows={{"搜索名称或编号",function()
-        CS.Wnd_Message.Show(q,2,guard(s,function(value)
-            if value==nil then samePage() else browse(s,title,entries,activate,back,tostring(value),1) end
-        end),true,"搜索（留空显示全部）",1,0,"")
-    end}}
-    for i=(page-1)*8+1,math.min(#visible,page*8) do
-        local r=visible[i];rows[#rows+1]={r.label,function() activate(r,samePage) end}
-    end
-    if page>1 then rows[#rows+1]={"上一页",function() browse(s,title,entries,activate,back,q,page-1) end} end
-    if page<pages then rows[#rows+1]={"下一页",function() browse(s,title,entries,activate,back,q,page+1) end} end
-    rows[#rows+1]={"返回上级",back}
-    choose(s,title.."  "..page.."/"..pages,rows)
+local function browse(s,title,entries,activate,back)
+    s.ui.browse(title,entries,function(row,query,offset,again) activate(row,again) end,back)
 end
 local home,transfers,awards
 transfers=function(s)
@@ -264,7 +229,7 @@ transfers=function(s)
             end},{"在地图上点选落点",function()
                 local fired=false
                 local req={Self=extras,KC="Walkable|InLight",HeadMsg="点选新人物的落点，返回取消。"}
-                req.Check=function(_,m,k) return active==s and m==s.map and m==mapNow() and tile(m,num(k)) end
+                req.Check=function(_,m,k) return active==s and s.ui.active() and m==s.map and m==mapNow() and tile(m,num(k)) end
                 req.Apply=function(_,m,k)
                     if fired or not req.Check(nil,m,k) then return end
                     fired=true
@@ -302,14 +267,17 @@ end
 home=function(s)
     choose(s,"人物模板与成就",{{"人物跨档复制与克隆",function() transfers(s) end},
         {"成就管理",function() awards(s) end},{"返回上级",function()
-            active=nil;GameMain:GetMod("ACSCheatMenu"):Resume(s.anchor)
+            s.ui.close();active=nil;GameMain:GetMod("ACSCheatMenu"):Resume(s.anchor)
         end}})
 end
 function extras:Open(anchor)
     local map=mapNow()
     if not map then world:ShowMsgBox("请先载入游戏。","修改器");return end
-    active={map=map,anchor=anchor,generation=0}
+    active={map=map,anchor=anchor,ui=GameMain:GetMod("ACSModifierTouch"):Session(anchor)}
     home(active)
 end
-function extras:OnLoad() active,pending,failedMap=nil,nil,nil end
+function extras:OnLoad()
+    if active then active.ui.close() end
+    active,pending,failedMap=nil,nil,nil
+end
 function extras:OnLeave() self:OnLoad() end

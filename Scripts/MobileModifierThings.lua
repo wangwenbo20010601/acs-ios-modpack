@@ -119,27 +119,47 @@ local function live(s) return s==session and current()==s.map end
 local function guard(s,callback)
     s.version=s.version+1
     local version=s.version
-    return function(value)
+    return function(...)
         if not live(s) or s.version~=version then return end
         s.version=s.version+1
-        local ok,why=pcall(callback,value)
+        local ok,why=pcall(callback,...)
         if not ok then world:ShowMsgBox(tostring(why):gsub("^.-:%d+:%s*",""),"地图物件") end
     end
 end
+local function showList(s,spec)
+    local lists=mod("ACSMobileScrollMenu")
+    local invoke=guard(s,function(fn,...) lists:Close(s);fn(...) end)
+    local version=s.version
+    local choose,back=spec.choose,spec.back
+    spec.active=function() return live(s) and s.version==version end
+    spec.choose=function(...) invoke(choose,...) end
+    spec.back=function(...) invoke(back,...) end
+    for _,action in ipairs(spec.actions or {}) do
+        local fn=action.run
+        action.run=function(...) invoke(fn,...) end
+    end
+    local ok,why=lists:Show(s,spec)
+    if not ok then world:ShowMsgBox(why or "无法打开地图物件列表。","地图物件") end
+end
 local function pick(s,title,rows)
-    local names={}
-    for i,r in ipairs(rows) do names[i]=r[1] end
-    world:ShowSelectBox(title,names,1,1,guard(s,function(indices)
-        if indices and number(indices.Count)==1 then
-            local row=rows[number(indices[0])+1]
-            if row then row[2]() end
-        end
-    end))
+    local entries={}
+    local back
+    for _,row in ipairs(rows) do
+        if row[1]=="返回上级" then back=row[2]
+        else entries[#entries+1]={label=row[1],run=row[2]} end
+    end
+    showList(s,{title=title,rows=entries,back=back,choose=function(row) row.run() end})
 end
 local function input(s,title,initial,run,cancel)
-    CS.Wnd_Message.Show(tostring(initial),2,guard(s,function(txt)
+    local finish=guard(s,function(txt)
+        s.prompt=nil
         if txt==nil then cancel() else run(tostring(txt):match("^%s*(.-)%s*$")) end
-    end),true,title,1,0,"")
+    end)
+    local version=s.version
+    local w=CS.Wnd_Message.Show(tostring(initial),2,finish,true,title,1,0,"")
+    if w and live(s) and s.version==version then
+        s.prompt={window=w,version=version,finish=finish}
+    end
 end
 local home,browse,details
 details=function(s,k,t,note)
@@ -160,7 +180,9 @@ details=function(s,k,t,note)
                     local ok,msg=pcall(editor.SetValue,editor,s.map,t,k,key,raw)
                     if editor:Current(s.map,t,k) then details(s,k,t,tostring(msg):gsub("^.-:%d+:%s*",""))
                     elseif not ok then error(msg) end
-                end,function() details(s,k,t) end)
+                end,function()
+                    if editor:Current(s.map,t,k) then details(s,k,t) else s.detailBack() end
+                end)
             end}
         end
     end
@@ -173,7 +195,7 @@ details=function(s,k,t,note)
                     {"确认"..option[1],function()
                         local msg=awaken:Apply(t,k,option[2])
                         if option[2]=="transform" then return end
-                        if editor:Current(s.map,t,k) then details(s,k,t,msg) else browse(s,k,s.q or "",s.page or 1) end
+                        if editor:Current(s.map,t,k) then details(s,k,t,msg) else s.detailBack() end
                     end},
                     {"返回上级",function() if editor:Current(s.map,t,k) then details(s,k,t) else s.detailBack() end end}
                 })
@@ -183,28 +205,19 @@ details=function(s,k,t,note)
     rows[#rows+1]={"返回上级",s.detailBack}
     pick(s,t:GetName().."  ·  "..near(t)..(note and "\n"..note or ""),rows)
 end
-browse=function(s,k,q,page,entries)
-    q=q or ""
-    entries=entries or editor:List(s.map,k,q)
-    local pages=math.max(1,math.ceil(#entries/8))
-    page=math.max(1,math.min(page or 1,pages))
-    s.page,s.q=page,q
-    local rows={{"搜索名称、编号或坐标",function()
-        input(s,"物件名称、定义名、编号或 x,y（留空显示全部）",q,function(new) browse(s,k,new,1) end,
-            function() browse(s,k,q,page) end)
-    end}}
-    for i=(page-1)*8+1,math.min(page*8,#entries) do
-        local row=entries[i]
-        rows[#rows+1]={row.label,function()
-            s.detailBack=function() browse(s,k,q,page) end
-            details(s,k,row.t)
-        end}
+browse=function(s,k,query,offset)
+    local entries=editor:List(s.map,k)
+    for _,row in ipairs(entries) do
+        row.search=row.label.." "..tostring(row.t.def.Name)
     end
-    if page>1 then rows[#rows+1]={"上一页",function() browse(s,k,q,page-1,entries) end} end
-    if page<pages then rows[#rows+1]={"下一页",function() browse(s,k,q,page+1,entries) end} end
-    rows[#rows+1]={"刷新本页",function() browse(s,k,q,page) end}
-    rows[#rows+1]={"返回上级",function() home(s) end}
-    pick(s,categories[k].."  ·  "..#entries.." 个  ·  "..page.."/"..pages,rows)
+    local function refresh(q,y) browse(s,k,q,y) end
+    showList(s,{title=categories[k].."  ·  "..#entries.." 个",rows=entries,
+        searchable=true,query=query or "",offset=offset or 0,
+        actions={{label="刷新名单",run=refresh}},back=function() home(s) end,
+        choose=function(row,q,y)
+            s.detailBack=function() refresh(q,y) end
+            details(s,k,row.t)
+        end})
 end
 local function tools(s)
     local rows={}
@@ -237,7 +250,7 @@ home=function(s)
     end
     for _,key in ipairs({"Item","Building","Plant"}) do
         local kind=key
-        rows[#rows+1]={categories[kind],function() browse(s,kind,"",1) end}
+        rows[#rows+1]={categories[kind],function() browse(s,kind,"",0) end}
     end
     rows[#rows+1]={"画符与区域工具",function() tools(s) end}
     rows[#rows+1]={"返回上级",function() session=nil;mod("ACSCheatMenu"):Resume(s.anchor) end}
@@ -246,8 +259,19 @@ end
 function editor:Open(anchor)
     local map=current()
     if not map then world:ShowMsgBox("请先进入门派地图。","地图物件");return end
+    self:OnLeave()
     session={map=map,anchor=anchor,version=0}
     home(session)
 end
-function editor:OnLeave() session=nil end
-function editor:OnLoad() session=nil end
+function editor:OnRender()
+    local s=session
+    local prompt=s and s.prompt
+    if not prompt or not live(s) then return end
+    if s.version~=prompt.version then s.prompt=nil;return end
+    if prompt.window.isDisposed or not prompt.window.isShowing then prompt.finish(nil) end
+end
+function editor:OnLeave()
+    if session then mod("ACSMobileScrollMenu"):Close(session) end
+    session=nil
+end
+function editor:OnLoad() self:OnLeave() end
