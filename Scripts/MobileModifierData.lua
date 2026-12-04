@@ -380,6 +380,83 @@ function data:Train(n,kind,row,remove,level)
     end
     return row.label.."已更新"
 end
+-- Vanilla drug modifiers remain identifiable after resistance was cleared by
+-- the old button or by an in-game event. Dispatch by exact definition ID.
+local elixirEffects={}
+for id in ([[
+Dan_BasePracticeDrug Dan_CalmDown Dan_Defense Dan_Fail1 Dan_Fail3 Dan_Fail4 Dan_Fail5
+Dan_FiveBase1 Dan_FiveBase2 Dan_FiveBase3 Dan_FiveBase4 Dan_FiveBase5 Dan_FiveBaseFromLife
+Dan_Happiness Dan_HundredRefine Dan_IncreaseLife1 Dan_IncreaseLife2 Dan_IncreaseLife3
+Dan_IncreaseLife4 Dan_IncreaseLife5 Dan_IncreaseLife6 Dan_IncreaseLife7 Dan_IncreaseLife8
+Dan_IncreaseNeckCountdown1 Dan_IncreaseNeckCountdown2 Dan_Ling1 Dan_Ling2 Dan_Ling3
+Dan_LingCrystal Dan_LingStone Dan_LingYuanZhong Dan_LostSoul Dan_LunHui1 Dan_NoHunger
+Dan_NoHunger1 Dan_NoHunger2 Dan_NoHunger3 Dan_PracticeRate Dan_PracticeSpeed Dan_Soul1
+Dan_Soul2 Dan_Soul3 Dan_Soul4 Dan_Soul4_D Dan_WuHuangDan Dan_XianBone Dan_XianBoneBall
+Modifier_Dan_JingYuan Modifier_Dan_JingYuan2 Modifier_Dan_JingYuan3 Modifier_Dan_LieShenDan
+Modifier_Dan_TiShen Modifier_Item_Anodyne Modifier_Item_BossZhuLong_Meat Modifier_Item_Boss_Meat
+Modifier_Item_Dan_FabaoNumAdd Modifier_Item_EarthEssence Modifier_Item_EarthEssence1
+Modifier_Item_EarthEssence1_1 Modifier_Item_EarthEssence_1 Modifier_Item_Ginseng Modifier_Item_Laxative
+Modifier_Item_Laxative1 Modifier_Item_LingWater Modifier_Item_LongXianGuo Modifier_Item_Mint
+Modifier_Item_QieDaoGuo Modifier_Item_RedGinseng Modifier_Item_RedGinseng1 Modifier_Item_SanHuaHuangJing
+Modifier_Item_XieHunLu Modifier_Item_XieHunLu1 Modifier_Item_YanDaoGuo Modifier_Item_YuanHunLu
+Modifier_Item_ZaoHuaYuLu Modifier_Item_ZaoHuaYuLu1 Modifier_JinFish Modifier_Sys_SummerHerb Modifier_Sys_WinterWarm
+]]):gmatch("%S+") do elixirEffects[id]=true end
+
+local function removeMedicineModifier(p,modifier)
+    local def=modifier.def
+    local followUp=def.EndModifier
+    local id=num(modifier.ID)
+    if not followUp or followUp=="" then
+        p:RemoveModifier(id,true)
+        return
+    end
+    -- A reset reverses the active modifier without applying its normal expiry
+    -- penalty. Restore the shared definition synchronously, even on failure.
+    def.EndModifier=""
+    local ok,why=pcall(p.RemoveModifier,p,id,true)
+    def.EndModifier=followUp
+    if not ok then error(why,0) end
+end
+
+function data:ResetMedicine(n)
+    assert(n and self:Current(n.map,n) and n.IsPlayerThing,"请重新选中一名在场的本门弟子")
+    local resistance=assert(n.ElixirFesistance,"当前版本没有开放此人的丹药耐药记录")
+    local recorded,numDrugs={},num(resistance.Count)
+    local x=e()
+    dict(resistance,function(itemId)
+        local ok,name=pcall(function()
+            local native=x.ThingMgr.Instance:GetDef(x.g_emThingType.Item,itemId,false)
+            if native and native.Name==itemId and native.Item and native.Item.Elixir then return native.Item.Elixir.Modifier end
+        end)
+        if ok and name and name~="" then recorded[name]=true end
+    end)
+    local p,affected,shared=n.PropertyMgr,{},false
+    list(p.m_lisModifiers,function(v)
+        local name=v.def and v.def.Name
+        if name=="Dan_Fail2" then
+            -- The stock sword formation can apply the very same modifier.
+            shared=true
+        elseif name and (elixirEffects[name] or recorded[name]) and not v.IsAdditional then
+            affected[num(v.ID)]=v
+        end
+    end)
+    local removed=0
+    for _,v in pairs(affected) do
+        local ok,why=pcall(removeMedicineModifier,p,v)
+        if not ok then error("已移除 "..removed.." 项药效。本次未清零耐药性。"..tostring(why),0) end
+        removed=removed+1
+    end
+    local remaining=0
+    list(p.m_lisModifiers,function(v)
+        if affected[num(v.ID)]==v then remaining=remaining+1 end
+    end)
+    assert(remaining==0,"仍有 "..remaining.." 项药效未能移除，耐药性尚未清零")
+    resistance:Clear()
+    assert(num(resistance.Count)==0,"药效已移除，耐药性未能清零")
+    local report=string.format("已移除 %d 项药效，清零 %d 种丹药的耐药性。",removed,numDrugs)
+    return report..(shared and "有一类毁丹效果也可由阵法施加，来源无法区分。" or "")
+end
+
 function data:QuickActions(n)
     local pr=n.PropertyMgr.Practice
     local rows={}

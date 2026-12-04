@@ -1,3 +1,11 @@
+local function addAction(thing, ...)
+    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
+end
+
+local function removeAction(thing, ...)
+    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
+end
+
 local mod=GameMain:GetMod("ACSExpeditionPlan")
 local function x() return CS.XiaWorld end
 local function mgr() return x().PlacesMgr.Instance end
@@ -138,57 +146,79 @@ function mod:Status(n,t,cmd)
     if stage==1 then return place.." · 历练中 · 预计返派还需"..duration(120-p+cost)..loop end
     return place.." · 阶段 "..stage
 end
-function mod:Open()
-    local s=GameMain:GetMod("ACSModifierTouch"):Session()
-    local map=s.map
+function mod:Open(npc)
+    local worldState=x().World.Instance
+    local map=worldState and worldState.map
+    if npc and (not map or not npc.IsValid or not npc.AtG or npc.map~=map or not disciple(npc)
+        or x().ThingMgr.Instance:FindThingByID(npc.ID)~=npc) then return end
+    local s=GameMain:GetMod("ACSModifierTouch"):Session(npc)
     local connector=GameMain:GetMod("ACSMobileShortcutMenu",true)
-    local back=connector and connector:CaptureReturn() or function() end
+    local returnTo=not npc and connector and connector:CaptureReturn()
     local w=GameMain:GetMod("Windows"):GetWindow("ModListWindow")
     if w and w.window and w.window.isShowing then w:Hide() end
-    local function people(query,page)
-        s.browse("历练管理 · 选择弟子",mod:People(map),function(row,q,p)
-            local n=row.npc
-            local function detail(note)
-                identity(map,n)
-                local t=trip(n)
-                local cmd=queued(n)
-                local rows={}
-                local function apply(fn)
-                    local ok,err=pcall(fn)
-                    detail(ok and "已提交给游戏" or tostring(err):gsub("^.-:%d+:%s*",""))
-                end
-                if t then
-                    if canRecall(n,t,cmd) then
-                        local label=num(t.Stage)==2 and "取消后续历练" or "召回弟子"
-                        rows[#rows+1]={label,function() apply(function() mod:Recall(map,n,t) end) end}
-                    end
-                elseif cmd then
-                    rows[#rows+1]={"取消待出发派遣",function() apply(function() mod:Cancel(map,n,cmd) end) end}
-                else
-                    for _,op in ipairs({{"单次历练","once"},{"自动循环历练","loop"},{"驻扎","stay"}}) do
-                        local label,mode=op[1],op[2]
-                        rows[#rows+1]={label,function()
-                            s.browse(label.." · 选择目的地",mod:Places(),function(r,_,_,list)
-                                local estimate=duration(num(mgr():GetCost(n,r.id)))
-                                s.pick(label.." · "..n:GetName().." → "..r.label.."\n预计单程 "..estimate,{
-                                    {"确认派遣",function() apply(function() mod:Dispatch(map,n,r.id,mode) end) end},
-                                    {"返回上级",list}})
-                            end,detail)
-                        end}
-                    end
-                end
-                rows[#rows+1]={"刷新行程",function() detail() end}
-                rows[#rows+1]={"返回上级",function() people(q,p) end}
-                s.pick(n:GetName().." · "..mod:Status(n,t,cmd)..(note and "\n"..note or ""),rows)
-            end
-            detail()
-        end,back,query,page)
+
+    local function close()
+        s.close()
+        if returnTo then returnTo() end
     end
-    people()
+    local function detail(n,back,note)
+        identity(map,n)
+        local t,cmd=trip(n),queued(n)
+        local rows={}
+        local function apply(fn)
+            local ok,err=pcall(fn)
+            detail(n,back,ok and "已提交给游戏" or tostring(err):gsub("^.-:%d+:%s*",""))
+        end
+        if t then
+            if canRecall(n,t,cmd) then
+                local label=num(t.Stage)==2 and "取消后续历练" or "召回弟子"
+                rows[#rows+1]={label,function() apply(function() mod:Recall(map,n,t) end) end}
+            end
+        elseif cmd then
+            rows[#rows+1]={"取消待出发派遣",function() apply(function() mod:Cancel(map,n,cmd) end) end}
+        else
+            for _,op in ipairs({{"单次历练","once"},{"自动循环历练","loop"},{"驻扎","stay"}}) do
+                local label,mode=op[1],op[2]
+                rows[#rows+1]={label,function()
+                    s.browse(label.." · 选择目的地",mod:Places(),function(r,_,_,list)
+                        local estimate=duration(num(mgr():GetCost(n,r.id)))
+                        s.pick(label.." · "..n:GetName().." → "..r.label.."\n预计单程 "..estimate,{
+                            {"确认派遣",function() apply(function() mod:Dispatch(map,n,r.id,mode) end) end},
+                            {"返回上级",list}})
+                    end,function() detail(n,back) end)
+                end}
+            end
+        end
+        rows[#rows+1]={"刷新行程",function() detail(n,back) end}
+        rows[#rows+1]={"返回上级",back}
+        s.pick(n:GetName().." · "..mod:Status(n,t,cmd)..(note and "\n"..note or ""),rows)
+    end
+    local function people(query,offset)
+        s.browse("历练管理 · 选择弟子",mod:People(map),function(row,q,y)
+            detail(row.npc,function() people(q,y) end)
+        end,close,query,offset)
+    end
+    if npc then detail(npc,close) else people() end
+end
+
+local actionTitle="历练管理"
+local function decorate(_,npc)
+    if not npc or not npc.IsValid then return end
+    removeAction(npc, actionTitle)
+    if npc.AtG and disciple(npc) and npc.map==x().World.Instance.map then
+        addAction(npc, actionTitle,"res/Sprs/ui/icon_hand","GameMain:GetMod('ACSExpeditionPlan'):Open(bind)",
+            "管理这位弟子的派遣、驻扎和召回。",nil)
+    end
 end
 local function register()
     local connector=GameMain:GetMod("Jai_HotkeyAdapter",true)
     if connector and connector.register then connector:register("地图工具","历练管理（地图探索）",function() mod:Open() end) end
 end
 function mod:OnInit() register() end
-function mod:OnEnter() register() end
+function mod:OnEnter()
+    register()
+    GameMain:GetMod("_Event"):RegisterEvent(x().g_emEvent.SelectNpc,decorate,self)
+end
+function mod:OnLeave()
+    GameMain:GetMod("_Event"):UnRegisterEvent(x().g_emEvent.SelectNpc,self)
+end

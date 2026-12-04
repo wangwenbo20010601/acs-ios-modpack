@@ -110,6 +110,14 @@ local function close()
     end
 end
 
+local function position(button,pane)
+    local frame=child(pane,"frame")
+    local header=frame and frame.asCom and child(frame.asCom,"title")
+    local top=header and (frame.y+header.y+header.height+3) or 152
+    local x=math.floor((pane.width-button.width)/2)
+    if button.x~=x or button.y~=top then button:SetXY(x,top) end
+end
+
 local function sync()
     local x=CS.Wnd_SchoolTrade
     local window=x and x.HasInstance==true and x.Instance
@@ -126,18 +134,25 @@ local function sync()
     local state=pane:GetController("state")
     local visible=window.schooldata~=nil and not window.locktradeitem and (not state or num(state.selectedIndex)==0)
     if not view and visible then
-        local button=CS.FairyGUI.UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton
-        local frame=child(pane,"frame")
-        local header=frame and frame.asCom and (child(frame.asCom,"title") or child(frame.asCom,"titlebg"))
+        local gui=CS.FairyGUI
+        -- The trade window uses this resizable skin for its own action buttons.
+        -- The gap between the two totals must contain the visible background as well as the hit box.
+        local button=gui.UIPackage.CreateObject("InGame","WndBnt3_Freesize").asButton
         button.name="ACSTradeBalance"
-        button.title=title
-        button:SetSize(190,34)
-        button:SetXY((pane.width-button.width)/2,header and (frame.y+header.y+header.height+3) or 151)
-        local caption=button:GetChild("title")
+        button.title="配平灵石"
+        button.tooltips="按交易差额加入灵石"
+        button:SetSize(104,28)
+        local background=button:GetChild("n6")
+        if background then background:SetXY(0,0);background:SetSize(button.width,button.height) end
+        local caption=button:GetTextField()
         if caption then
-            caption:SetXY(0,0)
-            caption:SetSize(button.width,button.height)
-            caption.autoSize=CS.FairyGUI.AutoSizeType.Shrink
+            local format=caption.textFormat
+            format.size=17
+            caption.textFormat=format
+            caption:SetXY(2,0)
+            caption:SetSize(button.width-4,button.height)
+            caption.autoSize=gui.AutoSizeType.Shrink
+            caption.align,caption.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
         end
         pane:AddChild(button)
         view={window=window,pane=pane,button=button}
@@ -148,7 +163,10 @@ local function sync()
             world:ShowMsgBox(ok and result or "本次交易未能配平，请检查灵石和交易选项。",title)
         end)
     end
-    if view then view.button.visible=visible end
+    if view then
+        position(view.button,pane)
+        view.button.visible=visible
+    end
 end
 
 function mod:OnRender()

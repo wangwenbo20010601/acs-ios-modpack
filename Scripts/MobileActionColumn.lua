@@ -12,11 +12,11 @@ local refresh
 -- Keep the stock and connector templates inside the same hit rectangle.
 -- The connector's built-in icon is its logo, shared by unrelated actions.
 local function style(b,w,h,compact)
-    local font = compact and 20 or math.min(24,h-8)
+    local font = compact and 18 or math.min(21,h-8)
     local prev=styles[b]
     if prev and prev.font==font and prev.w==w and prev.h==h then return end
     if b.width~=w or b.height~=h then b:SetSize(w,h) end
-    local bg=b:GetChild("background")
+    local bg=b:GetChild("background") or b:GetChild("n6")
     if bg then bg:SetXY(0,0); bg:SetSize(w,h) end
     local icon=b:GetChild("icon")
     if icon then icon.visible=false end
@@ -37,8 +37,8 @@ local function style(b,w,h,compact)
 end
 
 local function geometry(ui,compact)
-    local h=compact and 36 or math.max(32,math.min(46,math.floor(ui.height/10)))
-    local w=math.min(compact and 80 or 188,math.max(1,ui.width-16))
+    local h=compact and 32 or math.max(30,math.min(38,math.floor(ui.height*0.092)))
+    local w=math.min(compact and 72 or 150,math.max(1,math.floor(ui.width*0.22)))
     local y=math.min(compact and 54 or 78,math.floor(ui.height*0.17))
     return w,h,math.max(0,ui.width-w-12),y
 end
@@ -94,12 +94,7 @@ local function clearButtons()
 end
 
 local function createButton(ui,name,tap)
-    local ok,obj=pcall(UIPackage.CreateObjectFromURL,"ui://ncbwb41mv6076")
-    local b=ok and obj and obj.asButton
-    if not b then
-        if ok and obj then obj:Dispose() end
-        b=assert(UIPackage.CreateObject("Jai_HotkeyAdapter","OpenButton"))
-    end
+    local b=UIPackage.CreateObject("InGame","WndBnt3_Freesize").asButton
     -- Give the caption its own rectangle: the packaged button's controller
     -- and title relations can move its authored label during a refresh.
     local stock=b:GetTextField()
@@ -155,7 +150,7 @@ local function showAction(slot,w,h)
         image.visible=not not hasArt
         if hasArt then
             if image.url~=action.icon then image.url=action.icon end
-            local size=math.min(26,h-8)
+            local size=math.min(22,h-8)
             image:SetSize(size,size)
             image:SetXY(left,math.floor((h-size)/2))
             left=left+size+4

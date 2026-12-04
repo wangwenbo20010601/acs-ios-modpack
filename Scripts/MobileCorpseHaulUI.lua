@@ -1,11 +1,3 @@
-local function addAction(thing, ...)
-    return (GameMain.ACSAddAction or thing.AddBtnData)(thing, ...)
-end
-
-local function removeAction(thing, ...)
-    return (GameMain.ACSRemoveAction or thing.RemoveBtnData)(thing, ...)
-end
-
 local ui = GameMain:GetMod("ACSCorpseHaulUI")
 local title = "自动搬运尸体"
 local kinds = {{"all","全部尸体"}, {"human","仅人类遗体"}, {"animal","仅动物和妖兽尸体"}}
@@ -127,11 +119,8 @@ end
 
 local function decorate(_,n)
     if not n or not n.IsValid then return end
-    removeAction(n, title)
-    if n.map==homeMap() and n.Camp==g_emFightCamp.Player and n.IsSmartRace and not n.IsDeath then
-        addAction(n, title,"res/Sprs/ui/icon_hand","GameMain:GetMod('ACSCorpseHaulUI'):Open()",
-            "在地图上指定尸体集中地点，设置搬运范围或暂停。",nil)
-    end
+    local remove=GameMain.ACSRemoveAction or n.RemoveBtnData
+    remove(n,title)
 end
 
 function ui:OnEnter()

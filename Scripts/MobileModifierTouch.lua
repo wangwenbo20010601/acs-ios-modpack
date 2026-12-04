@@ -240,6 +240,14 @@ npcHome=function(s,note)
             end,back)
         end}
     end
+    if n.IsPlayerThing and n.ElixirFesistance then
+        rows[#rows+1]={"重置服药效果",function()
+            pick(s,"重置服药效果 · "..n:GetName().."\n移除可识别的服药状态，清零丹药耐药性。已经发生的疗伤、筑基和解锁无法回溯。",{
+                {"确认重置",function() npcHome(s,api():ResetMedicine(target(s))) end},
+                {"返回上级",back}
+            })
+        end}
+    end
     rows[#rows+1]={"快捷调整",function() quick(s) end}
     local origin=s.npcParent
     local function backToNpc() s.npc,s.npcParent=n,origin; npcHome(s) end

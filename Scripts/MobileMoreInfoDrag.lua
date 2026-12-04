@@ -5,6 +5,156 @@ local mod=GameMain:GetMod("MobileMoreInfoDrag")
 local running,view,nextCheck=false,nil,nil
 local saved
 
+local shorterDescription={
+    Item_Yao_BearPiMao=true,
+    Item_XuanTianShangDiPai=true,
+}
+local attributes={"神识","根骨","魅力","悟性","机缘"}
+local propertyNames={
+    DeepPracticeSpeedSpecialCoefficient="修炼速度",
+    MindStateBaseValue="心境基础值",
+    ComfyTMin="舒适温度下限",
+    ToleranceTMin="耐寒温度下限",
+    ComfyTMax="舒适温度上限",
+    ToleranceTMax="耐热温度上限",
+}
+
+local function number(value)
+    if type(value)=="number" then return value end
+    if value~=nil then return Lib.ToNumber(value) end
+end
+
+local function signed(value)
+    local text=string.format("%+.2f",value):gsub("0+$",""):gsub("%.$","")
+    return text
+end
+
+local function propertyLabel(key)
+    local name=propertyNames[key]
+    if name then
+        local temperature=key:find("TMin",1,true) or key:find("TMax",1,true)
+        return name,temperature and "[temperature]" or ""
+    end
+    local propertyMgr=CS.XiaWorld.PropertyMgr
+    local def=propertyMgr and propertyMgr.Instance:GetDef(key)
+    return def and def.DisplayName,def and def.DisplayValue or ""
+end
+
+local function modifierEffects(item)
+    local def=item.def
+    local equip=def.Item and def.Item.Equip
+    if not equip or item.IsFaBao then return end
+
+    local rows={}
+    local modMgr=CS.XiaWorld.ModifierMgr.Instance
+    local function modifier(key,scale)
+        if not key or key=="" then return end
+        local effect=modMgr:GetDef(key)
+        if not effect or effect.Name~=key or type(scale)~="number" then return end
+        local baseIndex=0
+        for field in ((effect.BaseFive or "")..","):gmatch("([^,]*),") do
+            baseIndex=baseIndex+1
+            local label,value=attributes[baseIndex],tonumber(field)
+            if label and value and value~=0 then
+                rows[#rows+1]=label.." "..signed(scale*value)
+            end
+        end
+
+        local props=effect.Properties
+        if not props then return end
+        local firstTemperature,secondTemperature
+        for i=0,number(props.Count)-1 do
+            local p=props[i]
+            local label,fmt=propertyLabel(p.Name)
+            if label then
+                local temp=fmt:find("[temperature]",1,true)
+                local percent=fmt:find("{0:P",1,true) or fmt:find("{0:p",1,true)
+                local function add(value,unit,isBase)
+                    value=number(value)
+                    if not value or value==0 then return end
+                    local shown=value*scale
+                    if unit=="%" then shown=shown*100 end
+                    rows[#rows+1]=label..(isBase and "基值 " or " ")..signed(shown)..unit
+                end
+                local unit=temp and "°C" or percent and "%" or ""
+                if def.Name=="Item_Yao_BearPiMao" and p.Name=="ComfyTMin" then
+                    firstTemperature=number(p.AddV)
+                elseif def.Name=="Item_Yao_BearPiMao" and p.Name=="ToleranceTMin" then
+                    secondTemperature=number(p.AddV)
+                else add(p.AddV,unit) end
+                add(p.AddP,"%")
+                add(p.BAddV,unit,true)
+                add(p.BAddP,"%",true)
+            end
+        end
+        if firstTemperature and firstTemperature==secondTemperature then
+            if firstTemperature~=0 then
+                rows[#rows+1]="舒适与耐寒下限 "..signed(firstTemperature*scale).."°C"
+            end
+        else
+            if firstTemperature and firstTemperature~=0 then
+                rows[#rows+1]="舒适温度下限 "..signed(firstTemperature*scale).."°C"
+            end
+            if secondTemperature and secondTemperature~=0 then
+                rows[#rows+1]="耐寒温度下限 "..signed(secondTemperature*scale).."°C"
+            end
+        end
+    end
+
+    local quality
+    local stuff=item.StuffDef
+    local material=stuff and stuff.Item and stuff.Item.BeMaterial
+    if equip.Modifier and equip.Modifier~="" or not material then
+        quality=number(item:GetQualityEquipValue(false))
+    end
+    -- EquipData.ToolModifier takes the main material coefficient in place of
+    -- the quality multiplier. EquipData.Modifier always takes the latter.
+    local scale=material and number(material.WorkSpeedCoefficientWhenBeMain) or quality
+    modifier(equip.ToolModifier,scale)
+    modifier(equip.Modifier,quality)
+    if #rows>0 then return "佩戴效果："..table.concat(rows," · "),shorterDescription[def.Name] end
+end
+
+local function restoreDescription(v)
+    local state=v.description
+    v.description=nil
+    if state and not state.field.isDisposed and state.field.text==state.painted then
+        state.field.text=state.original
+    end
+end
+
+local function paintDescription(v)
+    local ok,field,supplement,replace=pcall(function()
+        local desc=v.inner:GetChild("Desc")
+        local name=v.inner:GetChild("n3")
+        if not desc or not name then return end
+        local item
+        if v.hud then
+            -- The embedded mobile tip follows the map selection.
+            local game=world or WorldLua
+            item=game and game:GetSelectThing()
+        else
+            item=v.win.thing
+        end
+        if not item or not item.IsValid or not item.def.Item then return end
+        -- The engine can change map selection one frame before updating the
+        -- visible card. Match the rendered name before writing to the card.
+        local expected=item:GetName()
+        if not expected or expected=="" or not (name.text or ""):find(expected,1,true) then return end
+        local text,short=modifierEffects(item)
+        return desc,text,short
+    end)
+    if not ok or not field or not supplement then restoreDescription(v);return end
+    local state=v.description
+    if state and state.field~=field then restoreDescription(v);state=nil end
+    local current=field.text
+    local original=state and current==state.painted and state.original or current
+    local value=supplement
+    if not replace and original and original~="" then value=original.."\n\n"..value end
+    if current~=value then field.text=value end
+    v.description={field=field,original=original,painted=value}
+end
+
 local function showing(v)
     if not running or view~=v or v.win.isDisposed or v.win.onStage==false or v.pane.isDisposed
         or not v.pane.visible or v.inner.isDisposed or not v.inner.visible then return end
@@ -131,6 +281,7 @@ local function release()
     local v=view
     if not v then return end
     view=nil
+    restoreDescription(v)
     if not v.win.isDisposed then
         if v.reposition then v.win.onPositionChanged:Remove(v.reposition) end
     end
@@ -208,10 +359,14 @@ local function refresh()
     if view and (view.win~=w or view.pane~=pane or view.inner~=inner or not view.tab or view.tab.isDisposed) then release() end
     if not view then attach(w,pane,inner,hud,close)
     else layout(view);position(view,false) end
+    paintDescription(view)
 end
 
 function mod:OnEnter()
     running,nextCheck=true,nil
+    if xlua and xlua.private_accessible and CS.Wnd_TipPopPanel then
+        pcall(xlua.private_accessible,CS.Wnd_TipPopPanel)
+    end
 end
 function mod:OnRender()
     if not running then return end
