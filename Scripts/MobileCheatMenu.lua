@@ -58,19 +58,21 @@ local function freeTile(map,key)
         if not ok or type(n)~="number" then return nil end
         key=n
     end
-    if map:KeyVaild(key) and not map:IsInDark(key,true) and not map.Things:GetItemAtGrid(key) then return key end
+    if key<=0 or key~=math.floor(key) then return nil end
+    local ok,free=pcall(function()
+        return map:KeyVaild(key) and not map:IsInDark(key,true) and not map.Things:GetItemAtGrid(key)
+            and map:GirdCanDrop(key,1,nil,false,nil)
+    end)
+    if ok and free then return key end
 end
 
-local function tileMode()
-    local logic=service("_LogicMode")
-    return logic and logic.pLogicMode and logic:GetMode("TableCtrl")
-end
 local function leavePicker()
     local task=pick
     pick=nil
-    local mode=task and tileMode()
-    if mode and mode.tbInfo==task.request then
-        CS.XiaWorld.UILogicMgr.Instance:ChangeMode(CS.XiaWorld.g_emUILogicMode.Select,nil,false)
+    if task and task.started and task.logic.pLogicMode and task.mode.tbInfo==task.request then
+        pcall(function()
+            CS.XiaWorld.UILogicMgr.Instance:ChangeMode(CS.XiaWorld.g_emUILogicMode.Select,nil,false)
+        end)
     end
 end
 
@@ -87,8 +89,8 @@ local function closeMenu(s)
     local lists=service("ACSMobileScrollMenu")
     if lists then lists:Close(s) end
     leavePicker()
-    if s.docked then window.window.modal=s.originalModal or false end
     if not window.window.isDisposed and window.window.isShowing then window:Hide() end
+    if s.docked and not window.window.isDisposed then window.window.modal=s.originalModal end
 end
 
 local function backOne(s)
@@ -121,35 +123,34 @@ local function backOne(s)
     end
 end
 local function chooseTile(s)
-    local task={map=s.map, item=s.item, count=s.count, state=s, readyAt=now()+0.30}
-    pick=task
+    pick={map=s.map,item=s.item,count=s.count,state=s}
     go(s,"pickTile")
-    local ok=pcall(function()
-        task.request={
-            Self=task, KC="Walkable|InLight", HeadMsg="点地图上要放置物品的可通行空地",
-            Check=function(t,m,k)
-                if pick~=t or m~=t.map or m~=mapNow() or not ready(t) then return false end
-                return freeTile(m,k)~=nil
-            end,
-            Apply=function(t,m,k)
-                if pick~=t or not isCurrent(s) or m~=t.map or not ready(t) then return end
-                pick=nil
-                k=freeTile(m,k)
-                if not k then
-                    s.note="该格已变化，请重新选择空地。"
-                else produce(s,t.item,t.count,k) end
-                s.page="tileResult"
-                arm(s)
-                render()
+end
+
+local function enterPicker(task)
+    local logic=service("_LogicMode")
+    local mode=logic and logic:GetMode("TableCtrl")
+    if not mode or logic.pLogicMode then return false end
+    task.logic,task.mode=logic,mode
+    task.readyAt=now()+0.30
+    task.request={
+        Self=task,KC="Walkable|InLight",HeadMsg="点地图上要放置物品的可通行空地",
+        Check=function(t,m,k)
+            return pick==t and not t.key and m==t.map and isCurrent(t.state)
+                and ready(t) and freeTile(m,k)~=nil
+        end,
+        Apply=function(t,m,k)
+            -- The native click returns from Apply before tearing down TableCtrl.
+            if pick==t and not t.key and m==t.map and isCurrent(t.state) and ready(t) then
+                t.key=freeTile(m,k)
             end
-        }
+        end
+    }
+    local ok=pcall(function()
         world:EnterUILuaMode("TableCtrl",task.request)
     end)
-    if not ok then
-        pick=nil
-        go(s,"quantity")
-        s.note="未能打开地图选格。可以重选落点或放在出生点附近。"
-    end
+    task.started=not not logic.pLogicMode and mode.tbInfo==task.request
+    return ok and task.started
 end
 
 -- GRoot uses FairyGUI units. Unity reports the iPhone safe area in screen pixels.
@@ -176,12 +177,23 @@ local function windowBounds(root,docked)
     return math.floor(x+(w-width)/2),math.floor(y+(h-height)/2),math.floor(width),math.floor(height)
 end
 
+local function hideForLayout(w,s)
+    if not w.window.isShowing then return end
+    s.hidingForLayout=true
+    w:Hide()
+    s.hidingForLayout=nil
+end
+
 local function fitWindow(w,s)
     local root=CS.FairyGUI.GRoot.inst
     s.rootWidth,s.rootHeight=root.width,root.height
     local docked=s.page=="pickTile" or s.page=="tileResult"
-    if docked and not s.docked then s.originalModal=w.window.modal;w.window.modal=false
-    elseif not docked and s.docked then w.window.modal=s.originalModal or false end
+    if docked~=(s.docked==true) then
+        -- Reinsert the window after switching modality so FairyGUI recalculates the dimming layer.
+        hideForLayout(w,s)
+        if docked then s.originalModal=w.window.modal;w.window.modal=false
+        else w.window.modal=s.originalModal end
+    end
     s.docked=docked
     local x,y,width,height=windowBounds(root,docked)
     if s.width~=width or s.height~=height or s.x~=x or s.y~=y then
@@ -201,6 +213,7 @@ render=function()
     local s=session
     if not s or not window then return end
     revision=revision+1
+    if pick and not pick.started then return end
     local actions,lines={},{}
     s.actions=actions
     local function token(callback)
@@ -241,7 +254,8 @@ render=function()
             choose=function(row,q,y) dispatch(function() selectRow(row.source) end,q,y) end}
         if s.page=="items" then
             spec.iconDef=function(row)
-                return CS.XiaWorld.ThingMgr.Instance:GetDef(g_emThingType.Item,row.id,false)
+                local items=service("ACSCheatItems")
+                return items:Definition(row.id)
             end
         end
         s.showingList=true
@@ -378,6 +392,7 @@ render=function()
             s.note=message
             arm(s)
         end))
+        if s.item.dlc then row(escape("DLC　"..s.item.dlc)) end
         if s.item.hint then row(escape(s.item.hint)) end
         local presets={}
         for _,v in ipairs({1,10,100}) do
@@ -464,23 +479,6 @@ local function setupWindow()
         w=nil
     end
     w=w or simple:CreateWindow(windowKey)
-    function w:OnUpdate()
-        local s=session
-        if not s or s.showingList then return end
-        if pick and s.page=="pickTile" then
-            local mode=tileMode()
-            if not mode or mode.tbInfo~=pick.request then
-                pick=nil
-                go(s,"quantity")
-                render()
-                return
-            end
-        end
-        local root=CS.FairyGUI.GRoot.inst
-        if s.rootWidth~=root.width or s.rootHeight~=root.height then
-            render()
-        end
-    end
     function w:OnObjectEvent(kind,obj,ctx)
         local s=session
         if not s or not isCurrent(s) then return end
@@ -499,7 +497,7 @@ local function setupWindow()
         if isCurrent(s) then render() end
     end
     function w:OnHide()
-        if session and not session.showingList then closeMenu(session) end
+        if session and not session.showingList and not session.hidingForLayout then closeMenu(session) end
     end
     return w
 end
@@ -548,6 +546,38 @@ function menu:OnInit() register() end
 function menu:OnEnter()
     register()
     service("_Event"):RegisterEvent(g_emEvent.SelectNpc,decorate,self)
+end
+function menu:OnRender()
+    local s=session
+    if not s then return end
+    if not isCurrent(s) then closeMenu(s);return end
+    local task=pick
+    if task and not task.started then
+        hideForLayout(window,s)
+        if not enterPicker(task) then
+            leavePicker()
+            go(s,"quantity")
+            s.note="未能打开地图选格。可结束其他选点操作后重试。"
+        end
+        render()
+    elseif task and (not task.logic.pLogicMode or task.mode.tbInfo~=task.request) then
+        leavePicker()
+        if task.key and not task.logic.pLogicMode then
+            if freeTile(task.map,task.key) then
+                produce(s,task.item,task.count,task.key)
+            else
+                s.note="该格已被占用，请重新选择空地。"
+            end
+            s.page="tileResult"
+            arm(s)
+        else
+            go(s,"quantity")
+        end
+        render()
+    elseif not s.showingList then
+        local root=CS.FairyGUI.GRoot.inst
+        if s.rootWidth~=root.width or s.rootHeight~=root.height then render() end
+    end
 end
 function menu:OnLeave()
     if session then closeMenu(session) end

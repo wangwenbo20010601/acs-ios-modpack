@@ -89,6 +89,7 @@ local function available(item, map)
     assert(type(item.LockSelf) == "boolean" and type(item.IsInRemote) == "boolean", "无法读取物品锁定或收纳状态 LockSelf/IsInRemote")
     return bag <= 0 and hand <= 0 and not item.IsInRemote and not item.LockSelf
         and count > 0 and free == count and not lock.IsLocked
+        and (type(item.CheckCommandSingle) ~= "function" or not item:CheckCommandSingle("PutCarry", false))
 end
 
 local function stackable(item)
@@ -139,6 +140,10 @@ local function canDivide(item)
         or (perishable(item) and numberField(item, "Hp") > 0)
 end
 
+local function near(actual, requested)
+    return math.abs(actual - requested) <= math.max(0.0001, math.abs(requested) * 0.000001)
+end
+
 local function copyNumber(item, field, value)
     -- Hp and RotStartDay have nonpublic native setters.
     if xlua and type(xlua.access) == "function" then
@@ -148,18 +153,85 @@ local function copyNumber(item, field, value)
     end
     local actual, requested = numberField(item, field), numberValue(value, field)
     -- Cross-recipe condition can be fractional; the native Hp setter is a float.
-    assert(actual == requested or (field == "Hp" and math.abs(actual-requested) <= math.abs(requested)*0.000001),
+    assert(actual == requested or ((field == "Hp" or field == "LingV" or field == "RotStartDay")
+        and near(actual, requested)),
         "无法写入 "..field)
+end
+
+local function spaceAt(map, key)
+    local kind = CS.XiaWorld.g_emThingType.Space
+    if kind then return map.Things:GetThingAtGrid(key, kind) end
+end
+
+local function storageSpace(space)
+    local area = space and space.ParentArea
+    return area and area.def and numberField(area.def, "IsStorage") > 0
+end
+
+-- The native ground drop and warehouse entry update map indexes, effects,
+-- ownership and reservations. Use the native entry point for the destination.
+local function place(piece, map, key, space)
+    local ok, why
+    if storageSpace(space) then
+        ok, why = pcall(space.PutInThing, space, piece, false)
+        assert(space.CurThing == piece and piece.SpaceThing == space
+            and numberValue(space.Lock:GetOwerCout(numberField(piece, "ID")), "仓格预约数量") == numberField(piece, "Count"),
+            ok and "仓库未登记物品" or why)
+    else
+        ok, why = pcall(map.DropItem, map, piece, key, false, false, false, false, 0, false, false, nil)
+    end
+    assert(onGround(piece, map) and numberField(piece, "Key") == key, ok and "未能在指定格放下物品" or why)
 end
 
 local function restore(piece, map, origin)
     if not piece or not piece.IsValid or piece.AtG then return end
     if not itemAt(map, origin) then
-        piece:SetPostion(origin, false, true, true, true)
+        place(piece, map, origin, spaceAt(map, origin))
     else
         -- The unsplit remainder occupies the origin. Put the fragment on nearby free ground.
         map:DropItem(piece, origin, false, false, true, false, 0, true, false, nil)
     end
+end
+
+local function privateValue(item, field)
+    if xlua and type(xlua.access) == "function" then
+        local ok, value = pcall(xlua.access, item, field)
+        if ok and value ~= nil then return value end
+    end
+    local ok, value = pcall(function()
+        local flags = CS.System.Reflection.BindingFlags.__CastFrom(36) -- Instance | NonPublic
+        return typeof(CS.XiaWorld.Thing):GetField(field, flags):GetValue(item)
+    end)
+    if ok then return value end
+end
+
+local function captureLingEffect(item)
+    local ling = item.def.Ling
+    if ling and numberField(ling, "AddionLing") ~= 0 then
+        return privateValue(item, "m_cLingAddSource")
+    end
+end
+
+local function clearDonorEffects(map, aura, view)
+    -- Only dispose this item's gathering effect and its own UI indicators.
+    -- The environment's coarse qi grid has no item IDs and can include natural sources.
+    if aura then pcall(function() map.Effect:RemoveEffectSource(aura) end) end
+    if view then
+        pcall(function() view:HideItemRay() end)
+        pcall(function()
+            if view.ViewHelper then view.ViewHelper:CloseShowFengshui() end
+        end)
+    end
+end
+
+local function setLing(item, value)
+    local current = numberField(item, "LingV")
+    if near(current, value) then return true end
+    pcall(item.AddLing, item, value - current, 0)
+    if near(numberField(item, "LingV"), value) then return true end
+    -- AddLing may clamp or reject changes because of temporary item flags.
+    -- Keep the higher value without changing those flags or ground qi.
+    return pcall(copyNumber, item, "LingV", value)
 end
 
 -- Use the same native count, ling and disposal operations as Map.DropItem,
@@ -168,37 +240,32 @@ local function credit(target, piece, count, manager, keepHigher)
     local before = numberField(target, "Count")
     local original = numberField(target, "LingV")
     local incoming = numberField(piece, "LingV")
-    local desired = original + incoming
-    if keepHigher then
-        desired = math.max(original / before, incoming / count) * (before + count)
-    end
-    -- Ordinary item capacity is defined independently of Count. Resolve the
-    -- optional bridge value before changing the recipient.
+    local desired = keepHigher and math.max(original, incoming) or original + incoming
+    -- Item MaxLing can be independent of Count and can differ across recipes.
     local cap = target.MaxLing
-    if cap ~= nil then desired = math.min(desired, numberValue(cap, "MaxLing")) end
+    if cap ~= nil then desired = math.max(original, math.min(desired, numberValue(cap, "MaxLing"))) end
     local _, why = pcall(target.ChangeCount, target, before + count, false)
     if numberField(target, "Count") ~= before + count then error(why or "目标堆数量未增加") end
     -- An event listener may throw after ChangeCount has applied the change.
     -- Carry on exactly once if its postcondition holds.
-    local oldEnergy = numberField(target, "LingV")
-    local added, reason = pcall(target.AddLing, target, desired - oldEnergy, 0)
-    local actual = numberField(target, "LingV")
-    if math.abs(actual - desired) > math.max(0.0001, math.abs(desired) * 0.000001) then
-        if actual ~= original then pcall(target.AddLing, target, original - actual, 0) end
+    local added, reason = setLing(target, desired)
+    if not added then
+        setLing(target, original)
         pcall(target.ChangeCount, target, before, false)
         error(not added and reason or "目标堆无法写入所需灵气")
     end
-    manager:RemoveThing(piece, false, false)
+    manager:RemoveThing(piece, true, false)
     assert(not piece.IsValid or manager:FindThingByID(numberField(piece, "ID")) ~= piece, "来源物品仍存在")
 end
 
-local function transfer(map, source, count, key, target)
+local function transfer(map, source, count, key, target, space)
     -- Resolve required bridge methods before picking up or splitting the donor.
     local origin = numberField(source, "Key")
     local before = target and numberField(target, "Count")
     local whole = count == numberField(source, "Count")
-    assert(type(source.SetPostion) == "function", "缺少放置接口 SetPostion")
     local manager = CS.XiaWorld.ThingMgr.Instance
+    local aura = target and whole and captureLingEffect(source)
+    local view = target and whole and source.View
     if target then
         assert(type(target.ChangeCount) == "function" and type(target.AddLing) == "function"
             and type(manager.RemoveThing) == "function", "缺少定向合堆接口")
@@ -249,11 +316,13 @@ local function transfer(map, source, count, key, target)
                 and numberField(target, "Count") == before, "目标堆已变动")
             credit(target, piece, count, manager, true)
         else
-            piece:SetPostion(key, false, true, true, true)
-            assert(onGround(piece, map) and numberField(piece, "Key") == key)
+            place(piece, map, key, space)
         end
     end)
-    if ok then return true end
+    if ok then
+        clearDonorEffects(map, aura, view)
+        return true
+    end
     -- A native callback can report an error after it has already consumed a piece.
     -- Never replay a transfer or restore an item whose units are now in the target.
     if target and numberField(target, "Count") == before + count then
@@ -261,11 +330,12 @@ local function transfer(map, source, count, key, target)
         if piece and piece.IsValid and manager:FindThingByID(numberField(piece, "ID")) == piece then
             if piece.AtG or numberField(piece, "Count") ~= count then return false, "目标已收到物品，但来源状态不明，请核对两堆数量" end
             -- The original recipient already holds these units. Finish only the pending disposal.
-            manager:RemoveThing(piece, false, false)
+            manager:RemoveThing(piece, true, false)
             if piece.IsValid and manager:FindThingByID(numberField(piece, "ID")) == piece then
                 return false, "目标已收到物品，原堆未能销毁，请核对数量。"
             end
         end
+        clearDonorEffects(map, aura, view)
         return true
     end
     if target and numberField(target, "Count") ~= before then
@@ -284,7 +354,7 @@ local function transfer(map, source, count, key, target)
         if numberField(source, "Count") == sourceCount then
             local manager = CS.XiaWorld.ThingMgr.Instance
             if piece.IsValid and not piece.AtG and manager:FindThingByID(numberField(piece, "ID")) == piece then
-                manager:RemoveThing(piece, false, false)
+                manager:RemoveThing(piece, true, false)
             end
             return false, err
         end
@@ -322,26 +392,39 @@ local function matchingIds(map, name)
     return snapshot
 end
 
+local function stackRoom(item)
+    local limit = numberField(item.def, "MaxStack")
+    local room = limit - numberField(item, "Count")
+    local space = item.SpaceThing
+    if storageSpace(space) then
+        assert(space.CurThing == item and space.Lock, "该仓位没有登记所选物品")
+        room = math.min(room, numberField(space.Lock, "FreeCount"))
+    end
+    return room
+end
+
 local function merge(target, map, selectedIds, job)
     local snapshot = selectedIds or matchingIds(map, target.def.Name)
     local moved, stacks = 0, 0
     local aging = perishable(target)
     local dung = target.def.Name == "Item_Shit"
     local key = numberField(target, "Key")
+    if map.Things:GetThingAtGrid(key, CS.XiaWorld.g_emThingType.Building) then
+        return "请选未放在建筑上的目标物品堆。"
+    end
     for index = 1, #snapshot do
         if job then job.step() end
         local id = snapshot[index]
         if not available(target, map) or numberField(target, "Key") ~= key then
             return "目标堆已离开所选格或被占用，已合入 "..moved.." 个，操作已停止。"
         end
-        local room = numberField(target.def, "MaxStack") - numberField(target, "Count")
+        local room = stackRoom(target)
         if room <= 0 then break end
         local item = groundItem(CS.XiaWorld.ThingMgr.Instance:FindThingByID(id), map)
         if available(item, map) and compatible(item, target)
             and not map.Things:GetThingAtGrid(numberField(item, "Key"), CS.XiaWorld.g_emThingType.Building) then
             local count = math.min(room, numberField(item, "Count"))
-            if (count == numberField(item, "Count") or canDivide(item))
-                and map:GirdCanDrop(key, count, target.def, false, nil) then
+            if count == numberField(item, "Count") or canDivide(item) then
                 local before = numberField(target, "Count")
                 -- RotStartDay counts down in simulation seconds. A nonpositive value
                 -- means decay has begun. The anchor inherits the worse of both fields.
@@ -380,10 +463,10 @@ local function merge(target, map, selectedIds, job)
             end
         end
     end
-    if moved == 0 and numberField(target, "Count") < numberField(target.def, "MaxStack") then
+    if moved == 0 and stackRoom(target) > 0 then
         local requirements = meals[target.def.Name] and "可堆叠、未占用的普通成品饭食"
             or (aging and "同种、同主料、同品阶品质且空闲" or "同种、同主料、同品阶品质、同耐久且空闲")
-        return "没有可合并的物品。需要另一堆"..requirements.."的地面物品。"
+        return "没有可合并的物品。需要另一堆"..requirements.."的地面物品。灵气不同可以合并。"
     end
     local location = "所选物品原格"
     local ok, coords = pcall(function()
@@ -392,7 +475,7 @@ local function merge(target, map, selectedIds, job)
     end)
     if ok then location = location.."（"..coords.."）" end
     local result = location.."从 "..stacks.." 堆合入 "..moved.." 个，当前 "..numberField(target, "Count").." / "..numberField(target.def, "MaxStack").."。"
-    if numberField(target, "Count") >= numberField(target.def, "MaxStack") then result = result.." 目标堆已满。" end
+    if stackRoom(target) <= 0 then result = result.." 目标堆已满。" end
     if aging then
         result = result..string.format(" 耐久 %.1f，保鲜以较早到期的一堆为准。合并后总灵气 %.2f。", numberField(target, "Hp"), numberField(target, "LingV"))
     end
@@ -419,12 +502,11 @@ end
 
 local function beginMerge(ids, map, target)
     local key = numberField(target, "Key")
-    if not available(target, map) or not stackable(target)
-        or not map:GirdCanDrop(key, 1, target.def, false, nil) then
+    if not available(target, map) or not stackable(target) then
         notify("所选目标堆不可用或已满，其余物品留在原处。")
         return
     end
-    if numberField(target, "Count") >= numberField(target.def, "MaxStack") then
+    if stackRoom(target) <= 0 then
         notify("所选目标堆已满，其余物品留在原处。")
         return
     end
@@ -498,21 +580,61 @@ local function destination(action, map, key)
         return false, "原物品已被搬走或占用。"
     end
     if action.split and (numberField(action.item, "Count") < 2 or not canDivide(action.item)) then return false, "当前这堆无法拆分。" end
-    if not validKey(map, key) or map:IsInDark(key, true) or itemAt(map, key)
-        or not map:GirdCanDrop(key, action.split and 1 or numberField(action.item, "Count"), action.item.def, false, nil) then
+    key = numberValue(key, "目标格")
+    local count = action.split and 1 or numberField(action.item, "Count")
+    if key == action.origin or not validKey(map, key) or map:IsInDark(key, true)
+        or not map:GirdCanDrop(key, count, action.item.def, false, nil) then
         return false, "请点击另一处可放置物品的空地。"
     end
-    return true
+    local space = spaceAt(map, key)
+    local occupant = itemAt(map, key)
+    if storageSpace(space) then
+        if not space.IsValid or space.CurThing ~= occupant or not space.Lock or numberField(space.Lock, "FreeCount") < count
+            or (not occupant and numberField(space.Lock, "LockCount") > 0) then
+            return false, "该仓位已经占用，或没有足够的容量。"
+        end
+        local area = space.ParentArea
+        if type(area.CheckItemVaild) == "function" and not area:CheckItemVaild(action.item) then
+            return false, "仓库当前筛选不接收这种物品。"
+        end
+        if occupant and (action.split or occupant.def.Name ~= action.item.def.Name
+            or not available(occupant, map) or not compatible(action.item, occupant)) then
+            return false, "请选择空仓位或同种且可继续堆叠的仓位。"
+        end
+    elseif occupant then
+        return false, "请点击另一处可放置物品的空地。"
+    end
+    return true, nil, space
+end
+
+local function orderWarehouseMove(item, space)
+    local cast = CS.XLua and CS.XLua.Cast
+    assert(cast and cast.Int32, "当前版本无法创建原生搬运任务")
+    local target = numberField(space, "ID")
+    local count = numberField(item, "Count")
+    -- PutCarry is selected before the generic Carry command. Once assigned,
+    -- the worker locks both endpoints and runs the native pickup/putdown job.
+    local ok, command = pcall(item.AddCommand, item, "PutCarry", cast.Int32(count), space)
+    command = ok and command or item:CheckCommandSingle("PutCarry", false)
+    assert(command and numberField(command, "TargetID") == target
+        and numberField(command, "TotalCount") == count, "游戏未登记指定仓位的搬运任务")
+    return "已安排搬运 "..count.." 个物品到指定仓位，等待开启搬运工作的弟子处理。"
 end
 
 local function apply(action, map, key)
-    local ok, valid, why = pcall(destination, action, map, key)
+    local ok, valid, why, space = pcall(destination, action, map, key)
     if not ok or not valid then
         if pending == action then notify(ok and why or failure("检查目标格", valid)) end
         return
     end
     pending = nil
-    local called, done, err = pcall(transfer, map, action.item, action.split and 1 or numberField(action.item, "Count"), key)
+    if not action.split and storageSpace(space) then
+        local called, message = pcall(orderWarehouseMove, action.item, space)
+        notify(called and message or failure("安排搬运", message))
+        return
+    end
+    local called, done, err = pcall(transfer, map, action.item,
+        action.split and 1 or numberField(action.item, "Count"), numberValue(key, "目标格"), nil, space)
     if not called or not done then notify(failure("放置物品", called and err or done)) end
 end
 
@@ -544,7 +666,7 @@ function mod:Run(kind, item, buttonSession)
         if kind == "merge" then
             stage = "检查堆叠属性"
             if not stackable(item) then return "该物品不能堆叠。" end
-            if numberField(item, "Count") >= numberField(item.def, "MaxStack") then return "选中的目标堆已经满了。" end
+            if stackRoom(item) <= 0 then return "选中的目标堆已经满了。" end
             stage = "查找和合并同类物品"
             return merge(item, map)
         end
@@ -557,7 +679,7 @@ function mod:Run(kind, item, buttonSession)
         local action = {item = item, map = map, origin = numberField(item, "Key"), split = split}
         pending = action
         world:EnterUILuaMode("TableCtrl", {
-            KC = "Walkable|InLight", HeadMsg = split and "点击空地放下一个物品" or "点击空地移动整堆",
+            KC = "Walkable|InLight", HeadMsg = split and "点空格放下拆出的物品" or "点仓位安排搬运，点空地放下整堆",
             Self = action, Check = function(...)
                 local checked, result, why = pcall(destination, ...)
                 if not checked then return false, failure("检查目标格", result) end
@@ -575,7 +697,7 @@ function mod:SelectedAction(kind) self:Run(kind) end
 function mod:Choose(item, split) self:Run(split and "split" or "move", item) end
 
 local buttons = {
-    {"移动物品", "move", "点可放置的空格，整堆移到那里。"},
+    {"移动物品", "move", "点仓位安排弟子搬运整堆，点空地按原生规则放下。"},
     {"拆分一个", "split", "点空格，从这堆分出一个。"},
     {"合并同类", "merge", "合入所选堆直到堆满；普通成品饭食可跨菜品，按目标菜名与食用效果合并。"}
 }

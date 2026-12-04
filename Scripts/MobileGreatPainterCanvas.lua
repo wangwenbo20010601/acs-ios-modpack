@@ -1,8 +1,20 @@
 local canvas = GameMain:GetMod("ACSGreatPainterCanvas")
 local active, view, nextCheck
 local function message(t) world:ShowMsgBox(t, "超级符师") end
+local function field(w,name,...)
+    if xlua and xlua.access then return xlua.access(w,name,...) end
+    if select("#",...)==0 then return w[name] end
+    w[name]=...
+end
+
+local function child(v,name)
+    if v.pane.GetChild then return v.pane:GetChild(name) end
+    local ui=v.window.UIInfo
+    return ui and ui["m_"..name]
+end
 local function valid(v)
-    return active and view==v and v.window.isShowing and not v.window.willhide and v.window.contentPane==v.pane
+    return active and view==v and not v.settling and v.window.isShowing
+        and not v.window.willhide and v.window.contentPane==v.pane
 end
 local function release()
     local v=view
@@ -27,12 +39,9 @@ local function guarded(v,f)
     end
 end
 
-local function inBreakthrough(w)
-    return w.UIInfo.m_Mode.selectedIndex==2 and w.BrokenCallBack~=nil
-end
 local function chosen(v)
-    if v.window.fakeFu then return v.watermark end
-    return v.window.SelectName
+    if field(v.window,"fakeFu") then return v.watermark end
+    return field(v.window,"SelectName")
 end
 local function choose(v,caption,labels,apply)
     local choice={}
@@ -46,42 +55,69 @@ local function choose(v,caption,labels,apply)
         end
     end))
 end
+local function finish(v,id,power,forceUntemplated)
+    local w=v.window
+    local key=power and "BrokenCallBack" or "CallBack"
+    local callback=assert(field(w,key),"本次画符已经结束。")
+    local deferred=field(w,"waithide")
+    assert(type(deferred)=="boolean","无法读取画符窗口状态。")
+    local mouse=deferred and CS.MapRender.Instance.MousePainter
+    assert(deferred and mouse or not deferred and w.Hide,"无法关闭画符窗口。")
+    local fake=field(w,"fakeFu")==true
+    -- OnHide cancels a still-pending breakthrough. Consume the callback
+    -- first and leave all item production and material costs to the game.
+    field(w,key,nil)
+    assert(field(w,key)==nil,"无法接管本次画符结算。")
+    v.settling=true
+    local ok,err=pcall(function()
+        if power then callback(id,1,power,forceUntemplated or fake)
+        else callback(id,1,nil,fake) end
+    end)
+    if deferred then w.willhide=true;mouse.enabled=false else w:Hide() end
+    if not ok then error("原生画符结算返回错误："..tostring(err),0) end
+end
+local function selectedSpell(v)
+    local id=chosen(v)
+    if id and id~="" then return id end
+    message("请先选一张符。画伪符时请先选水印。")
+end
+local function perfect(v)
+    local id=selectedSpell(v)
+    if not id then return end
+    local w=v.window
+    if field(w,"BrokenCallBack") then
+        local power=Lib.ToNumber(field(w,"selectpower") or 1)
+        finish(v,id,power)
+    else
+        finish(v,id)
+    end
+end
 local function quick(v)
     local w=v.window
-    if not inBreakthrough(w) then message("请在符修突破的本命符画面操作。");return end
-    local id=chosen(v)
-    if not id or id=="" then message("请先选一张本命符，或为伪符选一个水印。");return end
-    local cb=w.BrokenCallBack
-    local who=w.npc
+    local id=selectedSpell(v)
+    if not id then return end
+    local cb=field(w,"BrokenCallBack")
+    local who=field(w,"npc")
     local labels={}
     for i=1,12 do labels[i]=i.." 倍" end
     choose(v,"选择本命符画符倍率",labels,function(power)
-        if not inBreakthrough(w) or w.BrokenCallBack~=cb or w.npc~=who or chosen(v)~=id then
+        if not cb or field(w,"BrokenCallBack")~=cb or field(w,"npc")~=who or chosen(v)~=id then
             message("画符目标已改变，请重新选择。");return
         end
-        -- Consume this one-shot callback before invoking it. Native OnHide
-        -- otherwise treats a non-null callback as an abandoned breakthrough.
-        local deferred=w.waithide
-        assert(type(deferred)=="boolean","无法读取本命符窗口状态")
-        local mouse=deferred and CS.MapRender.Instance.MousePainter
-        local hide=w.Hide
-        assert(deferred and mouse or type(hide)=="function","无法关闭本命符窗口")
-        w.BrokenCallBack=nil
-        assert(w.BrokenCallBack==nil,"无法接管本次画符结算")
-        local ok,err=pcall(function() cb(id,1,power,true) end)
-        if deferred then w.willhide=true;mouse.enabled=false else w:Hide() end
-        if not ok then error("原生画符结算返回错误："..tostring(err),0) end
+        finish(v,id,power,true)
     end)
 end
 local function watermark(v)
-    if not v.window.fakeFu then message("请先在画符列表选空白伪符。");return end
+    if not field(v.window,"fakeFu") then message("请先在画符列表选空白伪符。");return end
     local spells=GameMain:GetMod("ACSGreatPainter"):Spells()
     local labels={"清除水印"}
     for _,s in ipairs(spells) do labels[#labels+1]=s.name end
-    local actor,session=v.window.npc,v.window.CallBack or v.window.BrokenCallBack
+    local actor=field(v.window,"npc")
+    local session=field(v.window,"CallBack") or field(v.window,"BrokenCallBack")
     choose(v,"伪符水印",labels,function(i)
         local w=v.window
-        if not w.fakeFu or w.npc~=actor or (w.CallBack or w.BrokenCallBack)~=session then return end
+        if not field(w,"fakeFu") or field(w,"npc")~=actor
+            or (field(w,"CallBack") or field(w,"BrokenCallBack"))~=session then return end
         local s=spells[i-1]
         local tex
         if s then
@@ -149,32 +185,53 @@ local function button(v,key,title,action)
     if not b then
         if ok and obj then obj:Dispose() end
         b=assert(UIPackage.CreateObject("Jai_HotkeyAdapter","OpenButton"),"未能创建画符工具按钮")
-        b:GetChild("icon").visible=false
         v.fallback[b]=true
     end
     b.name="ACSPainter_"..key
     b.title=title
     v.buttons[key]=b
     v.pane:AddChild(b)
-    b.onClick:Add(guarded(v,function() action(v,true) end))
+    local icon=b.GetChild and b:GetChild("icon")
+    if icon then icon.visible=false end
+    b.onClick:Add(guarded(v,function(ctx)
+        if ctx then ctx:StopPropagation() end
+        action(v,true)
+    end))
 end
 local function attach(v)
-    button(v,"quick","快速画符+",quick)
+    button(v,"perfect","一键画符 100%",perfect)
+    button(v,"quick","本命符倍率",quick)
     button(v,"watermark","伪符水印",watermark)
     button(v,"predict","预测品质",predict)
-    local ui=v.window.UIInfo
-    if ui.m_n54 then listen(v,ui.m_n54.onTouchEnd,function() if valid(v) then v.dirty=true end end) end
-    if ui.m_n25 then listen(v,ui.m_n25.onClickItem,function()
-        if valid(v) then v.dirty=true end
-    end) end
-    if ui.m_n51 then listen(v,ui.m_n51.onClick,function() if valid(v) then v.dirty=true end end) end
+    local brush,picker=child(v,"n54"),child(v,"n25")
+    if brush then listen(v,brush.onTouchEnd,function() if valid(v) then v.dirty=true end end) end
+    if picker then listen(v,picker.onClickItem,function() if valid(v) then v.dirty=true end end) end
     listen(v,v.pane.onRemovedFromStage,function() if view==v then release() end end)
 end
 local function layout(v)
     local w=v.window
     local keys={"predict","watermark","quick"}
-    v.buttons.quick.visible=inBreakthrough(w)
-    v.buttons.watermark.visible=w.fakeFu==true
+    local breakthrough=field(w,"BrokenCallBack")~=nil
+    v.buttons.quick.visible=breakthrough
+    v.buttons.watermark.visible=field(w,"fakeFu")==true
+    local perfectButton=v.buttons.perfect
+    perfectButton.visible=breakthrough or field(w,"CallBack")~=nil
+    -- Above the native spell list, outside its touch/scroll region.
+    if perfectButton.visible then
+        local picker=child(v,"n25")
+        local width=math.max(1,math.min(150,v.pane.width-12))
+        local pickerX=picker and picker.x or v.pane.width-width-8
+        local x=math.max(0,math.min(v.pane.width-width-6,pickerX))
+        local y=math.max(0,(picker and picker.y or 38)-35)
+        if perfectButton.width~=width or perfectButton.height~=32 then
+            perfectButton:SetSize(width,32)
+            if v.fallback[perfectButton] then
+                perfectButton:GetChild("background"):SetSize(width,32)
+                perfectButton:GetChild("title"):SetSize(width,32)
+            end
+        end
+        if perfectButton.x~=x or perfectButton.y~=y then perfectButton:SetXY(x,y) end
+    end
     if GameMain.ACSPanelButton then
         local i=0
         for _,key in ipairs(keys) do
@@ -199,7 +256,7 @@ local function layout(v)
 end
 local function refresh()
     local w=CS.Wnd_FuPatinter and CS.Wnd_FuPatinter.Instance
-    if not w or not w.isShowing or w.willhide or w.drawSave or not w.contentPane or not w.UIInfo then release();return end
+    if not w or not w.isShowing or w.willhide or not w.contentPane or field(w,"drawSave")==true then release();return end
     if not view or view.window~=w or view.pane~=w.contentPane then
         release()
         view={window=w,pane=w.contentPane,buttons={},events={},fallback={}}
@@ -207,7 +264,7 @@ local function refresh()
         if not ok then release();error(err,0) end
     end
     local v=view
-    if v.watermark and (not w.fakeFu or v.material:GetTexture("_Temp")~=v.markTexture) then
+    if v.watermark and (not field(w,"fakeFu") or v.material:GetTexture("_Temp")~=v.markTexture) then
         v.watermark,v.markTexture,v.material=nil,nil,nil
         v.buttons.watermark.title="伪符水印"
     end

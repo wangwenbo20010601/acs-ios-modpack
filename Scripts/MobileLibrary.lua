@@ -129,13 +129,18 @@ function library:OnLeave()
 end
 
 -- Use the live template and modifier, including definitions supplied by mods.
+local function increasesQi(value)
+    return value~=nil and (n(value) or 0)>0
+end
+
 local function positive(modifier)
     if not modifier or modifier=="" then return false end
     local def=CS.XiaWorld.ModifierMgr.Instance:GetDef(modifier)
     if not def or def.Name~=modifier then return false end
     local hit=false
     each(def.Properties,function(p)
-        if p.Name=="NpcLingMaxValue" and (n(p.AddV)>0 or n(p.AddP)>0 or n(p.BAddV)>0 or n(p.BAddP)>0) then hit=true end
+        if p.Name=="NpcLingMaxValue" and (increasesQi(p.AddV) or increasesQi(p.AddP)
+            or increasesQi(p.BAddV) or increasesQi(p.BAddP)) then hit=true end
     end)
     return hit
 end
@@ -148,7 +153,7 @@ function library:MaxLingBooks()
         local id=it.Current
         local data=e.EsotericaMgr.Instance:GetSysEsoterica(id,false)
         local def=data and e.EsotericaMgr.Instance:GetEsotericaTemplate(data.TID)
-        if def and ((not def.IsSysEsoterica and def.Kind==e.g_emEsotericaUnitKind.Property and def.PName=="NpcLingMaxValue" and n(data.Value)>0)
+        if def and ((not def.IsSysEsoterica and def.Kind==e.g_emEsotericaUnitKind.Property and def.PName=="NpcLingMaxValue" and increasesQi(data.Value))
             or positive(def.Modifier)) then ids[#ids+1]=id end
     end
     table.sort(ids)

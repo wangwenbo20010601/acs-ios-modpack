@@ -146,7 +146,7 @@ function mod:Open()
     local w=GameMain:GetMod("Windows"):GetWindow("ModListWindow")
     if w and w.window and w.window.isShowing then w:Hide() end
     local function people(query,page)
-        s.browse("地图探索 · 选择弟子",mod:People(map),function(row,q,p)
+        s.browse("历练管理 · 选择弟子",mod:People(map),function(row,q,p)
             local n=row.npc
             local function detail(note)
                 identity(map,n)
@@ -188,7 +188,7 @@ function mod:Open()
 end
 local function register()
     local connector=GameMain:GetMod("Jai_HotkeyAdapter",true)
-    if connector and connector.register then connector:register("地图工具","地图探索",function() mod:Open() end) end
+    if connector and connector.register then connector:register("地图工具","历练管理（地图探索）",function() mod:Open() end) end
 end
 function mod:OnInit() register() end
 function mod:OnEnter() register() end

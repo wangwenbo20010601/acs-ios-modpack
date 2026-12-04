@@ -8,8 +8,8 @@ end
 
 local hunt = GameMain:GetMod("ACSWildHunt")
 local title = "一键击杀小动物"
-local wild = {Rabbit=true, Chicken=true, Wolf=true, Snake=true, Boar=true, Bear=true,
-    Turtle=true, Frog=true, Cat=true, Cattle=true, Tiger=true, Panda=true}
+local protected = {Lushu=true, Fei=true}
+local allTargets
 local queue, active, finished = {}, nil, false
 local owner, jobId, cmdId, cmdName, adopted, legacyTarget, stopping
 local tickTime, scanTime, dirty, scanWarning, entered = 0, 0, true, false, false
@@ -31,7 +31,46 @@ end
 local function wildlife(n, map)
     return n and n.IsValid and n.map == map and n.ThingType == g_emThingType.Npc
         and n.CanBeHunting and not n.IsDeath and not n.BrAnimalData and not n.IsLingShou
-        and n.Camp == g_emFightCamp.None and not n.IsPuppet and wild[n.RaceDefName]
+        and n.Camp == g_emFightCamp.None and not n.IsPuppet
+        and n.Race and n.Race.RaceType == CS.XiaWorld.g_emNpcRaceType.Animal
+        and not protected[n.RaceDefName]
+end
+local function npcs(map)
+    -- The map list also sees newly spawned creatures before global lists are refreshed.
+    local things = map.Things
+    if things and things.GetNpcsLua then return things:GetNpcsLua(nil) end
+    return manager():GetThingList(g_emThingType.Npc)
+end
+local function findNpc(map,id)
+    local npc=manager():FindThingByID(id)
+    if npc and npc.IsValid and npc.map==map then return npc end
+    local things=map.Things
+    return things and things.GetNpcByID and things:GetNpcByID(id)
+end
+local function refill(worker, map, list)
+    local order, seen = {}, {}
+    local origin = worker.Pos
+    for _, id in ipairs(queue) do seen[id] = true end
+    if not list then return 0 end
+    for i=0,number(list.Count)-1 do
+        local n = list[i]
+        if wildlife(n, map) then
+            local id = number(n.ID)
+            if id ~= active and not seen[id] then
+                local p = n.Pos
+                local dx, dz = number(p.x)-number(origin.x), number(p.z)-number(origin.z)
+                order[#order+1] = {id=id, distance=dx*dx+dz*dz}
+                seen[id] = true
+            end
+        end
+    end
+    table.sort(order, function(a,b)
+        if a.distance == b.distance then return a.id > b.id end
+        return a.distance > b.distance
+    end)
+    -- Preserve jobs already waiting in this run. Fresh spawns go behind them.
+    for i=#order,1,-1 do table.insert(queue,1,order[i].id) end
+    return #order
 end
 local function cancelCommand(n, name)
     if n:CheckCommandSingle(name, false) then n:RemoveCommand(name) end
@@ -123,8 +162,9 @@ end
 local function endAssignment()
     local mgr = manager()
     if not mgr then return false end
-    local worker = owner and mgr:FindThingByID(owner)
-    local target = active and mgr:FindThingByID(active)
+    local map=currentMap()
+    local worker = map and owner and findNpc(map,owner)
+    local target = map and active and findNpc(map,active)
     while ownJob(worker) do
         local prev = worker.JobEngine.CurJob
         pcall(worker.JobEngine.InterruptJob,worker.JobEngine,"CancelHunt",false,false)
@@ -138,7 +178,7 @@ local function endAssignment()
     return releaseCommand(target)
 end
 local function stop(text)
-    queue, stopping = {}, true
+    queue, stopping, allTargets = {}, true, false
     local ok, done = pcall(endAssignment)
     if not ok or not done then
         if text then message("狩猎队列已停止，正在撤销当前工作。") end
@@ -181,13 +221,13 @@ local function assign(worker, target, action)
 end
 local function tick(map)
     if not owner then return end
-    local worker = manager():FindThingByID(owner)
+    local worker = findNpc(map,owner)
     if not worker or not worker.IsValid or worker.map ~= map or worker.IsDeath or worker.IsPuppet
         or (worker.Camp ~= g_emFightCamp.Player and worker.OCamp ~= g_emFightCamp.Player) then
         stop("指定弟子已离开或无法继续狩猎，本轮已结束。")
         return
     end
-    local n = active and manager():FindThingByID(active)
+    local n = active and findNpc(map,active)
     if active and finished then
         if n and n.IsValid and n.map == map then return end
         releaseCommand(nil)
@@ -196,8 +236,9 @@ local function tick(map)
         stop("当前目标已离开或遗体已消失，未收到所选弟子的屠宰完成通知。")
         return
     end
+    if not active and allTargets then refill(worker,map,npcs(map)) end
     while not active and #queue > 0 do
-        local candidate = manager():FindThingByID(table.remove(queue))
+        local candidate = findNpc(map,table.remove(queue))
         if wildlife(candidate, map) then n, active = candidate, number(candidate.ID) end
     end
     if not active then stop("本轮狩猎和屠宰已完成。"); return end
@@ -214,35 +255,61 @@ local function tick(map)
         assign(worker, n, "Hunting")
     end
 end
-function hunt:All(n)
+local function start(n, selection)
     local map = currentMap()
     if not hunter(n, map) then message("请先点选一名本门弟子。"); return end
     if owner then
-        if number(n.ID) == owner then stop("已取消本轮狩猎。")
-        else message("另一名弟子正在狩猎。点原弟子的狩猎按钮可取消本轮。") end
+        if not selection and number(n.ID) == owner then stop("已取消本轮狩猎。")
+        else message("已有狩猎安排。点原弟子的狩猎按钮可取消本轮。") end
         return
     end
-    local list = manager():GetThingList(g_emThingType.Npc)
-    local order = {}
-    local origin = n.Pos
-    for i=0,number(list.Count)-1 do
-        local target = list[i]
-        if wildlife(target, map) then
-            local p = target.Pos
-            local dx, dz = number(p.x)-number(origin.x), number(p.z)-number(origin.z)
-            order[#order+1] = {id=number(target.ID), distance=dx*dx+dz*dz}
-        end
-    end
-    if #order == 0 then message("没有可加入狩猎的普通野生动物。"); return end
-    table.sort(order, function(a,b)
-        if a.distance == b.distance then return a.id > b.id end
-        return a.distance > b.distance
-    end)
-    for i,row in ipairs(order) do queue[i] = row.id end
-    owner = number(n.ID)
+    local added = refill(n,map,selection or npcs(map))
+    if added == 0 then message("没有可加入狩猎的普通野生动物。"); return end
+    owner, allTargets = number(n.ID), not selection
     local ok, err = pcall(tick, map)
     if not ok then stop("狩猎指令失败："..tostring(err))
-    elseif owner then message("已为"..n:GetName().."安排 "..#order.." 只。该弟子逐只狩猎并屠宰，再点其按钮可取消。") end
+    elseif owner then message("已为"..n:GetName().."安排 "..added.." 只。该弟子逐只狩猎并屠宰，再点其狩猎按钮可取消。") end
+end
+function hunt:All(n) start(n) end
+function hunt:Batch(selection)
+    local map=currentMap()
+    if not map or not selection then return end
+    local choices, actors, targets = {}, {}, {Count=0}
+    for i=0,number(selection.Count)-1 do
+        if wildlife(selection[i],map) then
+            targets[targets.Count]=selection[i]
+            targets.Count=targets.Count+1
+        end
+    end
+    if targets.Count==0 then message("请先在地图上多选要狩猎的普通野生动物。");return end
+    local list=npcs(map)
+    for i=0,number(list.Count)-1 do
+        local n=list[i]
+        if hunter(n,map) then actors[#actors+1]=n;choices[#choices+1]=n:GetName() end
+    end
+    if #actors==0 then message("当前地图没有可狩猎的本门弟子。");return end
+    local caption="为 "..targets.Count.." 只小动物指定猎手"
+    local scroll=GameMain:GetMod("ACSMobileScrollMenu",true)
+    if scroll then
+        local rows={}
+        for i,label in ipairs(choices) do rows[i]={label=label,actor=actors[i]} end
+        local windows=GameMain:GetMod("Windows",true)
+        local w=windows and windows:GetWindow("ModListWindow")
+        if w and w.window and w.window.isShowing then w:Hide() end
+        local ok,why=scroll:Show(hunt,{title=caption,rows=rows,searchable=true,
+            active=function() return currentMap()==map end,
+            choose=function(row)
+                scroll:Close(hunt)
+                if currentMap()==map then start(row.actor,targets) end
+            end})
+        if not ok then message(why or "无法打开猎手名单。") end
+        return
+    end
+    world:ShowSelectBox(caption,choices,1,1,function(selected)
+        if selected and number(selected.Count)>0 and currentMap()==map then
+            start(actors[number(selected[0])+1],targets)
+        end
+    end)
 end
 function hunt:IsActiveQuarry(n)
     return active ~= nil and n and n.map == currentMap() and number(n.ID) == active
@@ -273,7 +340,12 @@ function hunt:OnEnter()
     events:RegisterEvent(g_emEvent.NpcDeath, death, self)
     events:RegisterEvent(g_emEvent.SlaughterFinished, slaughtered, self)
     local menu = GameMain:GetMod("Jai_HotkeyAdapter", true)
-    if menu and menu.register then menu:register("地图工具", title, function() self:Selected() end) end
+    if menu and menu.register then
+        menu:register("地图工具", title, function() self:Selected() end)
+        menu:register("批量操作","批量狩猎选中动物",function()
+            self:Batch(CS.XiaWorld.UILogicMode_Select.Instance.SelectThings)
+        end)
+    end
 end
 function hunt:OnStep(dt)
     if not entered then return end
@@ -301,19 +373,20 @@ function hunt:OnStep(dt)
     end
     if scanDue then
         dirty, scanTime = false, 0
-        local ok, err = pcall(function() scanCorpses(map, mgr:GetThingList(g_emThingType.Npc)) end)
+        local ok, err = pcall(function() scanCorpses(map, npcs(map)) end)
         if not ok and not scanWarning then message("自动屠宰检查失败："..tostring(err)) end
         scanWarning = not ok
     end
 end
 function hunt:OnSave()
     return {owner=owner, active=active, queue=queue, finished=finished, jobId=jobId,
-        cmdId=cmdId, cmdName=cmdName, adopted=adopted, legacyTarget=legacyTarget, stopping=stopping}
+        cmdId=cmdId, cmdName=cmdName, adopted=adopted, legacyTarget=legacyTarget, stopping=stopping, allTargets=allTargets}
 end
 function hunt:OnLoad(data)
     data = type(data) == "table" and data or {}
     owner = tonumber(data.owner)
     stopping = owner and data.stopping == true
+    allTargets = owner and data.allTargets ~= false
     queue = {}
     if owner then
         for _, id in ipairs(type(data.queue) == "table" and data.queue or {}) do

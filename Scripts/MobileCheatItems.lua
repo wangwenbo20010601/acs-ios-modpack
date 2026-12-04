@@ -8,6 +8,11 @@ local damagedPills={
     Item_Dan_Fail4="九品·紫毁",Item_Dan_Fail5="六品·昏迷",
 }
 local goldenGroups={"扩充灵气上限","突破准备","精元与恢复","灵伤与五行伤"}
+local dlcGroup="DLC 物品"
+local dlcNames={
+    WuDang="武当",Panda="竹林深处",ShangGuJuShou="上古巨兽",
+    HongChenZhongSheng="红尘乱世",MiFaXuanZhang="秘法玄章",YaoZuJueQi="妖族崛起",
+}
 -- The remedies are indexed by the injury they cure. Several names describe
 -- the element of the medicine, which is different from the injury's element.
 local golden={
@@ -16,6 +21,7 @@ local golden={
         {"Item_RedGinseng","内门服用可略增灵气上限和恢复力，多次服用效果递减。"},
         {"Item_PurpleGanodermaLucidum","内门服用可略增灵气上限，另可延寿，多次服用效果递减。"},
         {"Item_Dan_LingYuanZhong","服用灵源种可大幅提高灵气上限。"},
+        {"Item_Dan_SanHuaHuangJing","武当丹药，可固定提高灵气上限。多次服用后效果递减。"},
         {"Item_BossLong_Meat","蛟龙血肉提高灵气上限并延寿，效果逐次递减。"},
         {"Item_BossFeng_Meat","凶凤血肉提高灵气上限并延寿，效果逐次递减。"},
         {"Item_EarthEssence1","可扩充气海，但会永久影响心性。"},
@@ -68,18 +74,22 @@ local function loadCatalog()
     local catalog=GameMain:GetMod("ACSCheatCatalog",true)
     if not catalog or not catalog.groups then return false end
     names,groups,byId,allRows={},{},{},{}
+    local dlcRows={}
     for _,group in ipairs(catalog.groups) do
         local rows={}
         names[#names+1]=group.name
         groups[group.name]=rows
         for _,pair in ipairs(group.items) do
             local note=damagedPills[pair[1]]
-            local row={id=pair[1], name=note and (pair[2].."（"..note.."）") or pair[2], category=group.name}
+            local row={id=pair[1],name=note and (pair[2].."（"..note.."）") or pair[2],
+                category=group.name,dlc=dlcNames[pair[3]]}
             rows[#rows+1]=row
             allRows[#allRows+1]=row
             byId[row.id]=row
+            if row.dlc then dlcRows[#dlcRows+1]=row end
         end
     end
+    names[#names+1],groups[dlcGroup]=dlcGroup,dlcRows
     for i,section in ipairs(golden) do
         local rows={}
         for _,entry in ipairs(section) do
@@ -143,6 +153,13 @@ local function numeric(value)
     end
 end
 
+function items:Definition(id)
+    local engine=CS.XiaWorld
+    local def=engine.ThingMgr.Instance:GetDef(g_emThingType.Item,id,false)
+    local limit=def and numeric(def.MaxStack)
+    if def and def.Name==id and limit and limit>=1 then return def end
+end
+
 local function placement(map,anchor)
     local key = numeric(anchor)
     if not key and anchor then
@@ -189,10 +206,10 @@ local function spawn(id,count,anchor)
     if not map then return false,"请先载入门派地图。" end
     local key,why=placement(map,anchor)
     if not key then return false,why end
-    local def=engine.ThingMgr.Instance:GetDef(g_emThingType.Item,id,false)
-    local limit = def and numeric(def.MaxStack)
-    if not def or def.Name~=id or not limit or limit<1 then
-        return false,"当前游戏没有可用的「"..row.name.."」物品定义。"
+    local def=items:Definition(id)
+    if not def then
+        local detail=row.dlc and ("请确认当前存档已加载「"..row.dlc.."」DLC。") or ""
+        return false,"当前游戏未加载「"..row.name.."」的可用物品定义。"..detail
     end
     -- Native generation searches nearby cells, splits at the modded stack cap,
     -- marks drops found and issues the normal hauling command.
