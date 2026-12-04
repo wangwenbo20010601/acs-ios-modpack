@@ -254,6 +254,16 @@ local function captureLingEffects(item)
     return handles
 end
 
+local function clearPickupHighlight(item)
+    -- Native PickUp clears ElementSource before deselecting. Selected(false)
+    -- needs that source to recycle the separate, ground-positioned ElementArea.
+    if item.IsSelected then pcall(function() item:Selected(false) end) end
+    -- A prior deselect with the feng shui display off can also leave this
+    -- item's sprite attached. Hide only that sprite while we still own it.
+    local overlay = privateValue(item, "ElementArea")
+    if overlay then pcall(function() overlay:SetActive(false) end) end
+end
+
 local function closeDonorIndicators(view)
     if not view then return end
     -- PickUp releases the native ItemView into a pool. Before that point the
@@ -378,6 +388,7 @@ local function transfer(map, source, count, key, target, space)
     local piece = whole and source or nil
     local ok, err = pcall(function()
         if whole then
+            clearPickupHighlight(source)
             closeDonorIndicators(view)
             source:PickUp()
         else
