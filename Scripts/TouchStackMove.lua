@@ -173,10 +173,36 @@ end
 local function place(piece, map, key, space)
     local ok, why
     if storageSpace(space) then
+        assert(not space.CurThing, "目标仓位已经有物品")
+        local id, count = numberField(piece, "ID"), numberField(piece, "Count")
         ok, why = pcall(space.PutInThing, space, piece, false)
-        assert(space.CurThing == piece and piece.SpaceThing == space
-            and numberValue(space.Lock:GetOwerCout(numberField(piece, "ID")), "仓格预约数量") == numberField(piece, "Count"),
-            ok and "仓库未登记物品" or why)
+        local function registered()
+            return numberValue(space.Lock:GetOwerCout(id), "仓格预约数量") == count
+        end
+        if space.CurThing == piece and piece.SpaceThing == space and onGround(piece, map)
+            and numberField(piece, "Key") == key then
+            if not registered() then
+                pcall(space.UpdateLock, space)
+                ok = false
+            end
+            if registered() then
+                if not ok and numberField(space.Lock, "FreeCount") == 0 then
+                    space.ParentArea:SpaceFull(space)
+                end
+                return
+            end
+        end
+        -- PutInThing changes both references before placing the item. Release
+        -- a partially attached slot so the caller can restore the source.
+        if space.CurThing == piece then
+            if piece.AtG and numberField(piece, "Key") == key then
+                pcall(piece.PickUp, piece)
+            else
+                pcall(space.PickOutThing, space, count)
+            end
+            assert(space.CurThing ~= piece and piece.SpaceThing ~= space, "仓位状态无法恢复")
+        end
+        error(ok and "仓库未登记物品" or why or "无法放入仓位")
     else
         ok, why = pcall(map.DropItem, map, piece, key, false, false, false, false, 0, false, false, nil)
     end
@@ -193,45 +219,100 @@ local function restore(piece, map, origin)
     end
 end
 
+local privateThingEnabled
+local function exposeThingFields()
+    if not privateThingEnabled and xlua and type(xlua.private_accessible) == "function" then
+        privateThingEnabled = pcall(xlua.private_accessible, CS.XiaWorld.Thing)
+    end
+end
+
 local function privateValue(item, field)
     if xlua and type(xlua.access) == "function" then
         local ok, value = pcall(xlua.access, item, field)
         if ok and value ~= nil then return value end
     end
-    local ok, value = pcall(function()
-        local flags = CS.System.Reflection.BindingFlags.__CastFrom(36) -- Instance | NonPublic
-        return typeof(CS.XiaWorld.Thing):GetField(field, flags):GetValue(item)
-    end)
+    exposeThingFields()
+    local ok, value = pcall(function() return item[field] end)
     if ok then return value end
 end
 
-local function captureLingEffect(item)
-    local ling = item.def.Ling
-    if ling and numberField(ling, "AddionLing") ~= 0 then
-        return privateValue(item, "m_cLingAddSource")
-    end
+local function captureLingEffects(item)
+    local handles = {}
+    local primary = privateValue(item, "m_cLingAddSource")
+    if primary then handles[#handles+1] = primary end
+    pcall(function()
+        local extra = privateValue(item, "lstExtraMapEffect")
+        local kinds = CS.XiaWorld.g_emMapEffectKind
+        if not extra or not kinds then return end
+        for i = 0, numberField(extra, "Count") - 1 do
+            local effect = extra[i]
+            if effect and effect ~= primary and (effect.kind == kinds.Ling or effect.kind == kinds.LingAddion) then
+                handles[#handles+1] = effect
+            end
+        end
+    end)
+    return handles
 end
 
-local function clearDonorEffects(map, aura, view)
-    -- Only dispose this item's gathering effect and its own UI indicators.
-    -- The environment's coarse qi grid has no item IDs and can include natural sources.
-    if aura then pcall(function() map.Effect:RemoveEffectSource(aura) end) end
-    if view then
-        pcall(function() view:HideItemRay() end)
-        pcall(function()
-            if view.ViewHelper then view.ViewHelper:CloseShowFengshui() end
-        end)
+local function closeDonorIndicators(view)
+    if not view then return end
+    -- PickUp releases the native ItemView into a pool. Before that point the
+    -- view still belongs to this donor, even if the picker will redraw immediately.
+    pcall(function() view:HideItemRay() end)
+    pcall(function()
+        if view.ViewHelper then view.ViewHelper:CloseShowFengshui() end
+    end)
+end
+
+local lingOverlay
+local function finishLingMerge(map, handles, sourceKey, targetKey)
+    if handles then
+        for _, aura in ipairs(handles) do pcall(function() map.Effect:RemoveEffectSource(aura) end) end
     end
+    if not lingOverlay or lingOverlay.map ~= map then lingOverlay = {map=map, keys={}} end
+    lingOverlay.keys[sourceKey], lingOverlay.keys[targetKey] = true, true
+end
+
+local function flushMergedLingOverlay()
+    local updated = lingOverlay
+    lingOverlay = nil
+    if not updated or CS.XiaWorld.World.Instance.map ~= updated.map then return end
+    -- Repaint changed pixels from the actual map, preserving ambient and nearby
+    -- sources. This is the native LingMapData draw pass's opacity formula.
+    pcall(function()
+        local renderer = CS.MapRender.Instance
+        local texture = renderer and renderer.lingrender
+        if not texture or not GridMgr then return end
+        local map = updated.map
+        for key in pairs(updated.keys) do
+            local p = GridMgr:Key2P(key)
+            local alpha = 0
+            if map:IsInLight(key) then alpha = math.min(200, math.max(0, numberValue(map:GetLing(key), "地块灵气"))) / 500 end
+            texture:SetPixel(numberValue(p[0], "x"), numberValue(p[1], "y"), CS.UnityEngine.Color(0, 0, 0, alpha))
+        end
+        texture:Apply()
+    end)
 end
 
 local function setLing(item, value)
     local current = numberField(item, "LingV")
     if near(current, value) then return true end
-    pcall(item.AddLing, item, value - current, 0)
-    if near(numberField(item, "LingV"), value) then return true end
-    -- AddLing may clamp or reject changes because of temporary item flags.
-    -- Keep the higher value without changing those flags or ground qi.
-    return pcall(copyNumber, item, "LingV", value)
+    -- Merging accounts for existing item qi. AddLing also records regeneration
+    -- and invokes AddLingCallback, which is inappropriate for a stack transfer.
+    if pcall(copyNumber, item, "LingV", value) then return true end
+    exposeThingFields()
+    local written = pcall(function() item.LingV = value end)
+    if written and near(numberField(item, "LingV"), value) then return true end
+    return pcall(function()
+        local callback = item.AddLingCallback
+        local accumulator = privateValue(item, "LingOffsetTempS")
+        local delta = value - numberField(item, "LingV")
+        if callback then item.AddLingCallback = nil end
+        local ok, err = pcall(item.AddLing, item, delta, 0)
+        if callback then item.AddLingCallback = callback end
+        if accumulator ~= nil then pcall(copyNumber, item, "LingOffsetTempS", accumulator) end
+        assert(near(numberField(item, "LingV"), value), ok and "无法写入所需灵气" or err)
+    end)
 end
 
 -- Use the same native count, ling and disposal operations as Map.DropItem,
@@ -264,7 +345,7 @@ local function transfer(map, source, count, key, target, space)
     local before = target and numberField(target, "Count")
     local whole = count == numberField(source, "Count")
     local manager = CS.XiaWorld.ThingMgr.Instance
-    local aura = target and whole and captureLingEffect(source)
+    local auras = target and whole and captureLingEffects(source)
     local view = target and whole and source.View
     if target then
         assert(type(target.ChangeCount) == "function" and type(target.AddLing) == "function"
@@ -297,6 +378,7 @@ local function transfer(map, source, count, key, target, space)
     local piece = whole and source or nil
     local ok, err = pcall(function()
         if whole then
+            closeDonorIndicators(view)
             source:PickUp()
         else
             piece = source:Split(count, false)
@@ -320,7 +402,7 @@ local function transfer(map, source, count, key, target, space)
         end
     end)
     if ok then
-        clearDonorEffects(map, aura, view)
+        if target then finishLingMerge(map, auras, origin, key) end
         return true
     end
     -- A native callback can report an error after it has already consumed a piece.
@@ -335,7 +417,7 @@ local function transfer(map, source, count, key, target, space)
                 return false, "目标已收到物品，原堆未能销毁，请核对数量。"
             end
         end
-        clearDonorEffects(map, aura, view)
+        if target then finishLingMerge(map, auras, origin, key) end
         return true
     end
     if target and numberField(target, "Count") ~= before then
@@ -408,6 +490,8 @@ local function merge(target, map, selectedIds, job)
     local moved, stacks = 0, 0
     local aging = perishable(target)
     local dung = target.def.Name == "Item_Shit"
+    local keepFresh = aging and not dung
+        and (meals[target.def.Name] or target.def.Item.Food ~= nil)
     local key = numberField(target, "Key")
     if map.Things:GetThingAtGrid(key, CS.XiaWorld.g_emThingType.Building) then
         return "请选未放在建筑上的目标物品堆。"
@@ -426,21 +510,26 @@ local function merge(target, map, selectedIds, job)
             local count = math.min(room, numberField(item, "Count"))
             if count == numberField(item, "Count") or canDivide(item) then
                 local before = numberField(target, "Count")
-                -- RotStartDay counts down in simulation seconds. A nonpositive value
-                -- means decay has begun. The anchor inherits the worse of both fields.
+                -- RotStartDay is time remaining before decay. A higher value
+                -- means longer preservation. Compare durability as a proportion
+                -- when the recipes have different native maximum values.
                 local oldExpiry, oldHp
                 if aging then
-                    if numberField(item, "RotStartDay") < numberField(target, "RotStartDay") then
+                    local expiry = numberField(item, "RotStartDay")
+                    local targetExpiry = numberField(target, "RotStartDay")
+                    if (keepFresh and expiry > targetExpiry) or (not keepFresh and expiry < targetExpiry) then
                         oldExpiry = target.RotStartDay
                         if not pcall(copyNumber, target, "RotStartDay", item.RotStartDay) then
-                            return "已合入 "..moved.." 个。此版本未能保留较早的到期时间，相应物品留在原处。"
+                            return "已合入 "..moved.." 个。无法写入保鲜时间，相应物品留在原处。"
                         end
                     end
                     local hp = item.Hp
                     if meals[target.def.Name] and numberField(item, "MaxHp") ~= numberField(target, "MaxHp") then
                         hp = numberField(target, "MaxHp") * numberField(item, "Hp") / numberField(item, "MaxHp")
                     end
-                    if numberValue(hp, "Hp") < numberField(target, "Hp") then
+                    local condition = numberValue(hp, "Hp")
+                    local targetCondition = numberField(target, "Hp")
+                    if (keepFresh and condition > targetCondition) or (not keepFresh and condition < targetCondition) then
                         oldHp = target.Hp
                         if not pcall(copyNumber, target, "Hp", hp) then
                             if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
@@ -477,7 +566,8 @@ local function merge(target, map, selectedIds, job)
     local result = location.."从 "..stacks.." 堆合入 "..moved.." 个，当前 "..numberField(target, "Count").." / "..numberField(target.def, "MaxStack").."。"
     if stackRoom(target) <= 0 then result = result.." 目标堆已满。" end
     if aging then
-        result = result..string.format(" 耐久 %.1f，保鲜以较早到期的一堆为准。合并后总灵气 %.2f。", numberField(target, "Hp"), numberField(target, "LingV"))
+        local preservation = keepFresh and "保留较长保鲜时间和较高耐久" or "保留较短保鲜时间和较低耐久"
+        result = result..string.format(" 耐久 %.1f，%s。合并后总灵气 %.2f。", numberField(target, "Hp"), preservation, numberField(target, "LingV"))
     end
     if dung and moved > 0 then result = result.." 粪便保留目标堆的名称。" end
     if meals[target.def.Name] and moved > 0 then
@@ -582,14 +672,15 @@ local function destination(action, map, key)
     if action.split and (numberField(action.item, "Count") < 2 or not canDivide(action.item)) then return false, "当前这堆无法拆分。" end
     key = numberValue(key, "目标格")
     local count = action.split and 1 or numberField(action.item, "Count")
-    if key == action.origin or not validKey(map, key) or map:IsInDark(key, true)
-        or not map:GirdCanDrop(key, count, action.item.def, false, nil) then
-        return false, "请点击另一处可放置物品的空地。"
+    if key == action.origin or not validKey(map, key) or map:IsInDark(key, true) then
+        return false, "请点击另一处可放置物品的空地或仓位。"
     end
     local space = spaceAt(map, key)
     local occupant = itemAt(map, key)
     if storageSpace(space) then
         if not space.IsValid or space.CurThing ~= occupant or not space.Lock or numberField(space.Lock, "FreeCount") < count
+            or numberField(action.item.def, "MaxStack") < count
+            or (space.def and numberField(space.def, "MaxStack") < count)
             or (not occupant and numberField(space.Lock, "LockCount") > 0) then
             return false, "该仓位已经占用，或没有足够的容量。"
         end
@@ -601,36 +692,48 @@ local function destination(action, map, key)
             or not available(occupant, map) or not compatible(action.item, occupant)) then
             return false, "请选择空仓位或同种且可继续堆叠的仓位。"
         end
-    elseif occupant then
+        if occupant and (occupant.SpaceThing ~= space or stackRoom(occupant) < count
+            or numberValue(space.Lock:GetOwerCout(numberField(occupant, "ID")), "仓格预约数量")
+                ~= numberField(occupant, "Count")) then
+            return false, "该仓位未正确登记目标堆，或放不下整堆。"
+        end
+        if map.Things:GetThingAtGrid(key, CS.XiaWorld.g_emThingType.Building) then
+            return false, "请点未被建筑占用的普通仓位。"
+        end
+    elseif occupant or not map:GirdCanDrop(key, count, action.item.def, false, nil) then
         return false, "请点击另一处可放置物品的空地。"
     end
-    return true, nil, space
+    return true, nil, space, occupant
 end
 
-local function orderWarehouseMove(item, space)
-    local cast = CS.XLua and CS.XLua.Cast
-    assert(cast and cast.Int32, "当前版本无法创建原生搬运任务")
-    local target = numberField(space, "ID")
-    local count = numberField(item, "Count")
-    -- PutCarry is selected before the generic Carry command. Once assigned,
-    -- the worker locks both endpoints and runs the native pickup/putdown job.
-    local ok, command = pcall(item.AddCommand, item, "PutCarry", cast.Int32(count), space)
-    command = ok and command or item:CheckCommandSingle("PutCarry", false)
-    assert(command and numberField(command, "TargetID") == target
-        and numberField(command, "TotalCount") == count, "游戏未登记指定仓位的搬运任务")
-    return "已安排搬运 "..count.." 个物品到指定仓位，等待开启搬运工作的弟子处理。"
+local function moveIntoOccupiedSpace(item, map, space, target)
+    local id = numberField(item, "ID")
+    local total = numberField(target, "Count") + numberField(item, "Count")
+    -- Native PutInThing combines occupied cells by adding qi. The selected
+    -- stack merge preserves freshness and the highest qi while ChangeCount
+    -- keeps the existing warehouse ownership and quantity reservations.
+    local message = merge(target, map, {id})
+    if numberField(target, "Count") == total and not onGround(item, map) then
+        local owner = numberField(target, "ID")
+        if numberValue(space.Lock:GetOwerCout(owner), "仓格预约数量") ~= total then
+            space:UpdateLock()
+            assert(numberValue(space.Lock:GetOwerCout(owner), "仓格预约数量") == total, "仓位未同步物品数量")
+        end
+        if numberField(space.Lock, "FreeCount") == 0 then space.ParentArea:SpaceFull(space) end
+    end
+    return message
 end
 
 local function apply(action, map, key)
-    local ok, valid, why, space = pcall(destination, action, map, key)
+    local ok, valid, why, space, occupant = pcall(destination, action, map, key)
     if not ok or not valid then
         if pending == action then notify(ok and why or failure("检查目标格", valid)) end
         return
     end
     pending = nil
-    if not action.split and storageSpace(space) then
-        local called, message = pcall(orderWarehouseMove, action.item, space)
-        notify(called and message or failure("安排搬运", message))
+    if occupant then
+        local called, message = pcall(moveIntoOccupiedSpace, action.item, map, space, occupant)
+        notify(called and message or failure("移入仓位", message))
         return
     end
     local called, done, err = pcall(transfer, map, action.item,
@@ -679,7 +782,8 @@ function mod:Run(kind, item, buttonSession)
         local action = {item = item, map = map, origin = numberField(item, "Key"), split = split}
         pending = action
         world:EnterUILuaMode("TableCtrl", {
-            KC = "Walkable|InLight", HeadMsg = split and "点空格放下拆出的物品" or "点仓位安排搬运，点空地放下整堆",
+            KC = split and "Walkable|InLight" or "InLight",
+            HeadMsg = split and "点空格放下拆出的物品" or "点仓位或空地，立即移动整堆",
             Self = action, Check = function(...)
                 local checked, result, why = pcall(destination, ...)
                 if not checked then return false, failure("检查目标格", result) end
@@ -768,12 +872,14 @@ function mod:OnInit()
     registerMenu()
 end
 function mod:OnRender()
+    if not bulk then flushMergedLingOverlay() end
     if bulk then
         local job = bulk
         if job.map ~= CS.XiaWorld.World.Instance.map then bulk = nil; return end
         local ok, err = coroutine.resume(job.thread)
         if not ok or coroutine.status(job.thread) == "dead" then
             bulk = nil
+            flushMergedLingOverlay()
             if not ok then
                 notify("已确认合入 "..job.moved.." 个。"..failure("处理所选物品", err))
             else
@@ -812,6 +918,7 @@ function mod:OnEnter()
     GameMain:GetMod("_Event"):RegisterEvent(event, decorate, self)
 end
 function mod:OnLeave()
+    lingOverlay = nil
     bulk, lastSingle = nil, nil
     session = session + 1
     pending, deferred = nil, nil
