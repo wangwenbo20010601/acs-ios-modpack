@@ -10,7 +10,7 @@ local menu = GameMain:GetMod("ACSCheatMenu")
 local title = "修改器"
 local windowKey = "ACS_TouchCheatWindow"
 local window, session, pick, revision = nil, nil, nil, 0
-local render, suspended
+local render, suspended, placement
 
 local function service(name) return GameMain:GetMod(name, true) end
 local function mapNow() local world=CS.XiaWorld.World.Instance;return world and world.map end
@@ -66,14 +66,38 @@ local function freeTile(map,key)
     if ok and free then return key end
 end
 
+local function ownsPicker(task)
+    return task and task.started and task.logic.pLogicMode and task.mode.tbInfo==task.request
+end
+
 local function leavePicker()
-    local task=pick
-    pick=nil
-    if task and task.started and task.logic.pLogicMode and task.mode.tbInfo==task.request then
+    if ownsPicker(pick) then
         pcall(function()
             CS.XiaWorld.UILogicMgr.Instance:ChangeMode(CS.XiaWorld.g_emUILogicMode.Select,nil,false)
         end)
+        if ownsPicker(pick) then return false end
     end
+    pick=nil
+    return true
+end
+
+local function clearPlacement()
+    local panel=placement
+    placement=nil
+    if panel and not panel.isDisposed then panel:Dispose() end
+end
+
+local function leavePlacement(s,page)
+    if not leavePicker() then
+        s.note="请点游戏右侧返回箭头退出选点。"
+        return false
+    end
+    go(s,page)
+    return true
+end
+
+local function isPlacement(s)
+    return s.page=="pickTile" or s.page=="tileResult"
 end
 
 -- The catalogue is reachable through search, favourites, and several category
@@ -89,8 +113,8 @@ local function closeMenu(s)
     local lists=service("ACSMobileScrollMenu")
     if lists then lists:Close(s) end
     leavePicker()
+    clearPlacement()
     if not window.window.isDisposed and window.window.isShowing then window:Hide() end
-    if s.docked and not window.window.isDisposed then window.window.modal=s.originalModal end
 end
 
 local function backOne(s)
@@ -107,8 +131,9 @@ local function backOne(s)
             s.rows,s.heading,s.inStars=parent.rows,parent.heading,parent.inStars
             s.itemView,s.categoryView,s.goldenView=parent.itemView,parent.categoryView,parent.goldenView
         end
-    elseif page=="pickTile" or page=="tileResult" or page=="itemResult" then
-        leavePicker()
+    elseif isPlacement(s) then
+        leavePlacement(s,"quantity")
+    elseif page=="itemResult" then
         go(s,"quantity")
     elseif page=="worldRows" and s.worldParents then
         s.worldRows,s.worldView,s.worldParents=s.worldParents,s.worldParentView,nil
@@ -128,6 +153,8 @@ local function chooseTile(s)
 end
 
 local function enterPicker(task)
+    local root=CS.FairyGUI.GRoot.inst
+    if root.hasModalWindow or root.hasAnyPopup then return false end
     local logic=service("_LogicMode")
     local mode=logic and logic:GetMode("TableCtrl")
     if not mode or logic.pLogicMode then return false end
@@ -154,9 +181,9 @@ local function enterPicker(task)
 end
 
 -- GRoot uses FairyGUI units. Unity reports the iPhone safe area in screen pixels.
-local function windowBounds(root,docked)
+local function windowBounds(root,forPlacement)
     local x,y,w,h=0,0,root.width,root.height
-    if docked then
+    if forPlacement then
         local screen=CS.UnityEngine.Screen
         if screen and screen.width and screen.height and screen.width>0 and screen.height>0 then
             local area=screen.safeArea
@@ -168,10 +195,10 @@ local function windowBounds(root,docked)
         end
     end
     local width,height=w-12,h-12
-    if docked then
-        width=math.floor(math.min(295,w*0.48))
-        height=math.floor(math.min(228,h-18))
-        return math.floor(x+w-width-6),math.floor(y+(h-height)/2),width,height
+    if forPlacement then
+        width=math.floor(math.min(234,w*0.43))
+        height=128
+        return math.floor(x+w-width-12),math.floor(y+math.max(0,(h-height)*0.4)),width,height
     end
     width,height=math.min(width,620),math.min(height,440)
     return math.floor(x+(w-width)/2),math.floor(y+(h-height)/2),math.floor(width),math.floor(height)
@@ -187,15 +214,7 @@ end
 local function fitWindow(w,s)
     local root=CS.FairyGUI.GRoot.inst
     s.rootWidth,s.rootHeight=root.width,root.height
-    local docked=s.page=="pickTile" or s.page=="tileResult"
-    if docked~=(s.docked==true) then
-        -- Reinsert the window after switching modality so FairyGUI recalculates the dimming layer.
-        hideForLayout(w,s)
-        if docked then s.originalModal=w.window.modal;w.window.modal=false
-        else w.window.modal=s.originalModal end
-    end
-    s.docked=docked
-    local x,y,width,height=windowBounds(root,docked)
+    local x,y,width,height=windowBounds(root,false)
     if s.width~=width or s.height~=height or s.x~=x or s.y~=y then
         w:SetSize(width,height)
         local pane=w.window.contentPane
@@ -209,11 +228,82 @@ local function fitWindow(w,s)
     end
 end
 
+local function showPlacement(s)
+    local gui=CS.FairyGUI
+    local root=gui.GRoot.inst
+    local generation=revision
+    local picking=s.page=="pickTile"
+    local x,y,width,height=windowBounds(root,true)
+    s.rootWidth,s.rootHeight=root.width,root.height
+    local ok=pcall(function()
+        -- A plain component keeps the game window and map input active while selecting a tile.
+        local panel=gui.GComponent()
+        placement=panel
+        panel.name,panel.opaque="ACSCheatPlacement",false
+        panel:SetXY(x,y)
+        panel:SetSize(width,height)
+        local function label(name,value,top,lineHeight,size)
+            local field=gui.GTextField()
+            field.name,field.touchable=name,false
+            field.autoSize=gui.AutoSizeType.Shrink
+            field.align,field.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
+            local format=field.textFormat
+            format.size,format.color=size,CS.UnityEngine.Color.white
+            field.textFormat=format
+            field.stroke,field.strokeColor=1,CS.UnityEngine.Color.black
+            field:SetXY(0,top)
+            field:SetSize(width,lineHeight)
+            field.text=value or ""
+            panel:AddChild(field)
+        end
+        label("ACSPlacementTitle",s.item.name.." ×"..s.count,0,25,21)
+        label("ACSPlacementStatus",s.note or (picking and "点地图上的空地"),25,27,17)
+        local function button(caption,column,row,action)
+            local button=gui.UIPackage.CreateObject("InGame","ItemTextOnly_help").asButton
+            local buttonWidth=math.floor((width-4)/2)
+            panel:AddChild(button)
+            button.name,button.title=caption,caption
+            button:SetXY(column*(buttonWidth+4),52+row*38)
+            button:SetSize(buttonWidth,36)
+            local field=button:GetTextField()
+            field.autoSize,field.singleLine=gui.AutoSizeType.Shrink,true
+            field.align,field.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
+            field:SetXY(2,0)
+            field:SetSize(buttonWidth-4,36)
+            button.onClick:Add(function()
+                if placement~=panel or not isCurrent(s) or revision~=generation then return end
+                revision=revision+1
+                if not pcall(action) then s.note="此版本未能执行这项操作，请核对游戏状态。" end
+                if isCurrent(s) then render() end
+            end)
+        end
+        if picking then
+            button("取消放置",0,0,function() leavePlacement(s,"quantity") end)
+        else
+            button("再放一堆",0,0,function() if ready(s) then chooseTile(s) end end)
+        end
+        button("选择其他物品",1,0,function() leavePlacement(s,"items") end)
+        button("返回上级",0,1,function() backOne(s) end)
+        button("返回修改器",1,1,function()
+            if leavePlacement(s,"home") then s.trail={} end
+        end)
+        root:AddChild(panel)
+    end)
+    if not ok then clearPlacement() end
+    return ok
+end
+
 render=function()
     local s=session
     if not s or not window then return end
     revision=revision+1
-    if pick and not pick.started then return end
+    clearPlacement()
+    if isPlacement(s) then
+        hideForLayout(window,s)
+        if pick and not pick.started then return end
+        if showPlacement(s) or s.page=="pickTile" then return end
+        s.page="itemResult"
+    end
     local actions,lines={},{}
     s.actions=actions
     local function token(callback)
@@ -410,13 +500,6 @@ render=function()
         end))
         row(link("点地图放置",function() if ready(s) then chooseTile(s) end end))
         row(up)
-    elseif s.page=="pickTile" or s.page=="tileResult" then
-        heading=s.item.name.." ×"..s.count
-        if s.page=="pickTile" then row("点地图空地放置") else
-            row(link("再放一堆",function() if ready(s) then chooseTile(s) end end))
-        end
-        row(link("选择其他物品",function() leavePicker();go(s,"items") end))
-        row(up.."　"..link("返回修改器",function() leavePicker();s.trail={};go(s,"home") end))
     elseif s.page=="itemResult" then
         heading=s.item.name
         row(up.."　　 "..link("选择其他物品",function() go(s,"items") end))
@@ -553,9 +636,8 @@ function menu:OnRender()
     if not isCurrent(s) then closeMenu(s);return end
     local task=pick
     if task and not task.started then
-        hideForLayout(window,s)
-        if not enterPicker(task) then
-            leavePicker()
+        if window.window.isShowing then return end
+        if not enterPicker(task) and leavePicker() then
             go(s,"quantity")
             s.note="未能打开地图选格。可结束其他选点操作后重试。"
         end
