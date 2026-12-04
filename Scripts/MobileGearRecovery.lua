@@ -99,11 +99,14 @@ end
 local function resolve(mgr,map,record)
     local n=mgr:FindThingByID(record.owner)
     local item=mgr:FindThingByID(record.item)
-    if not n or not n.IsValid or not item or not item.IsValid or item.ThingType~=g_emThingType.Item
-        or item.def.Name~=record.def then return false end
-    if n.map~=map or item.map~=map then return enabled end
+    if not n or not n.IsValid then return false end
+    if n.map~=map then return true end
     if not resident(n,map) then return false end
     local cmd,count=activeCommand(n,record)
+    if not item or not item.IsValid or item.ThingType~=g_emThingType.Item or item.def.Name~=record.def then
+        return cancel(n,record,cmd,count)
+    end
+    if item.map~=map then return cancel(n,record,cmd,count) end
     -- Losing the same piece again must wait for the new recovery, even
     -- when the stock engine has not removed the interrupted command yet.
     if not enabled then return cancel(n,record,cmd,count) end
@@ -128,7 +131,9 @@ local function resolve(mgr,map,record)
         return cancel(n,record,cmd,count)
     end
     if cmd then
-        if item.ActDisable or item.ActLogicDisable then return cancel(n,record,cmd,count) end
+        if count>1 or item.ActDisable or item.ActLogicDisable then
+            return cancel(n,record,cmd,count)
+        end
         return true
     end
     record.command=nil
@@ -199,6 +204,7 @@ function mod:OnLoad(data)
     end
 end
 
+function mod:NeedSyncData() return true end
 function mod:OnSyncSave() return self:OnSave() end
 function mod:OnSyncLoad(data) self:OnLoad(data) end
 
