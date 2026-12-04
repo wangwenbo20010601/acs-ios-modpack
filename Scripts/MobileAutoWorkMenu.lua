@@ -79,6 +79,10 @@ local function show(map)
         rows[#rows+1]={"搬运"..labels[kind].." · "..state(haul:GetSettings(map,kind).enabled),function() route(map,kind) end}
     end
     rows[#rows+1]={"自动屠宰 · "..state(haul:AutoSlaughter()),function() haul:ToggleSlaughter();show(map) end}
+    local gear=mod("ACSGearRecovery")
+    if gear then
+        rows[#rows+1]={"自动捡回装备 · "..state(gear:IsEnabled()),function() gear:Toggle();show(map) end}
+    end
     local utilities=mod("ACSAutoUtilities")
     if utilities then
         for _,pair in ipairs({{"ripe","历练灵植成熟提醒"},{"supplies","每日领取势力点物资"},{"cards","淬体自动翻卡"}}) do

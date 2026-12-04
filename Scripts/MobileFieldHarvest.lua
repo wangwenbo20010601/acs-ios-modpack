@@ -45,6 +45,27 @@ local function worker(map)
     return best,score
 end
 
+local function canReceiveHarvest(map,key,itemType)
+    return key>0 and not map.Things:GetThingAtGrid(key,itemType)
+        and map:GirdCanDrop(key,1,nil,false,nil)
+end
+
+local function canHarvestHere(map,key,itemType)
+    if canReceiveHarvest(map,key,itemType) then return true end
+    -- The game's harvest drop routines search outward from the plant within
+    -- this same radius. Native harvest owns the rolls and their placement.
+    local found=false
+    GridMgr:DoAroundKeyLua(key,50,function(_,candidate)
+        candidate=number(candidate)
+        if candidate~=key and canReceiveHarvest(map,candidate,itemType) then
+            found=true
+            return false
+        end
+        return true
+    end)
+    return found
+end
+
 local function collect(area,map)
     local npc,efficiency=worker(map)
     if not npc then return "当前地图没有可用于结算收成的本门弟子。" end
@@ -73,7 +94,7 @@ local function collect(area,map)
                     failed=failed+1
                 elseif order and (order.IsLocked or order.OnlyWorkOn) then
                     working=working+1
-                elseif map.Things:GetThingAtGrid(key,types.Item) or not map:GirdCanDrop(key,1,nil,false,nil) then
+                elseif not canHarvestHere(map,key,types.Item) then
                     blocked=blocked+1
                 else
                     -- DoHarvest itself rolls and places all drops, then consumes or resets the plant.
@@ -95,7 +116,7 @@ local function collect(area,map)
         end
     end
     local msg="本区域已收获 "..done.." 株。"
-    if blocked>0 then msg=msg.." "..blocked.." 株原格被占用，腾出地面后可重试。" end
+    if blocked>0 then msg=msg.." "..blocked.." 株附近无可用空格，腾出地面后可重试。" end
     if working>0 then msg=msg.." "..working.." 株已有弟子收获。" end
     if failed>0 then msg=msg.." "..failed.." 株的原生收获状态未能确认，本次已跳过。" end
     return msg
