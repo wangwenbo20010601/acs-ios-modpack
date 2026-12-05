@@ -356,6 +356,12 @@ local function updateCurrent(v)
     if button.title~=caption then button.title=caption end
     button.grayed,button.touchable=id==nil,id~=nil
     button.tooltips=id and ((v.itemName or id).."的自动收纳规则，手动取放照常。") or "点选物品后可切换收录状态。"
+    local batch=v.buttons[3]
+    if batch then
+        local ready=id~=nil and read(v.ring,id)>0
+        batch.grayed,batch.touchable=not ready,ready
+        batch.tooltips=ready and "对选中的物品使用批量操作。" or "点选库存中的物品后使用。"
+    end
 end
 
 local function fitButton(button,width)
@@ -401,8 +407,17 @@ local function syncView()
         if not grid or not grid.asList or not portalReady(portal,map) then return end
         local v={window=window,pane=pane,map=map,ring=ring,portal=portal,buttons={},listeners={}}
         view=v
+        local batch=GameMain:GetMod("ACSMobileBatchActions",true)
+        local batchAvailable=batch and type(batch.OpenRemote)=="function"
         local toggle=addNativeButton(v,"ACSRemoteItemRule","收录规则",96)
         local manage=addNativeButton(v,"ACSRemoteRuleManagement",managementTitle,86)
+        if batchAvailable then
+            local operations=addNativeButton(v,"ACSRemoteBatchOperations","批量操作",80)
+            operations:SetXY(30,36)
+            operations.onClick:Add(function()
+                if validView(v) and v.id and read(v.ring,v.id)>0 then batch:OpenRemote(v.id) end
+            end)
+        end
         toggle.onClick:Add(function()
             if validView(v) and v.id and setItemRule(v.id,not itemRule(v.id)) then updateCurrent(v) end
         end)
@@ -414,12 +429,12 @@ local function syncView()
             if not validView(v) then return end
             local row=ctx and ctx.data
             local id=row and row.data
-            if type(id)~="string" then return end
+            if type(id)~="string" then clear();return end
             local def=itemDefinition(id)
             if def and registered(id) then
                 v.id,v.itemName=id,def.ThingName
                 updateCurrent(v)
-            end
+            else clear() end
         end)
         local tabs=pane:GetChild("Head")
         if tabs and tabs.asList then bindListener(v,tabs.asList.onClickItem,clear) end

@@ -3,6 +3,7 @@ local title="规划农田和药田围墙"
 local hotkey="ACS_PlanFieldWalls"
 local entered,session,pending,registered=false,0,nil,nil
 local summaryWindow,revision=nil,0
+local lastMaterial
 local pick
 local fieldLabels={Plant="农田",DisciplePlant="药田"}
 
@@ -158,6 +159,18 @@ local function report(result)
     world:ShowMsgBox(text,title)
 end
 
+local function preferredMaterial(materials)
+    for _,material in ipairs(materials) do
+        if material.name==lastMaterial then return material end
+    end
+    return materials[1]
+end
+
+local function closeMaterials()
+    local menu=GameMain:GetMod("ACSMobileScrollMenu",true)
+    if menu then menu:Close(ui) end
+end
+
 local function preview(id,map,key,area,core,materials,material)
     local function stillHere()
         if fieldAt(map,key)==area then return true end
@@ -180,25 +193,66 @@ local function preview(id,map,key,area,core,materials,material)
         end)
         return
     end
+    local function apply(current,selected)
+        if not stillHere() then return end
+        local result,why=core:Apply(map,area,current)
+        if result then
+            if selected then lastMaterial=selected.name end
+            report(result)
+        else world:ShowMsgBox(why or "施工规划未能提交，请重新选择田地。",title) end
+    end
+    local function applyMaterial(selected)
+        if not stillHere() then return end
+        local updated,why=core:Preview(map,area,selected.name)
+        if not updated or updated.signature~=plan.signature then
+            world:ShowMsgBox(why or "田地形状已改变，请重新预览。",title)
+            return
+        end
+        if updated.noEntry or updated.buildable==0 then
+            world:ShowMsgBox("所选墙材在当前边界没有可建位置。",title)
+            return
+        end
+        apply(updated,selected)
+    end
+    local function chooseMaterial()
+        local rows,labels={},{}
+        for j,m in ipairs(materials) do
+            local label="用"..m.label.."规划围墙"
+            rows[j]={id=m.name,label=label,material=m}
+            labels[j]=label
+        end
+        local menu=GameMain:GetMod("ACSMobileScrollMenu",true)
+        local used=false
+        if menu and menu:Show(ui,{
+            title="选择墙材并规划",
+            rows=rows,
+            searchable=true,
+            active=function() return valid(id,map) end,
+            choose=function(row)
+                if used or not valid(id,map) then return end
+                used=true
+                closeMaterials()
+                defer(id,map,function() applyMaterial(row.material) end)
+            end,
+            back=function()
+                closeMaterials()
+                if valid(id,map) then preview(id,map,key,area,core,materials,material) end
+            end
+        }) then return end
+        labels[#labels+1]="返回预览"
+        choose(id,map,"选择墙材并规划",labels,function(j)
+            if materials[j] then applyMaterial(materials[j])
+            else preview(id,map,key,area,core,materials,material) end
+        end)
+    end
     local choices={"确认规划 "..plan.buildable.." 格"..wall.."围墙"}
-    if #materials>1 then choices[#choices+1]="更换墙材" end
+    if #materials>1 then choices[#choices+1]="更换墙材并规划" end
     choices[#choices+1]="重新选田"
     choices[#choices+1]="取消"
     showSummary(id,map,summary,choices,function(i)
         if i==#choices then return end
         if i==#choices-1 then pick(id,map,core);return end
-        if not stillHere() then return end
-        if i==1 then
-            local result,why=core:Apply(map,area,plan)
-            if result then report(result) else world:ShowMsgBox(why or "施工规划未能提交，请重新选择田地。",title) end
-        else
-            local labels={}
-            for j,m in ipairs(materials) do labels[j]=m.label end
-            labels[#labels+1]="返回预览"
-            choose(id,map,"选择围墙材料",labels,function(j)
-                preview(id,map,key,area,core,materials,materials[j] or material)
-            end)
-        end
+        if i==1 then apply(plan,material) else chooseMaterial() end
     end)
 end
 
@@ -217,7 +271,7 @@ pick=function(id,map,core)
         used=true
         defer(id,map,function()
             local options=core:Materials(map) or {}
-            preview(id,map,key,area,core,options,options[1])
+            preview(id,map,key,area,core,options,preferredMaterial(options))
         end,mode,request)
     end
     world:EnterUILuaMode("TableCtrl",request)
@@ -249,11 +303,12 @@ function ui:Open()
     session=session+1
     local id=session
     closeSummary()
+    closeMaterials()
     defer(id,map,function()
         if logic and logic.pLogicMode then return end
         if area and fieldAt(map,key)==area then
             local options=core:Materials(map) or {}
-            preview(id,map,key,area,core,options,options[1])
+            preview(id,map,key,area,core,options,preferredMaterial(options))
         else pick(id,map,core) end
     end)
 end
@@ -285,5 +340,18 @@ function ui:OnRender()
         world:ShowMsgBox("围墙规划未能完成，请检查当前田地的施工规划。",title)
     elseif result==false then pending=action end
 end
-function ui:OnLoad() session=session+1;pending=nil;closeSummary() end
-function ui:OnLeave() self:OnLoad();entered=false;registered=nil end
+local function resetMenu()
+    session=session+1
+    pending=nil
+    closeSummary()
+    closeMaterials()
+end
+function ui:OnSave() return {lastMaterial=lastMaterial} end
+function ui:OnLoad(data)
+    lastMaterial=type(data)=="table" and type(data.lastMaterial)=="string" and data.lastMaterial or nil
+    resetMenu()
+end
+function ui:OnLeave()
+    resetMenu()
+    entered,registered,lastMaterial=false,nil,nil
+end

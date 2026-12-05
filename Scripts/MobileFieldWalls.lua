@@ -1,5 +1,5 @@
 local walls = GameMain:GetMod("ACSFieldWalls")
-local wood = "Item_RoughWoodBlock"
+local defaultMaterial = "Item_BrownRockBlock"
 
 local function number(value)
     return type(value)=="number" and value or Lib.ToNumber(value)
@@ -22,7 +22,7 @@ function walls:Materials(map)
         end
     end
     table.sort(materials,function(a,b)
-        if (a.name==wood)~=(b.name==wood) then return a.name==wood end
+        if (a.name==defaultMaterial)~=(b.name==defaultMaterial) then return a.name==defaultMaterial end
         if a.label~=b.label then return a.label<b.label end
         return a.name<b.name
     end)
