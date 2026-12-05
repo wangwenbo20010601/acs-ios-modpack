@@ -1,6 +1,7 @@
 local shop=GameMain:GetMod("ACSTemporaryTrade")
 local title="临时交易处"
 local currency="Item_LingStone"
+local active,host,button,shown,nextCheck
 -- Exchange rates describe one purchase lot. Common low-priced goods are
 -- sold in larger lots so payment still uses whole spirit stones.
 local offers={
@@ -128,6 +129,19 @@ local function home()
         and (state.GameMode==engine.g_emGameMode.Normal or state.GameMode==engine.g_emGameMode.HardCore) then
         return state.map
     end
+end
+
+local function selectedTradeArea()
+    local map=home()
+    if not map then return end
+    local engine=x()
+    local selector=engine.UILogicMode_Select and engine.UILogicMode_Select.Instance
+    local kinds=engine.g_emSelectThingSort
+    if not selector or not kinds or kinds.TradeSpace==nil or selector.CurSelectType~=kinds.TradeSpace then return end
+    local logic=engine.UILogicMgr and engine.UILogicMgr.Instance
+    if not logic or logic:GetCurMode()~=selector then return end
+    local area=selector.CurSelectArea
+    if area and area.map==map and area.def and area.def.Name=="Trade" then return area end
 end
 
 local function definition(id)
@@ -487,5 +501,55 @@ local function register()
     if connector and connector.register then connector:register("门派交易",title,function() shop:Open() end) end
 end
 
+local function clearAction()
+    if button and not button.isDisposed then button:Dispose() end
+    button,host,shown=nil,nil,nil
+end
+
+local function updateAction()
+    local game=CS.Wnd_GameMain and CS.Wnd_GameMain.Instance
+    local ui=game and game.UIInfo
+    if button and (button.isDisposed or host~=ui) then clearAction() end
+    shown=selectedTradeArea()
+    if not shown or not ui or ui.isDisposed then
+        if button then button.visible=false end
+        return
+    end
+    if not button then
+        local b=UIPackage.CreateObject("InGame","WndBnt3_Freesize").asButton
+        button,host=b,ui
+        b.name,b.title="ACSTemporaryTradeArea",title
+        ui:AddChild(b)
+        b.onClick:Add(function(ctx)
+            if ctx then ctx:StopPropagation() end
+            if active and button==b and not b.isDisposed and b.visible and shown and shown==selectedTradeArea() then
+                shop:Open()
+            end
+        end)
+    end
+    button.visible=true
+    GameMain.ACSRightButton(ui,button,41)
+end
+
 function shop:OnInit() register() end
-function shop:OnEnter() register() end
+function shop:OnEnter()
+    active,nextCheck=true,nil
+    register()
+end
+function shop:OnRender()
+    if not active then return end
+    local now=CS.UnityEngine.Time.realtimeSinceStartup
+    if type(now)=="number" then
+        if nextCheck and now<nextCheck and now>=nextCheck-0.2 then return end
+        nextCheck=now+0.2
+    end
+    local ok,why=pcall(updateAction)
+    if not ok and self.lastError~=tostring(why) then
+        self.lastError=tostring(why)
+        print("[ACSTemporaryTrade] "..self.lastError)
+    end
+end
+function shop:OnLeave()
+    active,nextCheck=false,nil
+    clearAction()
+end

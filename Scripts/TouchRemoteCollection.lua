@@ -15,8 +15,23 @@ local title="小乾坤界自动收纳"
 local defaultInterval,graceSeconds=10,180
 local enabled,interval,nextScan=false,defaultInterval,0
 local observed,balances,protected=nil,{},{}
+local rules,ownedTypes={},{}
+local view,nextView,active=nil,0,false
 local changingCount=false
 local scanMode
+local managementTitle="收录管理"
+local customGroup="自定义收纳"
+local remoteWindowURL="ui://0xrxw6g7h0gv2ovtu"
+local itemGroups={
+    Wood="材料",WoodBlock="材料",Rock="材料",RockBlock="材料",Metal="材料",MetalBlock="材料",
+    Plant="材料",PlantProduct="材料",BambooBlock="材料",LeftoverMaterial="材料",Bone="材料",LingStone="材料",
+    Food="食物",Ingredient="食物",Meat="食物",Drug="药物",Cloth="布革",Leather="布革",Dan="灵丹",
+    SpellPaper="其他",SoulCrystal="其他"
+}
+local restrictedLabels={
+    Spell=true,Clothes=true,FightFabao=true,TreasureFabao=true,Hat=true,Trousers=true,
+    Weapon=true,Esoterica=true,Cape=true,Horse=true,SPStuffCategories=true
+}
 
 local function num(value)
     if type(value)=="number" then return value end
@@ -121,13 +136,305 @@ local function portalReady(portal,map)
         and portal.BuildingState==x.g_emBuildingState.Working
 end
 
+local function itemDefinition(id)
+    local mgr=x.ThingMgr.Instance
+    local def=mgr:GetDef(x.g_emThingType.Item,id,false)
+    if not def or def.Name~=id or not def.Item or (num(def.Disable) or 0)>0 then return end
+    if mgr.GetDLCThing then
+        local requirement=mgr:GetDLCThing(id)
+        if requirement then
+            local dlc=({[0]="Panda",[1]="WuDang"})[num(requirement.DLC)]
+            if not dlc or not world:IsDlcInstalled(dlc) then return end
+        end
+    end
+    return def
+end
+
+local function labelName(value)
+    local label=tostring(value)
+    local enums=x.g_emItemLable
+    if enums and not itemGroups[label] and not restrictedLabels[label] then
+        for _,group in ipairs({itemGroups,restrictedLabels}) do
+            for name in pairs(group) do if enums[name]==value then return name end end
+        end
+    end
+    return label
+end
+
+local function eligibleGroup(def)
+    local item=def.Item
+    if def.Name:sub(-4)=="Base" or (num(def.MaxStack) or 0)<=1 or item.Equip or item.Fabao
+        or not x.GameDefine or not x.GameDefine.CheckLableHasQuality then return end
+    local label=labelName(item.Lable)
+    if restrictedLabels[label] or x.GameDefine.CheckLableHasQuality(item.Lable) then return end
+    if itemGroups[label] then return itemGroups[label] end
+    if (not item.UseLua or item.UseLua=="") and not item.Fish then return customGroup end
+end
+
+local function registered(id)
+    local remote=x.ThingMgr.RemoteItemType
+    local found,category=remote:TryGetValue(id)
+    return found and category or nil
+end
+
+local function itemRule(id)
+    local rule=rules[id]
+    if rule then return rule.enabled end
+    return registered(id)~=nil
+end
+
+local function registerAdditional(id,group)
+    if registered(id) then return true end
+    local remote=x.ThingMgr.RemoteItemType
+    remote:set_Item(id,group)
+    if registered(id)~=group then return false end
+    ownedTypes[id]={remote=remote,group=group}
+    return true
+end
+
+local function restoreAdditional()
+    for id,entry in pairs(ownedTypes) do
+        pcall(function()
+            local exists,group=entry.remote:TryGetValue(id)
+            if exists and group==entry.group then entry.remote:Remove(id) end
+        end)
+    end
+    ownedTypes={}
+end
+
+local function loadAdditional()
+    for id,rule in pairs(rules) do
+        if rule.custom then
+            pcall(function()
+                local def=itemDefinition(id)
+                local group=def and eligibleGroup(def)
+                if group then registerAdditional(id,group) end
+            end)
+        end
+    end
+end
+
+local function setItemRule(id,allow)
+    local def=itemDefinition(id)
+    if not def then return end
+    local existing=rules[id]
+    local custom=ownedTypes[id]~=nil or (existing and existing.custom==true)
+    if not registered(id) then
+        local group=allow and eligibleGroup(def)
+        if not group or not registerAdditional(id,group) then return end
+        custom=true
+    end
+    if allow and not custom then rules[id]=nil
+    else rules[id]={enabled=allow,custom=custom==true} end
+    return true
+end
+
 local function addButton(building)
     if not building or not building.IsValid or not building:IsSleeveSpace() then return end
     removeAction(building, "自动收纳")
+    removeAction(building, managementTitle)
     if not portalReady(building,currentMap()) then return end
     addAction(building, "自动收纳","res/Sprs/ui/icon_hand",
         "GameMain:GetMod('TouchRemoteCollection'):Settings(bind)",
         (enabled and "已开启" or "已关闭").."，间隔 "..interval.." 秒。点击设置。")
+    addAction(building, managementTitle,"res/Sprs/ui/icon_hand",
+        "GameMain:GetMod('TouchRemoteCollection'):Manage(bind)",
+        "搜索物品，设置是否参与自动收纳。")
+end
+
+local function ruleCaption(allow) return allow and "✓ 收录" or "× 不收录" end
+
+function mod:Manage(building)
+    local map=currentMap()
+    local function valid() return currentMap()==map and storage(map) and portalReady(building,map) end
+    if not valid() then return end
+    local menu=GameMain:GetMod("ACSMobileScrollMenu",true)
+    if not menu then return end
+    local source,seen={},{}
+    local function add(id)
+        if type(id)~="string" or seen[id] then return end
+        seen[id]=true
+        local def=itemDefinition(id)
+        if def and (registered(id) or eligibleGroup(def)) then
+            local name=def.ThingName or id
+            source[#source+1]={id=id,name=name~="" and name or id}
+        end
+    end
+    local types=x.ThingMgr.RemoteItemType:GetEnumerator()
+    while types:MoveNext() do add(types.Current.Key) end
+    local names=x.ThingMgr.s_AllItemNames
+    if names then
+        for i=0,num(names.Count)-1 do add(names[i]) end
+    end
+    table.sort(source,function(a,b) return a.name==b.name and a.id<b.id or a.name<b.name end)
+    local mode,show,refresh=0,nil,false
+    local function close()
+        menu:Close(mod)
+        if refresh and valid() and view and view.map==map and view.window.isShowing then
+            -- The native tab list is rebuilt by ShowStorage. On clients
+            -- without that Lua binding it refreshes the next time it opens.
+            pcall(function() view.window:ShowStorage(view.portal) end)
+        end
+    end
+    show=function(query,offset)
+        if not valid() then close();return end
+        local rows={}
+        for _,entry in ipairs(source) do
+            local id=entry.id
+            local allow=itemRule(id)
+            if mode==0 or (allow and mode==1) or (not allow and mode==2) then
+                rows[#rows+1]={
+                    id=id,label=entry.name,search=entry.name.." "..id,
+                    detail=registered(id) or "可添加至小乾坤界",
+                    actions={{label=ruleCaption(allow),run=function(q,y)
+                        if not valid() then return end
+                        local wasRegistered=registered(id)~=nil
+                        if not setItemRule(id,not itemRule(id)) then
+                            world:ShowMsgBox("此物品无法注册到小乾坤界。",managementTitle)
+                            return
+                        end
+                        if not wasRegistered then refresh=true end
+                        show(q,y)
+                    end}}
+                }
+            end
+        end
+        local controls={}
+        for index,label in ipairs({"全部物品","已收录","不收录"}) do
+            local filter=index-1
+            controls[index]={label=mode==filter and "✓ "..label or label,run=function(q)
+                mode=filter
+                show(q,0)
+            end}
+        end
+        local ok,err=menu:Show(mod,{
+            title="小乾坤界 · 收录管理", rows=rows, searchable=true, searchPrompt="搜索名称或物品编号",
+            rowActions=true, actions=controls, query=query, offset=offset, active=valid, back=close, close=close
+        })
+        if not ok and err then world:ShowMsgBox("无法打开收录管理。",managementTitle) end
+    end
+    show()
+end
+
+local function nativeWindow()
+    local window
+    pcall(function()
+        local kind=CS.Wnd_RemoteStorage
+        if kind and kind.HasInstance==true then window=kind.Instance end
+    end)
+    if not window then
+        local root=CS.FairyGUI.GRoot.inst
+        window=root and root:GetTopWindow()
+        if view and window~=view.window then window=view.window end
+    end
+    local pane=window and window.isShowing and window.contentPane
+    if pane and not pane.isDisposed and pane.resourceURL==remoteWindowURL then return window,pane end
+end
+
+local function closeView()
+    local old=view
+    view=nil
+    if not old then return end
+    for _,entry in ipairs(old.listeners) do pcall(function() entry[1]:Remove(entry[2]) end) end
+    for _,button in ipairs(old.buttons) do
+        if not button.isDisposed then
+            button:RemoveFromParent()
+            button:Dispose()
+        end
+    end
+end
+
+local function validView(v)
+    return v==view and v.window.isShowing and v.window.contentPane==v.pane
+        and currentMap()==v.map and storage(v.map)==v.ring and portalReady(v.portal,v.map)
+end
+
+local function updateCurrent(v)
+    local button=v.buttons[1]
+    local id=v.id
+    local caption=id and ruleCaption(itemRule(id)) or "收录规则"
+    if button.title~=caption then button.title=caption end
+    button.grayed,button.touchable=id==nil,id~=nil
+    button.tooltips=id and ((v.itemName or id).."的自动收纳规则，手动取放照常。") or "点选物品后可切换收录状态。"
+end
+
+local function fitButton(button,width)
+    local gui=CS.FairyGUI
+    button:SetSize(width,26)
+    local background=button:GetChild("n6")
+    if background then background:SetXY(0,0);background:SetSize(width,26) end
+    local caption=button:GetTextField()
+    if caption then
+        local format=caption.textFormat
+        format.size=17
+        caption.textFormat=format
+        caption:SetXY(2,0)
+        caption:SetSize(width-4,26)
+        caption.autoSize=gui.AutoSizeType.Shrink
+        caption.align,caption.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
+    end
+end
+
+local function addNativeButton(v,name,caption,width)
+    local button=CS.FairyGUI.UIPackage.CreateObject("InGame","WndBnt3_Freesize").asButton
+    button.name,button.title=name,caption
+    fitButton(button,width)
+    v.pane:AddChild(button)
+    v.buttons[#v.buttons+1]=button
+    return button
+end
+
+local function bindListener(v,listener,action)
+    listener:Add(action)
+    v.listeners[#v.listeners+1]={listener,action}
+end
+
+local function syncView()
+    local window,pane=nativeWindow()
+    if view and (view.window~=window or view.pane~=pane or not validView(view)) then closeView() end
+    if not pane then return end
+    if not view then
+        local map=currentMap()
+        local ring=storage(map)
+        local portal=ring and ring:GetFirstWorkThing()
+        local grid=pane:GetChild("n5")
+        if not grid or not grid.asList or not portalReady(portal,map) then return end
+        local v={window=window,pane=pane,map=map,ring=ring,portal=portal,buttons={},listeners={}}
+        view=v
+        local toggle=addNativeButton(v,"ACSRemoteItemRule","收录规则",96)
+        local manage=addNativeButton(v,"ACSRemoteRuleManagement",managementTitle,86)
+        toggle.onClick:Add(function()
+            if validView(v) and v.id and setItemRule(v.id,not itemRule(v.id)) then updateCurrent(v) end
+        end)
+        manage.onClick:Add(function() if validView(v) then mod:Manage(v.portal) end end)
+        local function clear()
+            if validView(v) then v.id,v.itemName=nil,nil;updateCurrent(v) end
+        end
+        bindListener(v,grid.asList.onClickItem,function(ctx)
+            if not validView(v) then return end
+            local row=ctx and ctx.data
+            local id=row and row.data
+            if type(id)~="string" then return end
+            local def=itemDefinition(id)
+            if def and registered(id) then
+                v.id,v.itemName=id,def.ThingName
+                updateCurrent(v)
+            end
+        end)
+        local tabs=pane:GetChild("Head")
+        if tabs and tabs.asList then bindListener(v,tabs.asList.onClickItem,clear) end
+        local search=pane:GetChild("n8")
+        if search and search.asTextInput then bindListener(v,search.asTextInput.onChanged,clear) end
+        updateCurrent(v)
+    end
+    local right=pane.width-30
+    local manage,toggle=view.buttons[2],view.buttons[1]
+    if view.right~=right then
+        view.right=right
+        manage:SetXY(right-manage.width,36)
+        toggle:SetXY(manage.x-toggle.width-6,36)
+    end
+    if view.id then updateCurrent(view) end
 end
 
 function mod:Settings(building)
@@ -175,6 +482,15 @@ end
 
 -- Follow the native collection predicate for unprotected types. Read the item
 -- candidates before changing counts because destroying a pile can reindex it.
+local function available(item,map)
+    return item and item.IsValid and item.AtG and item.map==map and not item.IsInRemote
+        and item.Actable and not item.InDark and item.CanStack
+        and (num(item.InWhoseBag) or 0)<=0 and (num(item.InWhoseHand) or 0)<=0
+        and (num(item.EquipByWho) or 0)<=0 and (num(item.TaskFlag) or 0)==0
+        and (num(item.Bind2Npc) or 0)==0 and not item.IsArt and not item.IsFaBao and not item.IsEnemyThing
+        and not item.IsEsoterica and not item.IsMiBao and not item.LockSelf
+end
+
 local function collectOtherTypes(map,ring,holds)
     local types=x.ThingMgr.RemoteItemType
     local mgr=x.ThingMgr.Instance
@@ -183,14 +499,12 @@ local function collectOtherTypes(map,ring,holds)
     local iter=types:GetEnumerator()
     while iter:MoveNext() do
         local id=iter.Current.Key
-        local list=not holds[id] and map.Things:GetNameItemList(id)
+        local rule=rules[id]
+        local list=not holds[id] and (not rule or rule.enabled) and map.Things:GetNameItemList(id)
         if list then
             for i=0,num(list.Count)-1 do
                 local item=mgr:FindThingByID(num(list[i]))
-                if item and item.IsValid and item.AtG and item.map==map and not item.IsInRemote
-                    and item.Actable and not item.InDark and item.CanStack
-                    and num(item.InWhoseBag)<=0 and num(item.InWhoseHand)<=0
-                    and not awaken:GetTongLingData(num(item.ID)) then
+                if available(item,map) and not awaken:GetTongLingData(num(item.ID)) then
                     local n=num(item.FreeCount)
                     if n>0 then plan[#plan+1]={id=id,item=item,count=n} end
                 end
@@ -199,7 +513,7 @@ local function collectOtherTypes(map,ring,holds)
     end
     for _,row in ipairs(plan) do
         local item,id=row.item,row.id
-        if item.IsValid and item.AtG and item.map==map then
+        if available(item,map) and item.def and item.def.Name==id then
             local before=num(item.Count)
             local take=math.min(row.count,num(item.FreeCount),before)
             if take>0 and changeStock(ring,id,take) then
@@ -213,10 +527,27 @@ local function collectOtherTypes(map,ring,holds)
 end
 
 function mod:OnEnter()
+    active,nextView=true,0
     events:RegisterEvent(selected,function(_,building) addButton(building) end,self)
     events:RegisterEvent(changed,onStockChange,self)
+    loadAdditional()
     local ring=storage(currentMap())
     if ring then sample(ring) end
+end
+
+function mod:OnRender()
+    if not active or not CS.FairyGUI then return end
+    local stamp=now()
+    if stamp<nextView and stamp>=nextView-0.2 then return end
+    nextView=stamp+0.2
+    local ok,err=pcall(syncView)
+    if not ok then
+        closeView()
+        if self.lastViewError~=err then
+            self.lastViewError=err
+            print("[TouchRemoteCollection] "..tostring(err))
+        end
+    end
 end
 
 function mod:OnStep(delta)
@@ -232,7 +563,7 @@ function mod:OnStep(delta)
     local portal=ring:GetFirstWorkThing()
     if not portalReady(portal,map) then return end
     local holds=remainingHolds(stamp)
-    if not next(holds) then
+    if not next(holds) and not next(rules) then
         map:CollectToRemoteStorage(portal.Key)
     else
         -- Some versions trim the Lua bindings for filtered collection. In
@@ -242,9 +573,15 @@ function mod:OnStep(delta)
 end
 
 function mod:OnSave()
-    return {enabled=enabled,interval=interval,protected=remainingHolds(now())}
+    local copy={}
+    for id,rule in pairs(rules) do copy[id]={enabled=rule.enabled,custom=rule.custom} end
+    return {enabled=enabled,interval=interval,protected=remainingHolds(now()),rules=copy}
 end
 function mod:OnLoad(data)
+    closeView()
+    local menu=GameMain:GetMod("ACSMobileScrollMenu",true)
+    if menu and menu.Close then menu:Close(mod) end
+    restoreAdditional()
     local saved=type(data)=="table" and data or {}
     enabled=saved.enabled==true
     local seconds=num(saved.interval)
@@ -256,6 +593,13 @@ function mod:OnLoad(data)
             protected[id]=stamp+math.min(left,graceSeconds)
         end
     end
+    rules={}
+    for id,rule in pairs(type(saved.rules)=="table" and saved.rules or {}) do
+        if type(id)=="string" and id~="" and type(rule)=="table" and type(rule.enabled)=="boolean" then
+            rules[id]={enabled=rule.enabled,custom=rule.custom==true}
+        end
+    end
+    if active then loadAdditional() end
     observed,balances,scanMode=nil,{},nil
     nextScan=stamp+interval
 end
@@ -263,7 +607,9 @@ function mod:NeedSyncData() return true end
 function mod:OnSyncSave() return self:OnSave() end
 function mod:OnSyncLoad(data) self:OnLoad(data) end
 function mod:OnLeave()
+    active=false
     events:UnRegisterEvent(selected,self)
     events:UnRegisterEvent(changed,self)
     self:OnLoad(nil)
+    self.lastViewError=nil
 end

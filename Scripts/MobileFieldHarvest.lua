@@ -1,6 +1,6 @@
 local harvest = GameMain:GetMod("ACSFieldHarvest")
 local title = "一键收获"
-local active, busy, nextUpdate, button, host, shown
+local active, busy, nextUpdate, button, wallsButton, host, shown
 local uncertain = {}
 
 local function number(v) return type(v)=="number" and v or Lib.ToNumber(v) end
@@ -135,10 +135,40 @@ end
 function harvest:OnSave() return {uncertain=uncertain} end
 function harvest:OnLoad(data) uncertain=(data and data.uncertain) or {} end
 function harvest:OnEnter() active=true; nextUpdate=nil end
+local function disposeButtons()
+    if button and not button.isDisposed then button:Dispose() end
+    if wallsButton and not wallsButton.isDisposed then wallsButton:Dispose() end
+    button,wallsButton,host=nil,nil,nil
+end
 function harvest:OnLeave()
     active,busy,shown,uncertain=false,false,nil,{}
-    if button and not button.isDisposed then button:Dispose() end
-    button,host=nil,nil
+    disposeButtons()
+end
+local function addButton(ui,name,caption,action)
+    local ok,obj=pcall(UIPackage.CreateObjectFromURL,"ui://ncbwb41mv6076")
+    local control=ok and obj and obj.asButton
+    if not control then
+        if ok and obj then obj:Dispose() end
+        control=UIPackage.CreateObject("Jai_HotkeyAdapter","OpenButton")
+        control:GetChild("icon").visible=false
+    end
+    control.name,control.title=name,caption
+    control:SetSize(140,48)
+    ui:AddChild(control)
+    control.onClick:Add(function()
+        local current=mapNow()
+        local game=CS.Wnd_GameMain and CS.Wnd_GameMain.Instance
+        if active and control.visible and not control.isDisposed and shown
+            and game and host==ui and ui==game.UIInfo and selected(current)==shown then
+            action(current,shown)
+        end
+    end)
+    return control
+end
+local function place(ui,control,order)
+    control.visible=true
+    if GameMain.ACSRightButton then GameMain.ACSRightButton(ui,control,order)
+    else control:SetXY(math.max(0,ui.width-control.width-12),math.max(0,ui.height*0.25)+(order-41)*52) end
 end
 local function update()
     local map=mapNow()
@@ -147,33 +177,30 @@ local function update()
     local ui=game and game.UIInfo
     if not ui or not shown then
         if button and not button.isDisposed then button.visible=false end
+        if wallsButton and not wallsButton.isDisposed then wallsButton.visible=false end
         return
     end
-    if not button or button.isDisposed or ui~=host then
-        if button and not button.isDisposed then button:Dispose() end
-        local ok,obj=pcall(UIPackage.CreateObjectFromURL,"ui://ncbwb41mv6076")
-        button=ok and obj and obj.asButton
-        if not button then
-            if ok and obj then obj:Dispose() end
-            button=UIPackage.CreateObject("Jai_HotkeyAdapter","OpenButton")
-            button:GetChild("icon").visible=false
-        end
+    if ui~=host then
+        disposeButtons()
         host=ui
-        local b=button
-        b.name,b.title="ACSFieldHarvest",title
-        b:SetSize(140,48)
-        ui:AddChild(b)
-        b.onClick:Add(function()
-            local current=mapNow()
-            local gameNow=CS.Wnd_GameMain and CS.Wnd_GameMain.Instance
-            if active and b==button and b.visible and shown and gameNow and host==gameNow.UIInfo and selected(current)==shown then
-                harvest:Run(current,shown)
-            end
+    end
+    if not button or button.isDisposed then
+        button=addButton(ui,"ACSFieldHarvest",title,function(current,area)
+            harvest:Run(current,area)
         end)
     end
-    button.visible=true
-    if GameMain.ACSRightButton then GameMain.ACSRightButton(ui,button,41)
-    else button:SetXY(math.max(0,ui.width-button.width-12),math.max(0,ui.height*0.25)) end
+    place(ui,button,41)
+    local wallMenu=GameMain:GetMod("ACSFieldWallMenu",true)
+    if wallMenu and wallMenu.CanOpen and wallMenu:CanOpen(shown) then
+        if not wallsButton or wallsButton.isDisposed then
+            wallsButton=addButton(ui,"ACSFieldWalls","规划围墙",function(_,area)
+                if wallMenu:CanOpen(area) then wallMenu:Open() end
+            end)
+        end
+        place(ui,wallsButton,43)
+    elseif wallsButton and not wallsButton.isDisposed then
+        wallsButton.visible=false
+    end
 end
 function harvest:OnRender()
     if not active then return end

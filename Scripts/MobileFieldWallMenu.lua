@@ -223,6 +223,11 @@ pick=function(id,map,core)
     world:EnterUILuaMode("TableCtrl",request)
 end
 
+function ui:CanOpen(area)
+    local map=homeMap()
+    return entered and map and ownedField(area,map)
+end
+
 function ui:Open()
     local map=homeMap()
     local key,area

@@ -26,7 +26,15 @@ local function release()
         end)
     end
     for _,entry in ipairs(v.events) do pcall(entry[1].Remove,entry[1],entry[2]) end
+    for item,tip in pairs(v.tooltips) do
+        pcall(function()
+            if not item.isDisposed and item.data==tip.id and item.tooltips==tip.applied then
+                item.tooltips=tip.original
+            end
+        end)
+    end
     for _,b in pairs(v.buttons) do if not b.isDisposed then b:Dispose() end end
+    if v.summary and not v.summary.isDisposed then v.summary:Dispose() end
 end
 local function listen(v,event,f)
     if event then event:Add(f);v.events[#v.events+1]={event,f} end
@@ -42,6 +50,60 @@ end
 local function chosen(v)
     if field(v.window,"fakeFu") then return v.watermark end
     return field(v.window,"SelectName")
+end
+
+local function describe(id,fake)
+    -- A rank 2 sheet applies a 1× coefficient. The native drawing callback
+    -- owns the actual sheet, including its rank, and supplies the final score.
+    local painter=GameMain:GetMod("ACSGreatPainter")
+    return painter:DescribeSpell(id,fake and 0.6 or 1)
+end
+
+local function descriptions(details)
+    local lines={}
+    for _,effect in ipairs(details.effects) do lines[#lines+1]=effect.label.." "..effect.value end
+    return #lines>0 and lines or {"当前符文无可显示的固定数值。"}
+end
+
+local function showEffect(v)
+    local fake=field(v.window,"fakeFu")==true
+    local details=describe(chosen(v),fake)
+    if not details then return end
+    local lines=descriptions(details)
+    table.insert(lines,1,fake and "100% 品质 · 二品符纸 · 伪符折算" or "100% 品质 · 二品符纸")
+    if details.description~="" then table.insert(lines,1,details.description:gsub("\\n","\n").."\n") end
+    lines[#lines+1]="\n其他符纸按其品阶调整，手绘按实际品质结算。"
+    world:ShowMsgBox(table.concat(lines,"\n"),details.name.." · 符文效果")
+end
+
+local function refreshTooltip(v,item)
+    if not item or item.isDisposed or type(item.data)~="string" then return end
+    local id,original=item.data,item.tooltips
+    local old=v.tooltips[item]
+    if old and old.id==id and old.applied==original then return end
+    if old and old.applied==original then original=old.original end
+    local details=describe(id,false)
+    if not details then return end
+    local effects=descriptions(details)
+    local shown=(original and original~="" and original.."\n\n" or "")..
+        "100% 品质 · 二品符纸\n"..table.concat(effects,"\n")
+    item.tooltips=shown
+    v.tooltips[item]={id=id,original=original,applied=shown}
+end
+
+local function refreshSummary(v,details,fake)
+    if not v.summary then return end
+    v.summary.visible=details~=nil
+    if not details then return end
+    local lines={details.name,"100% 品质","二品符纸"}
+    if fake then lines[#lines+1]="伪符折算" end
+    for i=1,math.min(2,#details.effects) do
+        local effect=details.effects[i]
+        lines[#lines+1]=effect.label.."\n"..effect.value
+    end
+    if #details.effects==0 then lines[#lines+1]="无固定数值" end
+    if #details.effects>2 then lines[#lines+1]="更多见「符文效果」" end
+    v.summary.text=table.concat(lines,"\n")
 end
 local function choose(v,caption,labels,apply)
     local choice={}
@@ -200,12 +262,42 @@ local function button(v,key,title,action)
 end
 local function attach(v)
     button(v,"perfect","一键画符 100%",perfect)
+    button(v,"effects","符文效果",showEffect)
     button(v,"quick","本命符倍率",quick)
     button(v,"watermark","伪符水印",watermark)
     button(v,"predict","预测品质",predict)
     local brush,picker=child(v,"n54"),child(v,"n25")
     if brush then listen(v,brush.onTouchEnd,function() if valid(v) then v.dirty=true end end) end
-    if picker then listen(v,picker.onClickItem,function() if valid(v) then v.dirty=true end end) end
+    if picker then
+        listen(v,picker.onClickItem,function(ctx)
+            if valid(v) then
+                v.dirty=true
+                if ctx then pcall(refreshTooltip,v,ctx.data) end
+            end
+        end)
+        if picker.GetChildAt then
+            for i=0,Lib.ToNumber(picker.numChildren)-1 do pcall(refreshTooltip,v,picker:GetChildAt(i)) end
+        end
+    end
+    local ok,summary=pcall(function() return CS.FairyGUI.GTextField() end)
+    if ok and summary then
+        v.summary=summary
+        summary.name="ACSPainter_EffectSummary"
+        summary.touchable=false
+        summary.visible=false
+        summary.singleLine=false
+        local gui=CS.FairyGUI
+        summary.autoSize=gui.AutoSizeType.Height
+        local format=summary.textFormat
+        if format then
+            format.size=15
+            format.color=CS.UnityEngine.Color(1,0.93,0.74,1)
+            summary.textFormat=format
+        end
+        summary:SetXY(10,77)
+        summary:SetSize(91,215)
+        v.pane:AddChild(summary)
+    end
     listen(v,v.pane.onRemovedFromStage,function() if view==v then release() end end)
 end
 local function layout(v)
@@ -216,8 +308,10 @@ local function layout(v)
     v.buttons.watermark.visible=field(w,"fakeFu")==true
     local perfectButton=v.buttons.perfect
     perfectButton.visible=breakthrough or field(w,"CallBack")~=nil
+    local effectsButton=v.buttons.effects
+    effectsButton.visible=v.hasEffects==true
     -- Above the native spell list, outside its touch/scroll region.
-    if perfectButton.visible then
+    if perfectButton.visible or effectsButton.visible then
         local picker=child(v,"n25")
         local width=math.max(1,math.min(150,v.pane.width-12))
         local pickerX=picker and picker.x or v.pane.width-width-8
@@ -231,6 +325,18 @@ local function layout(v)
             end
         end
         if perfectButton.x~=x or perfectButton.y~=y then perfectButton:SetXY(x,y) end
+        if effectsButton.visible then
+            local effectsWidth=math.max(1,math.min(103,x-4))
+            if effectsButton.width~=effectsWidth or effectsButton.height~=32 then
+                effectsButton:SetSize(effectsWidth,32)
+                if v.fallback[effectsButton] then
+                    effectsButton:GetChild("background"):SetSize(effectsWidth,32)
+                    effectsButton:GetChild("title"):SetSize(effectsWidth,32)
+                end
+            end
+            local effectsX=math.max(0,x-effectsWidth-4)
+            if effectsButton.x~=effectsX or effectsButton.y~=y then effectsButton:SetXY(effectsX,y) end
+        end
     end
     if GameMain.ACSPanelButton then
         local i=0
@@ -259,7 +365,7 @@ local function refresh()
     if not w or not w.isShowing or w.willhide or not w.contentPane or field(w,"drawSave")==true then release();return end
     if not view or view.window~=w or view.pane~=w.contentPane then
         release()
-        view={window=w,pane=w.contentPane,buttons={},events={},fallback={}}
+        view={window=w,pane=w.contentPane,buttons={},events={},fallback={},tooltips={}}
         local ok,err=pcall(attach,view)
         if not ok then release();error(err,0) end
     end
@@ -269,7 +375,15 @@ local function refresh()
         v.buttons.watermark.title="伪符水印"
     end
     local id=chosen(v)
-    if id~=v.id then v.id=id;v.dirty=true;v.buttons.predict.title="预测品质" end
+    local fake=field(w,"fakeFu")==true
+    if id~=v.id or fake~=v.fake then
+        v.id,v.fake=id,fake
+        v.dirty=true
+        v.buttons.predict.title="预测品质"
+        local ok,details=pcall(describe,id,fake)
+        v.hasEffects=ok and details~=nil
+        refreshSummary(v,v.hasEffects and details or nil,fake)
+    end
     layout(v)
     if v.dirty then
         v.dirty=false

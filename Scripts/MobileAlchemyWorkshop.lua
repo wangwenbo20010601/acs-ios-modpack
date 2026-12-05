@@ -1,4 +1,5 @@
 local mod=GameMain:GetMod("ACSAlchemyWorkshop")
+local title="天工录"
 local stars,history={},{}
 local function x() return CS.XiaWorld end
 local function num(v) return type(v)=="number" and v or Lib.ToNumber(v) end
@@ -34,8 +35,8 @@ local function areaLabel(map,key)
     return string.format("(%d, %d)",key%num(map.Size),math.floor(key/num(map.Size)))
 end
 local function stove(b,map)
-    return current(b,map) and b.Camp==x().Fight.g_emFightCamp.Player and b.BuildingState==x().g_emBuildingState.Working
-        and b.def.Building.ProduceKind==x().g_emProduceKind.RefiningDan and b.ProduceMachine
+    return map and current(b,map) and b.Camp==x().Fight.g_emFightCamp.Player and b.BuildingState==x().g_emBuildingState.Working
+        and b.def and b.def.Building and b.def.Building.ProduceKind==x().g_emProduceKind.RefiningDan and b.ProduceMachine
 end
 local function practitioner(n,map)
     return current(n,map) and n.IsPlayerThing and n.IsAlive and n.IsDisciple and n.PropertyMgr.Practice
@@ -296,20 +297,38 @@ function mod:Open()
                 locations(ui,r.material,list or materials)
             end,home)
         end
-        ui.pick("天工录",{{"丹方与批量炼制",function() catalog(ui,home) end},{"材料速查",materials},
+        ui.pick(title,{{"丹方与批量炼制",function() catalog(ui,home) end},{"材料速查",materials},
             {"近七日产出",function() statistics(ui,home) end},{"返回上级",back}})
     end
     home()
 end
+function mod:OpenAtStove(building)
+    if stove(building,x().World.Instance.map) then self:Open() end
+end
+local function selectStove(_,building)
+    if stove(building,x().World.Instance.map) then
+        GameMain.ACSAddAction(building,title,"res/Sprs/ui/icon_hand",
+            "GameMain:GetMod('ACSAlchemyWorkshop'):OpenAtStove(bind)",
+            "查看丹方、材料库位和炼丹产出，安排批量炼制。")
+    elseif building and building.IsValid then
+        GameMain.ACSRemoveAction(building,title)
+    end
+end
 function mod:OnEnter()
     local adapter=GameMain:GetMod("Jai_HotkeyAdapter",true)
-    if adapter and adapter.register then adapter:register("天工录","炼制与材料",function() self:Open() end) end
+    if adapter and adapter.register then adapter:register(title,"炼制与材料",function() self:Open() end) end
     local events=GameMain:GetMod("_Event",true)
-    if events and g_emEvent then events:RegisterEvent(g_emEvent.MakeItemFinish,self.Finished,self) end
+    if events and g_emEvent then
+        events:RegisterEvent(g_emEvent.MakeItemFinish,self.Finished,self)
+        events:RegisterEvent(g_emEvent.SelectBuilding,selectStove,self)
+    end
 end
 function mod:OnLeave()
     local events=GameMain:GetMod("_Event",true)
-    if events and g_emEvent then events:UnRegisterEvent(g_emEvent.MakeItemFinish,self) end
+    if events and g_emEvent then
+        events:UnRegisterEvent(g_emEvent.SelectBuilding,self)
+        events:UnRegisterEvent(g_emEvent.MakeItemFinish,self)
+    end
     stars,history={},{}
 end
 function mod:OnSave() return {favorites=stars,days=history} end

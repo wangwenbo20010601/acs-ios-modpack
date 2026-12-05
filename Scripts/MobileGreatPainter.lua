@@ -43,6 +43,68 @@ function painter:Spells()
     return result
 end
 
+local propertyOffsets={{"AddV",false,false},{"AddP",false,true},
+    {"BAddV",true,false},{"BAddP",true,true}}
+local five={"神识","根骨","魅力","悟性","机缘"}
+local skillNames={Barrier="护体",Fabao="御器",FightSkill="术法"}
+
+local function valueText(value)
+    return (string.format("%+.4f",value):gsub("0+$",""):gsub("%.$",""))
+end
+
+local function listCount(list)
+    return list and Lib.ToNumber(list.Count) or 0
+end
+
+function painter:DescribeSpell(id,scale)
+    if not id or id=="" or id=="Spell_SYSLOST" then return end
+    local engine=CS.XiaWorld
+    local def=engine.PracticeMgr.Instance:GetSpellDef(id)
+    if not def or def.Name~=id then return end
+    local details={name=def.DisplayName or id,description=def.Desc or "",effects={}}
+    local properties=engine.PropertyMgr and engine.PropertyMgr.Instance
+    local effects=details.effects
+    local function add(label,value,suffix,percent)
+        if value==nil then return end
+        local amount=Lib.ToNumber(value)*scale
+        if amount==0 or amount~=amount or math.abs(amount)==math.huge then return end
+        effects[#effects+1]={label=label,value=valueText(percent and amount*100 or amount)..suffix}
+    end
+    for i=0,listCount(def.Effects)-1 do
+        local effect=def.Effects[i]
+        local key=effect.Name
+        local property=properties and properties:GetDef(key)
+        local label=property and property.DisplayName or key
+        local format=property and property.DisplayValue or ""
+        local isPercent=format:find("{0:[pP]")~=nil
+        local unit=format:find("[temperature]",1,true) and " °C"
+            or (format:match("^{0[^}]*}(.*)$") or "")
+        for _,offset in ipairs(propertyOffsets) do
+            local suffix=offset[3] and "%" or (isPercent and " 个百分点" or unit)
+            add(label..(offset[2] and "（基础）" or ""),effect[offset[1]],
+                suffix,offset[3] or isPercent)
+        end
+    end
+    for i=0,listCount(def.SkillEffects)-1 do
+        local effect=def.SkillEffects[i]
+        local value=effect.Name
+        local label=skillNames[tostring(value)]
+        if not label and engine.GameDefine and engine.g_emGongKind then
+            local ok,name=pcall(engine.GameDefine.GetSkillName,value,false,engine.g_emGongKind.Dao)
+            if ok then label=name end
+        end
+        label=label or tostring(value)
+        add(label.."等级",effect.Level," 级")
+        add(label.."额外等级",effect.LevelOver," 级")
+    end
+    local index=0
+    for part in ((def.BaseFive or "")..","):gmatch("([^,]*),") do
+        index=index+1
+        if five[index] then add(five[index],tonumber(part),"") end
+    end
+    return details
+end
+
 -- QuickP submits 95% of the saved score. -1 represents no native record.
 local function readScore(data,id)
     if not data.FuSaves or not data.FuSaves:ContainsKey(id) then return -1 end
@@ -218,6 +280,26 @@ local function openFromMenu()
     painter:Open()
 end
 
+local function isCalligraphyTable(thing)
+    local game=CS.XiaWorld.World.Instance
+    return active and game and game.map and thing and thing.IsValid and thing.AtG
+        and thing.IsPlayerThing and thing.map==game.map and thing.def
+        and thing.def.Name=="CalligraphyTable"
+        and thing.BuildingState==CS.XiaWorld.g_emBuildingState.Working
+end
+
+local function selectCalligraphyTable(_,thing)
+    if isCalligraphyTable(thing) then
+        GameMain.ACSAddAction(thing,title,nil,"GameMain:GetMod('ACSGreatPainter'):OpenFromTable(bind)",
+            "打开超级符师设置。")
+    end
+end
+
+function painter:OpenFromTable(thing)
+    if not isCalligraphyTable(thing) then return end
+    self:Open()
+end
+
 function painter:OnEnter()
     active, initialized, autoOpen, nextPoll=true,false,true,nil
     map=CS.XiaWorld.World.Instance and CS.XiaWorld.World.Instance.map
@@ -225,6 +307,7 @@ function painter:OnEnter()
     if xlua and xlua.private_accessible then pcall(xlua.private_accessible,CS.Wnd_FuPatinter) end
     local adapter=GameMain:GetMod("Jai_HotkeyAdapter",true)
     if adapter and adapter.register then adapter:register(title,"设置与绘符",openFromMenu) end
+    GameMain:GetMod("_Event"):RegisterEvent(g_emEvent.SelectBuilding,selectCalligraphyTable,self)
 end
 function painter:OnSetHotKey()
     return {{ID="ACSGreatPainterSettings",Name=title,Type="Mod",InitialKey1="F8",InitialKey2="",IgnoreCombinationkeys=""}}
@@ -234,6 +317,7 @@ function painter:OnHotKey(id,state)
 end
 function painter:OnLeave()
     active, map, initialized=false,nil,false
+    GameMain:GetMod("_Event"):UnRegisterEvent(g_emEvent.SelectBuilding,self)
     epoch=epoch+1
     locks={}
     for key in pairs(rates) do applyRate(key,false) end
