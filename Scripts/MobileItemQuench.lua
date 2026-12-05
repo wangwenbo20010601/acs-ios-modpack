@@ -56,9 +56,46 @@ local function findMaterial(map, target, recipe)
     return nil, "需要 1 个可用的"..recipe.name.."。"
 end
 
--- At grade 12 the game's routine always returns true, even on ordinary items.
--- Only a matching, unfinished embryo objective can make progress at that grade.
-local function embryoObjectives(item)
+local function nativeNumber(read)
+    local ok, value = pcall(function() return number(read()) end)
+    if ok and value == value and math.abs(value) < math.huge then return value end
+end
+
+local function capacity(item)
+    if item.IsFaBao then
+        -- ItemThing.MaxLing is zero for most unequipped artifacts. Read the
+        -- same base property that the native spirit quench upgrades instead.
+        return nativeNumber(function()
+            return item.Fabao:GetProperty(CS.XiaWorld.Fight.g_emFaBaoP.MaxLing)
+        end)
+    end
+    return nativeNumber(function() return item.Accommodate end)
+end
+
+local function formatValue(value)
+    if value == math.floor(value) then return tostring(math.floor(value)) end
+    if value > -0.01 and value < 0.01 then return string.format("%.4g", value) end
+    return string.format("%.2f", value):gsub("0+$", ""):gsub("%.$", "")
+end
+
+local function appendChange(lines, label, before, after, showCurrent)
+    if after == nil then return end
+    local value = formatValue(after)
+    if before ~= nil and before ~= after then
+        local previous = formatValue(before)
+        if previous == value then
+            previous, value = string.format("%.8g", before), string.format("%.8g", after)
+        end
+        value = previous.." → "..value
+    elseif not showCurrent then
+        return
+    end
+    lines[#lines+1] = label.." "..value
+end
+
+-- At grade 12 the rank routine may return true without changing anything.
+-- The generic SoulCrystal objective accepts either native quench event.
+local function embryoObjectives(item, kind)
     local embryo = item.FabaoAcriveData
     local rows = embryo and embryo.Actives
     local pending = {}
@@ -66,14 +103,37 @@ local function embryoObjectives(item)
         local row = rows[i]
         local event = row.def and row.def.eventid
         local types = CS.XiaWorld.FabaoEvenType
-        if event == types.SoulCrystal or event == types.SoulCrystalYou then
-            local current = number(row.Count)
-            if current < number(row.GetActiveMax) then
-                pending[#pending + 1] = {row = row, total = current, daily = number(row.CurdayCount)}
+        local expected = types[kind == "ling" and "SoulCrystalLing" or "SoulCrystalYou"]
+        if event ~= nil and (event == expected or event == types.SoulCrystal) then
+            local current, goal = number(row.Count), number(row.GetActiveMax)
+            if current < goal then
+                pending[#pending + 1] = {row = row, total = current, daily = number(row.CurdayCount), goal = goal}
             end
         end
     end
     return pending
+end
+
+local function objectiveChanges(objectives, lines)
+    local changed = false
+    for _, saved in ipairs(objectives) do
+        local total, daily = number(saved.row.Count), number(saved.row.CurdayCount)
+        if total > saved.total then
+            changed = true
+            local goal = "/"..formatValue(saved.goal)
+            lines[#lines+1] = "法宝胚进度 "..formatValue(saved.total)..goal.." → "..formatValue(total)..goal
+        elseif total == saved.total and daily > saved.daily then
+            changed = true
+            appendChange(lines, "法宝胚今日进度", saved.daily, daily)
+        end
+    end
+    return changed
+end
+
+local function displayName(item)
+    local ok, name = pcall(function() return item:GetName() end)
+    if ok and type(name) == "string" and name ~= "" then return "「"..name.."」" end
+    return ""
 end
 
 local function apply(item, kind)
@@ -84,14 +144,18 @@ local function apply(item, kind)
     end
     local count, rate = number(item.Count), number(item.Rate)
     if count < 1 or freeCount(item) ~= count then return false, "物品正被占用。" end
-    local objectives, lingPower
+    local lingPower
     if kind == "ling" then
         if number(item.Accommodate) <= 0 then return false, "此物品无法容纳灵气，不能灵淬。" end
         lingPower = number(item.LingPower)
-    elseif rate >= 12 then
-        objectives = embryoObjectives(item)
-        if #objectives == 0 then return false, "已达十二品，没有可推进的淬炼条件。" end
     end
+    local objectives = embryoObjectives(item, kind)
+    if kind ~= "ling" and rate >= 12 and #objectives == 0 then
+        return false, "已达十二品，没有可推进的淬炼条件。"
+    end
+    local beforeCapacity = capacity(item)
+    local countField = kind == "dao" and "DaoPower" or kind == "you" and "YouPower" or "LingPower"
+    local beforeLevels = nativeNumber(function() return item[countField] end)
 
     local method = kind == "ling" and "DoSoulCrystalLingPowerUp" or "DoSoulCrystalYouPowerUp"
     local native = item[method]
@@ -110,21 +174,15 @@ local function apply(item, kind)
     else
         called, success, result = pcall(native, item, item, 100, math.huge, 1, 1, kind == "dao" and 1 or 0)
     end
-    local changed = false
+    local effect = {}
+    local progressed = objectiveChanges(objectives, effect)
+    local changed = progressed
     result = result or (count == 1 and item)
-    if objectives then
-        for _, saved in ipairs(objectives) do
-            local total = number(saved.row.Count)
-            if total > saved.total or (total == saved.total and number(saved.row.CurdayCount) > saved.daily) then
-                changed = true
-                break
-            end
-        end
-    elseif result and result.IsValid then
+    if result and result.IsValid then
         if kind == "ling" then
-            changed = number(result.LingPower) > (count == 1 and lingPower or 0)
+            changed = number(result.LingPower) > (count == 1 and lingPower or 0) or changed
         else
-            changed = number(result.Rate) == rate + 1
+            changed = number(result.Rate) == rate + 1 or changed
         end
     end
     if not changed then
@@ -140,11 +198,17 @@ local function apply(item, kind)
     if not charged then
         return false, recipe.label.."已生效，但材料扣除未确认。请检查库存。"..(ok and "" or tostring(err))
     end
-    local effect
-    if objectives then effect = "法宝胚的淬炼条件已推进。"
-    elseif kind == "ling" then effect = item.IsFaBao and "法宝灵气上限提高 5%。" or "容纳灵气的基础加成增加 5。"
-    else effect = "品阶 "..rate.." → "..(rate + 1).."。" end
-    return true, recipe.label.."成功，消耗 1 个"..recipe.name.."。"..effect
+    if result and result.IsValid then
+        local afterRate = number(result.Rate)
+        appendChange(effect, "品阶", rate, afterRate)
+        local afterLevels = nativeNumber(function() return result[countField] end)
+        appendChange(effect, recipe.label.."层数", beforeLevels, afterLevels)
+        local capacityLabel = result.IsFaBao and "法宝基础灵气上限" or "容灵系数"
+        appendChange(effect, capacityLabel, beforeCapacity, capacity(result), kind == "ling")
+        if count > 1 and result ~= item then effect[#effect+1] = "已从原堆取出一件淬炼。" end
+    end
+    local detail = #effect > 0 and "\n"..table.concat(effect, "\n") or ""
+    return true, displayName(result or item)..recipe.label.."成功，消耗 1 个"..recipe.name.."。"..detail
 end
 
 local busy = false
