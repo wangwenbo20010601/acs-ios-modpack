@@ -415,6 +415,74 @@ function env:GrowthPicker()
     end)
 end
 
+local function cropGrowthReport(map,plant)
+    local data=plant.def.Plant
+    local key=number(plant.Key)
+    local temperature=number(map:GetTemperature(key))
+    local fertility=number(map:GetFertility(key))
+    local minTemperature,maxTemperature=number(data.TempMin),number(data.TempMax)
+    local minFertility=number(data.FertilityMin)
+    assert(temperature and fertility and minTemperature and maxTemperature and minFertility,
+        "当前版本未开放作物的环境数据")
+    local lines={
+        plant:GetName(),
+        ("当前温度 %.1f℃ · 适温 %g～%g℃"):format(temperature,minTemperature,maxTemperature),
+        ("当前肥力 %.2f · 最低 %g"):format(fertility,minFertility),
+        ("本存档生长倍率 %g 倍"):format(settings.growth)
+    }
+    local reasons={}
+    local state=CS.XiaWorld.g_emPlantState
+    if plant.IsRiped then
+        reasons[#reasons+1]="已成熟，可以收获。"
+    elseif state and (plant.PlantState==state.HarvestedDie or plant.PlantState==state.FireDie) then
+        reasons[#reasons+1]="作物已死亡，需要重新播种。"
+    else
+        local ok,boost=pcall(function() return number(CS.XiaWorld.RuntimeVar.Var.PlantIgnoreTemp) end)
+        local ignoresTemperature=ok and boost and boost>0
+        if settings.growth==0 then reasons[#reasons+1]="倍率为 0。可在「植物生长倍率」设为 1 恢复生长。" end
+        if fertility<minFertility then
+            reasons[#reasons+1]="当前土壤肥力不足，可换到肥力合适的地块，或改造为沃土。"
+        end
+        if not ignoresTemperature and (temperature<minTemperature or temperature>maxTemperature) then
+            reasons[#reasons+1]="当前温度超出适温。封闭田地可以用「房间温控」调整。"
+        end
+        local hour=number(CS.XiaWorld.World.Instance.DayHour)
+        local beginAt,endAt=number(data.RestBegin),number(data.RestEnd)
+        local timeKnown=hour and beginAt and endAt
+        if timeKnown and (beginAt>0 and hour>=beginAt or endAt>0 and hour<=endAt) then
+            reasons[#reasons+1]=("当前处于作物的休眠时段（%02d:00～%02d:00）。"):format(beginAt,endAt)
+        elseif not timeKnown and plant.IsRest then
+            reasons[#reasons+1]="游戏显示作物正在休眠。"
+        end
+        if plant.GrowDisable then reasons[#reasons+1]="游戏已禁止这株植物生长。" end
+        if #reasons==0 then
+            local efficiency=number(plant.GrowEfficiency)
+            reasons[1]=efficiency and efficiency<=0 and "当前温度和肥力合适，但游戏报告的生长效率为 0。"
+                or "当前温度和肥力合适。可比较白天前后的生长进度。"
+        end
+    end
+    local progress=number(plant.GrowProgress)
+    if progress then lines[#lines+1]=("生长进度 %.1f%%"):format(progress) end
+    return table.concat(lines,"\n").."\n\n"..table.concat(reasons,"\n")
+end
+
+function env:GrowthCheck()
+    local map=homeMap()
+    local title="作物生长检查"
+    local ok,report=pcall(function()
+        if not map then return "请先进入门派主地图。" end
+        local types=CS.XiaWorld.g_emThingType
+        local t=world:GetSelectThing()
+        if t and t.ThingType==types.Space then t=t.CurThing end
+        if not t or not t.IsValid or not t.AtG or t.map~=map or t.ThingType~=types.Plant
+            or not t.def or not t.def.Plant then
+            return "请先在地图上点选一株小麦、棉花或其他作物，再打开本项。"
+        end
+        return cropGrowthReport(map,t)
+    end)
+    message(ok and report or "未能读取作物的环境数据，请重新选中作物。",title)
+end
+
 function env:SpringImp()
     local helper=GameMain:GetMod("ACSSpringImp",true)
     if not helper then return end
@@ -425,6 +493,7 @@ local actions={
     {id="ACSRoomThermostat",label="房间温控",method="RoomPicker"},
     {id="ACSBatchRoomThermostat",label="批量房间温控",method="BatchRoomPicker"},
     {id="ACSPlantMultiplier",label="植物生长倍率",method="GrowthPicker"},
+    {id="ACSPlantGrowthCheck",label="作物生长检查",method="GrowthCheck"},
     {id="ACSSummonSpringImp",label="春节小妖",method="SpringImp"}
 }
 

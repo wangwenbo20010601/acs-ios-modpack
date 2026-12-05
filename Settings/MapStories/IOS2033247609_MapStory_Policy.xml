@@ -15,7 +15,11 @@
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					local pmName = unionData:GetPMName();
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}只将少量食物分给了路人，几乎没人通过这次活动认识我们。"), pmName);
@@ -78,7 +82,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -140,7 +148,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Rock end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Rock end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -202,7 +214,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -270,7 +286,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -338,7 +358,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -406,7 +430,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -467,7 +495,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.LingStone end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.LingStone end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -535,7 +567,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -615,7 +651,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("布施顺利进行。"));
@@ -704,7 +744,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("传道顺利进行。"));
@@ -794,7 +838,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("受戒顺利进行。"));
@@ -878,7 +926,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Wood end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Wood end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -939,7 +991,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。群众受到了装神弄鬼的影响。"), pmName);
@@ -1007,7 +1063,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -1069,7 +1129,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。他们中只有少部分人在此地住了下来。"), pmName);
@@ -1132,7 +1196,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.LingStone end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.LingStone end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，几乎没人通过这次活动认识我们。"), pmName);
@@ -1201,7 +1269,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Social end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}无动于衷，群众纷纷表示怀疑。"), pmName);
@@ -1263,7 +1335,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}啥都没说。"), pmName);
@@ -1323,7 +1399,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}啥都没说。群众认为{0}是怕了。"), pmName);
@@ -1385,7 +1465,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}没有阻止他。书生越来越猖狂，群众觉得很讨厌，纷纷离去了。"), pmName);
@@ -1446,7 +1530,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("{0}没有阻止她。大妈声音越来越大，群众觉得很讨厌，纷纷离去了。"), pmName);
@@ -1508,7 +1596,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						tbTable:NoEvent(WorldLua, cRegion);
@@ -1580,7 +1672,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("布施顺利进行。"));
@@ -1669,7 +1765,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("传道顺利进行。"));
@@ -1758,7 +1858,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						WorldLua:AddMsg(XT("受戒顺利进行。"));
@@ -1843,7 +1947,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						tbTable:NoEvent(WorldLua, cRegion);
@@ -1902,7 +2010,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						tbTable:NoEvent(WorldLua, cRegion);
@@ -1968,7 +2080,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						tbTable:NoEvent(WorldLua, cRegion);
@@ -2034,7 +2150,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Fight end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						tbTable:NoEvent(WorldLua, cRegion);
@@ -2100,7 +2220,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Intelligence end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						tbTable:NoEvent(WorldLua, cRegion);
@@ -2166,7 +2290,11 @@
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
 					tbTable:DefuseSubmiss(WorldLua, cRegion);
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Member end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Member end
+                    end
                     if not solve or solve == enumSolve.None then
 						tbTable:PrintSolution(cRegion, WorldLua, "None");
 						tbTable:NoEvent(WorldLua, cRegion);

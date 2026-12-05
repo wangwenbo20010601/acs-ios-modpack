@@ -15,7 +15,11 @@
 					local solve = cRegion.RegionPolicy.Way;
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Food end
+                    end
                     if not solve or solve == enumSolve.None then
 						WorldLua:AddMsg(XT("{0}只是将部分食物分给灾民。"), pmName);
 						tbTable:SlightlyAidDisaster(WorldLua, cRegion);
@@ -68,7 +72,11 @@
 					local unionData = cRegion.UnionData;
 					local solve = cRegion.RegionPolicy.Way;
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Rock end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Rock end
+                    end
                     if not solve or solve == enumSolve.None then
 						WorldLua:AddMsg(XT("{0}只是将部分石料分给灾民。"), pmName);
 						tbTable:SlightlyAidDisaster(WorldLua, cRegion);
@@ -121,7 +129,11 @@
 					local solve = cRegion.RegionPolicy.Way;
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						WorldLua:AddMsg(XT("{0}只是将部分赈灾木材分给灾民。"), pmName);
 						tbTable:SlightlyAidDisaster(WorldLua, cRegion);
@@ -174,7 +186,11 @@
 					local solve = cRegion.RegionPolicy.Way;
 					local pmName = unionData:GetPMName();
 					local enumSolve = CS.XiaWorld.OutspreadMgr.Region.SolveWay;
-					if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+					if solve == nil or solve == enumSolve.None then
+                        local advisor = GameMain:GetMod("ACSMobileCityEvents", true);
+                        if advisor and advisor.AutoWay then solve = advisor:AutoWay(cRegion) or solve end
+                        if solve == nil or solve == enumSolve.None then solve = enumSolve.Charm end
+                    end
                     if not solve or solve == enumSolve.None then
 						WorldLua:AddMsg(XT("{0}只是将部分石料分给灾民。"), pmName);
 						tbTable:SlightlyAidDisaster(WorldLua, cRegion);
