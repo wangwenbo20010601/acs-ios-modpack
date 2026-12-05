@@ -11,8 +11,14 @@ local function place(obj,x,y,w,h)
     obj:SetSize(w,h)
 end
 
+local function owns(v)
+    if not v.parent then return current==v end
+    return current==v.parent and v.parent.page.picker==v.page and v.page~=nil
+end
+
 local function active(v)
-    return current == v and (not v.page.active or v.page.active())
+    local page=(v.parent or v).page
+    return owns(v) and (not page.active or page.active())
 end
 
 local function close(v)
@@ -73,6 +79,39 @@ local function style(field)
     field.verticalAlign = gui.VertAlignType.Middle
 end
 
+local function label(name,size,color)
+    local field=CS.FairyGUI.GTextField()
+    field.name,field.touchable=name,false
+    style(field)
+    local format=field.textFormat
+    format.size,format.color=size,color
+    field.textFormat=format
+    return field
+end
+
+local function fitButton(button,x,y,w,h)
+    place(button,x,y,w,h)
+    local background=button:GetChild("n6")
+    if background then place(background,0,0,w,h) end
+    local field=button:GetTextField()
+    if field then place(field,3,0,math.max(1,w-6),h) end
+end
+
+local function compactButton(name)
+    local gui=CS.FairyGUI
+    local button=make("WndBnt3_Freesize").asButton
+    button.name=name
+    local field=button:GetTextField()
+    if field then
+        style(field)
+        field.align=gui.AlignType.Center
+        local format=field.textFormat
+        format.size=16
+        field.textFormat=format
+    end
+    return button
+end
+
 local function texture(def)
     local ok,path = pcall(function() return def:GetTexPath(0) end)
     if ok and type(path)=="string" and path~="" then return path end
@@ -107,25 +146,92 @@ local function iconFor(v, slot, row)
     return true
 end
 
-local function newSlot(v)
-    local button=make("ItemTextOnly_help").asButton
-    local slot={btn=button,field=button:GetTextField()}
-    v.content:AddChild(button)
-    style(slot.field)
-    slot.field.align=CS.FairyGUI.AlignType.Left
+local function rowTap(v,slot,button,fn)
     button.onTouchBegin:Add(function()
         if active(v) then
-            v.gesture={slot=slot,row=slot.row,generation=v.generation,y=v.scroller.scrollingPosY}
+            v.gesture={slot=slot,button=button,row=slot.row,generation=v.generation,y=v.scroller.scrollingPosY}
         end
     end)
     button.onClick:Add(function()
         local press=v.gesture
         v.gesture=nil
-        if not canTap(v) or not slot.row or not button.visible then return end
-        if press and (press.slot~=slot or press.row~=slot.row or press.generation~=v.generation or press.moved) then return end
-        invoke(v,v.page.choose,slot.row,v.query,v.scroller.posY)
+        if not canTap(v) or not slot.row or not slot.btn.visible or not button.visible then return end
+        if press and (press.slot~=slot or press.button~=button or press.row~=slot.row
+            or press.generation~=v.generation or press.moved) then return end
+        fn()
     end)
+end
+
+local function newSlot(v)
+    if not v.page.rowActions then
+        local button=make("ItemTextOnly_help").asButton
+        local slot={btn=button,field=button:GetTextField()}
+        v.content:AddChild(button)
+        style(slot.field)
+        slot.field.align=CS.FairyGUI.AlignType.Left
+        rowTap(v,slot,button,function()
+            invoke(v,v.page.choose,slot.row,v.query,v.scroller.posY)
+        end)
+        return slot
+    end
+    local gui=CS.FairyGUI
+    local row=gui.GComponent()
+    row.name="ACSScrollActionRow"
+    v.content:AddChild(row)
+    local backdrop=make("ItemTextOnly_help").asButton
+    backdrop.name,backdrop.title,backdrop.touchable="ACSScrollRowBackdrop","",false
+    row:AddChild(backdrop)
+    local colors=CS.UnityEngine.Color
+    local title=label("ACSScrollRowTitle",18,colors.black)
+    local detail=label("ACSScrollRowDetail",14,colors.black)
+    row:AddChild(title)
+    row:AddChild(detail)
+    local slot={btn=row,backdrop=backdrop,field=title,detail=detail,buttons={}}
+    for i=1,3 do
+        local button=compactButton("ACSScrollRowAction"..i)
+        row:AddChild(button)
+        slot.buttons[i]=button
+        rowTap(v,slot,button,function()
+            local actions=slot.row.actions
+            local action=actions and actions[i]
+            if action and action.enabled~=false and action.run then
+                invoke(v,action.run,v.query,v.scroller.posY)
+            end
+        end)
+    end
     return slot
+end
+
+local function bindActions(slot,row,width)
+    local actionList=row.actions or {}
+    local buttonWidth=math.max(1,math.min(118,math.floor((width-24)*0.18)))
+    local left=width-8
+    for i=#slot.buttons,1,-1 do
+        local button,action=slot.buttons[i],actionList[i]
+        button.visible=action~=nil
+        if action then
+            button.title,button.grayed=action.label,action.enabled==false
+            button.touchable=action.enabled~=false
+            left=left-buttonWidth
+            fitButton(button,left,5,buttonWidth,rowHeight-10)
+            left=left-5
+        else
+            button.touchable=false
+            button:SetXY(0,0)
+        end
+    end
+    place(slot.backdrop,0,0,width,rowHeight)
+    local skin=slot.backdrop:GetChild("n109")
+    if skin then place(skin,0,0,width,rowHeight) end
+    local textWidth=math.max(1,left-17)
+    slot.field.text,slot.detail.text=row.label,row.detail or ""
+    local format=slot.field.textFormat
+    format.bold=row.selected==true
+    slot.field.textFormat=format
+    local hasDetail=slot.detail.text~=""
+    place(slot.field,10,hasDetail and 2 or 0,textWidth,hasDetail and 22 or rowHeight)
+    place(slot.detail,10,24,textWidth,18)
+    slot.detail.visible=hasDetail
 end
 
 local function bind(v,slot,row,x,y)
@@ -137,6 +243,7 @@ local function bind(v,slot,row,x,y)
     button.visible=true
     if slot.row==row and slot.width==width and slot.generation==v.generation then return end
     slot.row,slot.width,slot.generation=row,width,v.generation
+    if v.page.rowActions then bindActions(slot,row,width);return end
     button.title=row.label
     if slot.icon then slot.icon.visible=false end
     local ok,painted=pcall(iconFor,v,slot,row)
@@ -151,7 +258,7 @@ end
 -- Keep only the viewport and its two overscan lines alive. The tiny extent
 -- object gives the native ScrollPane its complete, touch-scrollable height.
 local function visibleRows(v, y)
-    if v.updating or current~=v or not v.matches then return end
+    if v.updating or not owns(v) or not v.matches then return end
     local scroll=v.scroller
     local gesture=v.gesture
     if gesture and math.abs(y-gesture.y)>6 then gesture.moved=true end
@@ -190,8 +297,9 @@ local function visibleRows(v, y)
     v.updating=false
 end
 
-local function filter(v,offset)
-    local q=(v.page.searchable and v.search.text or "") or ""
+local function filter(v,offset,focusId)
+    local searchable=v.page.searchable==true or (v.parent and v.page.searchable~=false)
+    local q=(searchable and v.search.text or "") or ""
     v.query=q
     local needle=q:lower()
     local matches={}
@@ -206,7 +314,16 @@ local function filter(v,offset)
     v.matches=matches
     v.generation=v.generation+1
     v.empty.visible=#matches==0
-    v.clear.grayed=q==""
+    if v.clear then v.clear.grayed=q=="" end
+    if offset==nil and focusId~=nil then
+        for i,row in ipairs(matches) do
+            if row.id==focusId then
+                local pitch=rowHeight+gap
+                offset=math.max(0,(i-1)*pitch-math.floor((v.scroller.viewHeight-rowHeight)/2))
+                break
+            end
+        end
+    end
     visibleRows(v,offset or 0)
     v.scroller:SetPosY(offset or 0,false)
 end
@@ -224,11 +341,31 @@ local function bounds()
     return 0,0,math.floor(root.width),math.floor(root.height)
 end
 
+local function layoutPicker(v,x,y,w,h)
+    local page=v.page
+    place(v.pane,x,y,w,h)
+    local closeW=math.min(59,math.floor(w*0.32))
+    fitButton(v.back,w-closeW,0,closeW,27)
+    v.title.text=page.title
+    place(v.title,4,0,math.max(1,w-closeW-7),27)
+    local top=31
+    local searchable=page.searchable~=false
+    v.searchBar.visible=searchable
+    if searchable then
+        place(v.searchBar,0,top,w,30)
+        place(v.search,7,0,math.max(1,w-14),30)
+        top=top+34
+    end
+    local body=math.max(1,h-top)
+    place(v.content,0,top,w,body)
+    place(v.empty,0,top,w,math.min(body,rowHeight))
+end
+
 local function layout(v,x,y,w,h)
     local page=v.page
     v.x,v.y,v.w,v.h=x,y,w,h
-    local width=math.min(page.grid and w or 760,math.max(1,w-20))
-    local height=math.min(page.grid and h or 595,math.max(1,h-22))
+    local width=math.min(page.grid and w or page.wide and 1100 or 760,math.max(1,w-20))
+    local height=math.min((page.grid or page.wide) and h or 595,math.max(1,h-22))
     v.win:SetSize(width,height)
     v.pane:SetSize(width,height)
     place(v.frame,0,0,width,height)
@@ -281,9 +418,65 @@ local function layout(v,x,y,w,h)
         top=top+toolbarH+3
     end
     local bottom=math.max(1,height-top-15)
-    place(v.background,left-4,top-2,width-2*left+8,bottom+4)
-    place(v.content,left,top,math.max(1,width-2*left),bottom)
-    place(v.empty,left,top,math.max(1,width-2*left),math.min(bottom,46))
+    local body=math.max(1,width-2*left)
+    place(v.background,left-4,top-2,body+8,bottom+4)
+    if page.picker then
+        local gutter=10
+        local pickerW=math.max(1,math.min(302,math.floor(body*0.36)))
+        body=math.max(1,body-pickerW-gutter)
+        layoutPicker(v.picker,left+body+gutter,top,pickerW,bottom)
+    end
+    place(v.content,left,top,body,bottom)
+    place(v.empty,left,top,body,math.min(bottom,rowHeight))
+end
+
+local function buildScroller(v)
+    local gui,pane=CS.FairyGUI,v.pane
+    v.content=make("RichTextHelp").asCom
+    v.content.name,v.content.opaque="ACSScrollContent",true
+    pane:AddChild(v.content)
+    v.content:GetChild("title").visible=false
+    v.scroller=assert(v.content.scrollPane,"未找到游戏滚动区域")
+    v.scroller.touchEffect=true
+    v.extent=gui.GComponent()
+    v.extent.name,v.extent.touchable="ACSScrollExtent",false
+    v.extent:SetSize(1,1)
+    v.content:AddChild(v.extent)
+    v.empty=label("ACSScrollEmpty",18,CS.UnityEngine.Color.black)
+    v.empty.text,v.empty.align="没有匹配的条目",gui.AlignType.Center
+    pane:AddChild(v.empty)
+    v.scroller.onScroll:Add(function()
+        if owns(v) then visibleRows(v,v.scroller.scrollingPosY) end
+    end)
+end
+
+local function pickerFor(v)
+    if v.picker then return v.picker end
+    local gui=CS.FairyGUI
+    local sub={parent=v,win=v.win,pane=gui.GComponent(),slots={},paths={},generation=0}
+    v.picker=sub
+    sub.pane.name,sub.pane.opaque="ACSScrollPicker",true
+    v.pane:AddChild(sub.pane)
+    buildScroller(sub)
+    sub.title=label("ACSScrollPickerTitle",17,CS.UnityEngine.Color.black)
+    sub.pane:AddChild(sub.title)
+    sub.back=compactButton("ACSScrollPickerClose")
+    sub.back.title="收起"
+    sub.pane:AddChild(sub.back)
+    tap(sub,sub.back,function()
+        if sub.page.close then invoke(sub,sub.page.close,sub.query,sub.scroller.posY) end
+    end)
+    sub.searchBar=make("InputTextField").asCom
+    sub.searchBar.name="ACSScrollPickerSearch"
+    sub.pane:AddChild(sub.searchBar)
+    local dice=sub.searchBar:GetChild("n2")
+    if dice then dice.visible=false end
+    sub.search=sub.searchBar:GetChild("title").asTextInput
+    sub.search.promptText="搜索地点"
+    sub.search.onChanged:Add(function()
+        if active(sub) and not sub.changing then filter(sub,0) end
+    end)
+    return sub
 end
 
 local function build(v)
@@ -306,16 +499,7 @@ local function build(v)
     v.background=pane:GetChild("n30")
     v.xButton=v.frame:GetChild("n5") or v.frame:GetChild("closeButton")
     if v.xButton then v.xButton.onClick:Add(function() requestClose(v) end) end
-    v.content=make("RichTextHelp").asCom
-    v.content.name,v.content.opaque="ACSScrollContent",true
-    pane:AddChild(v.content)
-    v.content:GetChild("title").visible=false
-    v.scroller=assert(v.content.scrollPane,"未找到游戏滚动区域")
-    v.scroller.touchEffect=true
-    v.extent=gui.GComponent()
-    v.extent.name,v.extent.touchable="ACSScrollExtent",false
-    v.extent:SetSize(1,1)
-    v.content:AddChild(v.extent)
+    buildScroller(v)
     v.searchBar=make("InputTextField").asCom
     v.searchBar.name="ACSScrollSearch"
     pane:AddChild(v.searchBar)
@@ -343,22 +527,13 @@ local function build(v)
     end)
     v.note=pane:GetChild("n34").asTextField
     style(v.note)
-    v.empty=gui.GTextField()
-    v.empty.name,v.empty.text,v.empty.touchable="ACSScrollEmpty","没有匹配的条目",false
-    v.empty.align,v.empty.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
-    local format=v.empty.textFormat
-    format.color,format.size=CS.UnityEngine.Color.black,18
-    v.empty.textFormat=format
-    pane:AddChild(v.empty)
-    v.scroller.onScroll:Add(function()
-        if current==v then visibleRows(v,v.scroller.scrollingPosY) end
-    end)
 end
 
 function menu:Show(owner,page)
-    assert(owner and page and page.rows and page.choose,"缺少滚动菜单内容")
+    assert(owner and page and page.rows and (page.choose or page.rowActions),"缺少滚动菜单内容")
     local v=current
-    if v and (v.owner~=owner or v.win.isDisposed or not v.win.isShowing) then close(v);v=nil end
+    if v and (v.owner~=owner or v.win.isDisposed or not v.win.isShowing
+        or (v.page.rowActions==true)~=(page.rowActions==true)) then close(v);v=nil end
     local ok,err=pcall(function()
         if not v then
             v={owner=owner,slots={},commands={},paths={},generation=0}
@@ -369,11 +544,24 @@ function menu:Show(owner,page)
         v.page,v.matches=page,nil
         v.changing=true
         v.search.text=page.query or ""
+        v.search.promptText=page.searchPrompt or "搜索"
         v.changing=false
         v.title.text=page.title
+        if page.picker then
+            local picker=pickerFor(v)
+            picker.page,picker.matches=page.picker,nil
+            picker.pane.visible=true
+            picker.changing=true
+            picker.search.text=page.picker.query or ""
+            picker.changing=false
+        elseif v.picker then
+            v.picker.page,v.picker.matches=nil,nil
+            v.picker.pane.visible=false
+        end
         layout(v,bounds())
         if not v.win.isShowing then v.win:Show() end
-        filter(v,page.offset or 0)
+        filter(v,page.offset,page.focusId)
+        if page.picker then filter(v.picker,page.picker.offset) end
         if page.pause==false and v.clock then
             local clock=v.clock
             v.clock=nil
@@ -397,14 +585,25 @@ function menu:OnRender()
     if not active(v) or v.win.isDisposed then close(v);return end
     if not v.win.isShowing then requestClose(v);return end
     local x,y,w,h=bounds()
+    local picker=v.page.picker and v.picker
     if x~=v.x or y~=v.y or w~=v.w or h~=v.h then
         local offset=v.scroller.posY
+        local pickerOffset=picker and picker.scroller.posY
         layout(v,x,y,w,h)
         visibleRows(v,offset)
         v.scroller:SetPosY(offset,false)
-    elseif v.viewportWidth~=math.max(1,math.floor(v.scroller.viewWidth)) then
-        -- A stock scrollbar can change the usable width after deferred layout.
+        if picker then
+            visibleRows(picker,pickerOffset)
+            picker.scroller:SetPosY(pickerOffset,false)
+        end
+        return
+    end
+    -- A stock scrollbar can change the usable width after deferred layout.
+    if v.viewportWidth~=math.max(1,math.floor(v.scroller.viewWidth)) then
         visibleRows(v,v.scroller.scrollingPosY)
+    end
+    if picker and picker.viewportWidth~=math.max(1,math.floor(picker.scroller.viewWidth)) then
+        visibleRows(picker,picker.scroller.scrollingPosY)
     end
 end
 

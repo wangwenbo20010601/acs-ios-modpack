@@ -7,6 +7,7 @@ local function removeAction(thing, ...)
 end
 
 local mod=GameMain:GetMod("ACSExpeditionPlan")
+local view
 local function x() return CS.XiaWorld end
 local function mgr() return x().PlacesMgr.Instance end
 local function num(v) return type(v)=="number" and v or Lib.ToNumber(v) end
@@ -54,29 +55,56 @@ local function mustStay(n,pr,flags)
         or n:HasSpecialFlag(flags.FLAG_MAGIC) or num(pr:GetNeckCountdown())<=30)
 end
 function mod:Places()
-    local rows={}
+    local rows,names={},{}
     local it=mgr().Places:GetEnumerator()
     while it:MoveNext() do
         local id=it.Current.Key
         local def=destination(id)
-        if def and def.DisplayName and def.DisplayName~="" then rows[#rows+1]={id=id,label=def.DisplayName.." · "..id} end
+        if def and def.DisplayName and def.DisplayName~="" then
+            local name=def.DisplayName
+            names[name]=(names[name] or 0)+1
+            rows[#rows+1]={id=id,label=name,search=name.." "..id}
+        end
+    end
+    for _,row in ipairs(rows) do
+        if names[row.label]>1 then row.label=row.label.." · "..row.id end
     end
     return sort(rows)
 end
 function mod:People(map)
-    local seen,rows={},{}
-    local function add(n)
-        if disciple(n) then
-            local id=num(n.ID)
-            if not seen[id] then
-                seen[id]=true;rows[#rows+1]={id=id,npc=n,label=n:GetName().." · #"..id}
-            end
+    local seen,rows,names={},{},{}
+    local function add(n,t)
+        if not disciple(n) then return end
+        local id=num(n.ID)
+        if seen[id] then
+            if t then seen[id].trip=t end
+            return
         end
+        local name=n:GetName()
+        local row={id=id,npc=n,label=name,trip=t}
+        names[name]=(names[name] or 0)+1
+        seen[id]=row
+        rows[#rows+1]=row
     end
     local npcs=map.Things:GetPlayerActiveNpcs(x().g_emNpcRaceType.Wisdom)
     for i=0,num(npcs.Count)-1 do add(npcs[i]) end
+    local tm=x().ThingMgr.Instance
     local all=mgr().MapExplors
-    for i=0,num(all.Count)-1 do add(x().ThingMgr.Instance:FindThingByID(all[i].NpcID)) end
+    for i=0,num(all.Count)-1 do
+        local t=all[i]
+        add(tm:FindThingByID(t.NpcID),t)
+    end
+    local ok,roster=pcall(function() return tm.NpcList end)
+    if ok and roster then
+        for i=0,num(roster.Count)-1 do
+            local n=roster[i]
+            if n and n.IsValid and n.IsPlayerThing and n.Race
+                and n.Race.RaceType==x().g_emNpcRaceType.Wisdom then add(n) end
+        end
+    end
+    for _,row in ipairs(rows) do
+        if names[row.label]>1 then row.label=row.label.." · #"..row.id end
+    end
     return sort(rows)
 end
 function mod:Dispatch(map,n,id,mode)
@@ -146,59 +174,136 @@ function mod:Status(n,t,cmd)
     if stage==1 then return place.." · 历练中 · 预计返派还需"..duration(120-p+cost)..loop end
     return place.." · 阶段 "..stage
 end
+local modes={{id="once",label="单次历练"},{id="loop",label="循环历练"},{id="stay",label="驻扎"}}
+local function atHome(map,n) return n.IsValid and n.AtG and n.map==map end
+
 function mod:Open(npc)
     local worldState=x().World.Instance
     local map=worldState and worldState.map
-    if npc and (not map or not npc.IsValid or not npc.AtG or npc.map~=map or not disciple(npc)
-        or x().ThingMgr.Instance:FindThingByID(npc.ID)~=npc) then return end
-    local s=GameMain:GetMod("ACSModifierTouch"):Session(npc)
+    if not map or (npc and (not atHome(map,npc) or not disciple(npc)
+        or x().ThingMgr.Instance:FindThingByID(npc.ID)~=npc)) then return end
+
+    local menu=GameMain:GetMod("ACSMobileScrollMenu",true)
+    if not menu then return end
     local connector=GameMain:GetMod("ACSMobileShortcutMenu",true)
     local returnTo=not npc and connector and connector:CaptureReturn()
     local w=GameMain:GetMod("Windows"):GetWindow("ModListWindow")
     if w and w.window and w.window.isShowing then w:Hide() end
+    if view then menu:Close(view) end
 
+    local s={choices={},focusId=npc and num(npc.ID)}
+    view=s
+    local function active()
+        local state=x().World.Instance
+        return view==s and state and state.map==map
+    end
     local function close()
-        s.close()
-        if returnTo then returnTo() end
+        if view~=s then return end
+        view=nil
+        menu:Close(s)
+        if returnTo and x().World.Instance and x().World.Instance.map==map then returnTo() end
     end
-    local function detail(n,back,note)
-        identity(map,n)
-        local t,cmd=trip(n),queued(n)
-        local rows={}
-        local function apply(fn)
+    local function show(query,offset,note,focusId)
+        if not active() then return end
+        local rows=mod:People(map)
+
+        local function openPicker(row,choice,field,q,y)
+            s.picking={row=row,choice=choice,field=field}
+            show(q,y)
+        end
+        local function apply(fn,q,y,message)
+            if not active() then return end
             local ok,err=pcall(fn)
-            detail(n,back,ok and "已提交给游戏" or tostring(err):gsub("^.-:%d+:%s*",""))
+            s.picking=nil
+            show(q,y,ok and message or tostring(err):gsub("^.-:%d+:%s*",""))
         end
-        if t then
-            if canRecall(n,t,cmd) then
-                local label=num(t.Stage)==2 and "取消后续历练" or "召回弟子"
-                rows[#rows+1]={label,function() apply(function() mod:Recall(map,n,t) end) end}
+        local found
+        for _,row in ipairs(rows) do
+            local n,t=row.npc,row.trip
+            local cmd=queued(n)
+            local home=atHome(map,n)
+            row.search=row.label.." "..row.id
+            row.selected=(s.picking and s.picking.row.npc==n) or (not s.picking and s.focusId==row.id)
+            row.detail=mod:Status(n,t,cmd)
+            row.actions={}
+            if t then
+                if canRecall(n,t,cmd) then
+                    local label=num(t.Stage)==2 and "停止循环" or "召回"
+                    row.actions[1]={label=label,run=function(q,y)
+                        apply(function() mod:Recall(map,n,t) end,q,y,row.label.." · "..label.."已提交")
+                    end}
+                end
+            elseif cmd then
+                if home then row.actions[1]={label="取消派遣",run=function(q,y)
+                    apply(function() mod:Cancel(map,n,cmd) end,q,y,row.label.." · 已取消派遣")
+                end} end
+            elseif home then
+                local choice=s.choices[row.id] or {mode=modes[1]}
+                s.choices[row.id]=choice
+                if choice.place then
+                    local def=destination(choice.place)
+                    if def then
+                        local ok,estimate=pcall(function() return duration(num(mgr():GetCost(n,choice.place))) end)
+                        if ok then row.detail="在门派 · 单程约 "..estimate end
+                    else
+                        choice.place,choice.placeLabel=nil,nil
+                    end
+                end
+                row.actions={
+                    {label=choice.placeLabel or "选择地点",run=function(q,y) openPicker(row,choice,"place",q,y) end},
+                    {label=choice.mode.label,run=function(q,y) openPicker(row,choice,"mode",q,y) end},
+                    {label="派遣",enabled=choice.place~=nil,run=function(q,y)
+                        apply(function() mod:Dispatch(map,n,choice.place,choice.mode.id) end,q,y,row.label.." · 已安排"..choice.mode.label)
+                    end},
+                }
+                if s.picking and s.picking.row.npc==n then found=true end
+            else
+                row.detail="外出中 · 暂无历练行程"
             end
-        elseif cmd then
-            rows[#rows+1]={"取消待出发派遣",function() apply(function() mod:Cancel(map,n,cmd) end) end}
+        end
+
+        local picker
+        local picking=found and s.picking
+        if picking then
+            local place=picking.field=="place"
+            local function finish()
+                if not active() or s.picking~=picking then return end
+                s.picking=nil
+                show(menu:Position(s))
+            end
+            picker={
+                title=picking.row.label..(place and " · 历练地点" or " · 历练方式"),
+                rows=place and mod:Places() or modes,
+                searchable=place,
+                close=finish,
+                choose=function(row)
+                    if not active() or s.picking~=picking then return end
+                    if place then
+                        picking.choice.place,picking.choice.placeLabel=row.id,row.label
+                    else
+                        picking.choice.mode=row
+                    end
+                    finish()
+                end,
+            }
         else
-            for _,op in ipairs({{"单次历练","once"},{"自动循环历练","loop"},{"驻扎","stay"}}) do
-                local label,mode=op[1],op[2]
-                rows[#rows+1]={label,function()
-                    s.browse(label.." · 选择目的地",mod:Places(),function(r,_,_,list)
-                        local estimate=duration(num(mgr():GetCost(n,r.id)))
-                        s.pick(label.." · "..n:GetName().." → "..r.label.."\n预计单程 "..estimate,{
-                            {"确认派遣",function() apply(function() mod:Dispatch(map,n,r.id,mode) end) end},
-                            {"返回上级",list}})
-                    end,function() detail(n,back) end)
-                end}
-            end
+            s.picking=nil
         end
-        rows[#rows+1]={"刷新行程",function() detail(n,back) end}
-        rows[#rows+1]={"返回上级",back}
-        s.pick(n:GetName().." · "..mod:Status(n,t,cmd)..(note and "\n"..note or ""),rows)
+        local ok,err=menu:Show(s,{
+            title="历练管理 · 内门弟子 ("..#rows..")",
+            rows=rows,
+            searchable=true,searchPrompt="搜索弟子",
+            query=query,offset=offset,focusId=focusId,
+            notice=note,
+            wide=true,rowActions=true,picker=picker,
+            back=close,close=close,active=active,
+        })
+        if not ok then
+            close()
+            world:ShowMsgBox("无法打开历练管理。"..tostring(err or ""),"历练管理")
+        end
     end
-    local function people(query,offset)
-        s.browse("历练管理 · 选择弟子",mod:People(map),function(row,q,y)
-            detail(row.npc,function() people(q,y) end)
-        end,close,query,offset)
-    end
-    if npc then detail(npc,close) else people() end
+    show(nil,nil,nil,s.focusId)
 end
 
 local actionTitle="历练管理"
@@ -207,7 +312,7 @@ local function decorate(_,npc)
     removeAction(npc, actionTitle)
     if npc.AtG and disciple(npc) and npc.map==x().World.Instance.map then
         addAction(npc, actionTitle,"res/Sprs/ui/icon_hand","GameMain:GetMod('ACSExpeditionPlan'):Open(bind)",
-            "管理这位弟子的派遣、驻扎和召回。",nil)
+            "查看内门弟子总表，定位这位弟子的行程。",nil)
     end
 end
 local function register()
@@ -220,5 +325,8 @@ function mod:OnEnter()
     GameMain:GetMod("_Event"):RegisterEvent(x().g_emEvent.SelectNpc,decorate,self)
 end
 function mod:OnLeave()
+    local menu=GameMain:GetMod("ACSMobileScrollMenu",true)
+    if view and menu then menu:Close(view) end
+    view=nil
     GameMain:GetMod("_Event"):UnRegisterEvent(x().g_emEvent.SelectNpc,self)
 end
