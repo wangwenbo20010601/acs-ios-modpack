@@ -1,5 +1,5 @@
 local canvas = GameMain:GetMod("ACSGreatPainterCanvas")
-local active, view, nextCheck
+local active, view, nextCheck, pendingDrawing
 local function message(t) world:ShowMsgBox(t, "超级符师") end
 local function field(w,name,...)
     if xlua and xlua.access then return xlua.access(w,name,...) end
@@ -16,10 +16,19 @@ local function valid(v)
     return active and view==v and not v.settling and v.window.isShowing
         and not v.window.willhide and v.window.contentPane==v.pane
 end
+local function restoreDescription(v)
+    local old=v.description
+    v.description=nil
+    if old and not old.field.isDisposed then
+        if old.field.text==old.painted then old.field.text=old.native end
+        if old.autosize and old.field.autoSize==old.autosize then old.field.autoSize=old.nativeAutoSize end
+    end
+end
 local function release()
     local v=view
     view=nil
     if not v then return end
+    pcall(restoreDescription,v)
     if v.markTexture then
         pcall(function()
             if v.material:GetTexture("_Temp")==v.markTexture then v.material:SetTexture("_Temp",nil) end
@@ -34,7 +43,6 @@ local function release()
         end)
     end
     for _,b in pairs(v.buttons) do if not b.isDisposed then b:Dispose() end end
-    if v.summary and not v.summary.isDisposed then v.summary:Dispose() end
 end
 local function listen(v,event,f)
     if event then event:Add(f);v.events[#v.events+1]={event,f} end
@@ -47,7 +55,111 @@ local function guarded(v,f)
     end
 end
 
+local function selectionPane(v)
+    local list,description=child(v,"n76"),child(v,"txtn5")
+    if list and list.visible and list.onStage~=false and description and description.visible
+        and description.onStage~=false then return list,description end
+end
+
+local function selectedEntry(list)
+    if not list then return end
+    local index=list.selectedIndex
+    if index==nil then return end
+    index=Lib.ToNumber(index)
+    if index<0 then return end
+    if list.ItemIndexToChildIndex then index=Lib.ToNumber(list:ItemIndexToChildIndex(index)) end
+    if index>=0 and index<Lib.ToNumber(list.numChildren) then return list:GetChildAt(index) end
+end
+
+local function entryId(v,item)
+    if not item or item.isDisposed or item.grayed then return end
+    local value=item.data
+    if type(value)=="string" and value~="" then
+        local def=CS.XiaWorld.PracticeMgr.Instance:GetSpellDef(value)
+        if def and def.Name==value then return value end
+    end
+    local label=item.text
+    if not label or label=="" then return end
+    if not v.spellIds then
+        v.spellIds={}
+        for _,spell in ipairs(GameMain:GetMod("ACSGreatPainter"):Spells()) do
+            if v.spellIds[spell.name]~=nil then v.spellIds[spell.name]=false
+            else v.spellIds[spell.name]=spell.id end
+        end
+    end
+    return v.spellIds[label] or nil
+end
+
+local function drawingOrders(actor,ids)
+    local commands=actor:CheckCommand("PaintCharm",false)
+    local result=ids or {}
+    if commands then
+        for i=0,Lib.ToNumber(commands.Count)-1 do
+            local cmd=commands[i]
+            local id=Lib.ToNumber(cmd.ID)
+            if ids then
+                if not ids[id] and cmd.OwnerThing==actor then return cmd end
+            else result[id]=true end
+        end
+    end
+    if not ids then return result end
+end
+
+local function queueRequest(v)
+    local actor=field(v.window,"npc")
+    local game=CS.XiaWorld.World and CS.XiaWorld.World.Instance
+    if not actor or not actor.IsValid or not actor.IsPlayerThing or not game or actor.map~=game.map then return end
+    return {actor=actor,map=game.map,existing=drawingOrders(actor),
+        previousDialog=CS.Wnd_Message and CS.Wnd_Message.Newest}
+end
+
+local function rushDrawing(request)
+    local actor=request.actor
+    local game=CS.XiaWorld.World.Instance
+    if not game or game.map~=request.map or not actor.IsValid or actor.map~=request.map then return end
+    local cmd=drawingOrders(actor,request.existing)
+    if not cmd then return end
+    local engine=actor.JobEngine
+    if engine and engine.CurJob and engine.CurJob.CMD==cmd then return true end
+    if actor.AtG and actor.CanDoAction and engine and engine:CanInterruptJob()
+        and cmd:CheckCouldBeFind_Sec(actor,0) then
+        local job=CS.XiaWorld.JobMgr.Instance:CreateJob("JobPaintCharm",cmd)
+        if job then
+            engine:BeginJobImmediately(job)
+            if engine.CurJob==job then return true end
+        end
+    end
+    message("画符已加入队列。弟子暂时无法中断当前任务或到达符纸。")
+    return true
+end
+
+local function queueDrawing(request)
+    if not request or rushDrawing(request) then return end
+    local dialog=CS.Wnd_Message and CS.Wnd_Message.Newest
+    if not dialog or dialog==request.previousDialog or not dialog.isShowing then return end
+    local expected=XT and XT("多次画符") or "多次画符"
+    if field(dialog,"title")==expected and Lib.ToNumber(field(dialog,"mode"))==3 then
+        request.dialog=dialog
+        pendingDrawing=request
+    end
+end
+
+local function checkPendingDrawing()
+    local request=pendingDrawing
+    if not request then return end
+    local current=CS.Wnd_Message and CS.Wnd_Message.Newest
+    if current==request.dialog and request.dialog.isShowing then return end
+    pendingDrawing=nil
+    if current==nil or current==request.dialog then rushDrawing(request) end
+end
+
 local function chosen(v)
+    local list=selectionPane(v)
+    if list then
+        local item=selectedEntry(list)
+        if item then return entryId(v,item) end
+        return entryId(v,v.clicked) or field(v.window,"SelectName")
+    end
     if field(v.window,"fakeFu") then return v.watermark end
     return field(v.window,"SelectName")
 end
@@ -91,19 +203,27 @@ local function refreshTooltip(v,item)
     v.tooltips[item]={id=id,original=original,applied=shown}
 end
 
-local function refreshSummary(v,details,fake)
-    if not v.summary then return end
-    v.summary.visible=details~=nil
-    if not details then return end
-    local lines={details.name,"100% 品质","二品符纸"}
-    if fake then lines[#lines+1]="伪符折算" end
-    for i=1,math.min(2,#details.effects) do
-        local effect=details.effects[i]
-        lines[#lines+1]=effect.label.."\n"..effect.value
+local function refreshDescription(v,details)
+    local _,description=selectionPane(v)
+    local component=description and (description.asCom or description)
+    local field=component and component:GetChild("title")
+    if not field or not details then restoreDescription(v);return end
+    local old=v.description
+    if old and old.field~=field then restoreDescription(v);old=nil end
+    local native=field.text
+    if old and native==old.painted then native=old.native end
+    local lines={details.name,details.description:gsub("\\n","\n"),"","100% 品质 · 二品符纸"}
+    for _,line in ipairs(descriptions(details)) do lines[#lines+1]=line end
+    local painted=table.concat(lines,"\n")
+    if not old then
+        local gui=CS.FairyGUI
+        local auto=gui and gui.AutoSizeType and gui.AutoSizeType.Height
+        old={field=field,nativeAutoSize=field.autoSize,autosize=auto}
+        if auto then field.autoSize=auto end
+        v.description=old
     end
-    if #details.effects==0 then lines[#lines+1]="无固定数值" end
-    if #details.effects>2 then lines[#lines+1]="更多见「符文效果」" end
-    v.summary.text=table.concat(lines,"\n")
+    old.native,old.painted=native,painted
+    if field.text~=painted then field.text=painted end
 end
 local function choose(v,caption,labels,apply)
     local choice={}
@@ -126,6 +246,11 @@ local function finish(v,id,power,forceUntemplated)
     local mouse=deferred and CS.MapRender.Instance.MousePainter
     assert(deferred and mouse or not deferred and w.Hide,"无法关闭画符窗口。")
     local fake=field(w,"fakeFu")==true
+    local request
+    if not power then
+        local ok,prepared=pcall(queueRequest,v)
+        if ok then request=prepared end
+    end
     -- OnHide cancels a still-pending breakthrough. Consume the callback
     -- first and leave all item production and material costs to the game.
     field(w,key,nil)
@@ -137,15 +262,14 @@ local function finish(v,id,power,forceUntemplated)
     end)
     if deferred then w.willhide=true;mouse.enabled=false else w:Hide() end
     if not ok then error("原生画符结算返回错误："..tostring(err),0) end
+    pcall(queueDrawing,request)
 end
 local function selectedSpell(v)
     local id=chosen(v)
     if id and id~="" then return id end
     message("请先选一张符。画伪符时请先选水印。")
 end
-local function perfect(v)
-    local id=selectedSpell(v)
-    if not id then return end
+local function finishPerfect(v,id)
     local w=v.window
     if field(w,"BrokenCallBack") then
         local power=Lib.ToNumber(field(w,"selectpower") or 1)
@@ -153,6 +277,29 @@ local function perfect(v)
     else
         finish(v,id)
     end
+end
+local function resumePerfect(v)
+    local request=v.starting
+    if not request then return end
+    if not valid(v) or CS.UnityEngine.Time.realtimeSinceStartup>request.deadline
+        or field(v.window,"npc")~=request.actor or chosen(v)~=request.id then
+        v.starting=nil
+        return
+    end
+    if selectionPane(v) then return end
+    v.starting=nil
+    finishPerfect(v,request.id)
+end
+local function perfect(v)
+    if v.starting then return end
+    local id=selectedSpell(v)
+    if not id then return end
+    if not selectionPane(v) then finishPerfect(v,id);return end
+    local start=child(v,"n80")
+    if not start or not start.visible or start.grayed then return end
+    v.starting={id=id,actor=field(v.window,"npc"),deadline=CS.UnityEngine.Time.realtimeSinceStartup+2}
+    start.onClick:Call()
+    resumePerfect(v)
 end
 local function quick(v)
     local w=v.window
@@ -190,57 +337,9 @@ local function watermark(v)
         local material=CS.MapRender.Instance.PainRender.sharedMaterial
         material:SetTexture("_Temp",tex)
         v.watermark,v.markTexture,v.material=s and s.id,tex,material
-        v.dirty=true
         v.buttons.watermark.title=s and ("水印·"..s.name) or "伪符水印"
     end)
 end
-local function predict(v,requested)
-    local id=chosen(v)
-    local label=v.buttons.predict
-    if not id or id=="" then
-        label.title="预测品质"
-        if requested then message("请先选择符文，画伪符时可选择一个模板。") end
-        return
-    end
-    local practice=CS.XiaWorld.PracticeMgr.Instance
-    local ref=assert(practice:GetSpellSimple(id),"未能读取符文样本")
-    local picture=assert(CS.MapRender.Instance.PaintPanel:GetPaintMainTexture("Painter"),"未能读取当前画布")
-    local compare=CS.XiaWorld.CompareTexture
-    local destroy=assert(CS.UnityEngine.Object.Destroy)
-    -- Native scoring downsamples the painting to 32, then compares two
-    -- 128x128 alpha masks. Calling Compare repeatedly leaves its two internal
-    -- textures alive; prepare the same masks with explicit texture ownership.
-    local function pixels(tex,size)
-        local scaled=assert(compare.GetSimple(tex,size),"未能读取符文像素")
-        local ok,data=pcall(function() return scaled:GetPixels32() end)
-        if scaled~=tex then destroy(scaled) end
-        if not ok then error(data,0) end
-        return data
-    end
-    local sample=assert(compare.GetSimple(picture,32),"未能读取画符笔迹")
-    local ok,score=pcall(function()
-        if v.reference~=ref then
-            local data=pixels(ref,128)
-            local alpha={}
-            for i=0,data.Length-1 do alpha[i]=data[i].a end
-            v.alphas,v.reference=alpha,ref
-        end
-        local data=pixels(sample,128)
-        local same,marked=0,0
-        for i=0,data.Length-1 do
-            local a,b=data[i].a,v.alphas[i]
-            if a~=0 or b~=0 then
-                marked=marked+1
-                if math.abs(a-b)<76.5 then same=same+1 end
-            end
-        end
-        return marked>0 and same/marked or 0
-    end)
-    destroy(sample)
-    if not ok then error(score,0) end
-    label.title=string.format("预测 %.0f%%",Lib.ToNumber(score)*100)
-end
-
 local function button(v,key,title,action)
     local ok,obj=pcall(UIPackage.CreateObjectFromURL,"ui://ncbwb41mv6076")
     local b=ok and obj and obj.asButton
@@ -265,58 +364,44 @@ local function attach(v)
     button(v,"effects","符文效果",showEffect)
     button(v,"quick","本命符倍率",quick)
     button(v,"watermark","伪符水印",watermark)
-    button(v,"predict","预测品质",predict)
-    local brush,picker=child(v,"n54"),child(v,"n25")
-    if brush then listen(v,brush.onTouchEnd,function() if valid(v) then v.dirty=true end end) end
-    if picker then
-        listen(v,picker.onClickItem,function(ctx)
-            if valid(v) then
-                v.dirty=true
-                if ctx then pcall(refreshTooltip,v,ctx.data) end
+    for _,name in ipairs({"n25","n76"}) do
+        local picker=child(v,name)
+        if picker then
+            listen(v,picker.onClickItem,function(ctx)
+                if valid(v) and ctx then
+                    if name=="n76" then v.clicked=ctx.data end
+                    pcall(refreshTooltip,v,ctx.data)
+                end
+            end)
+            if picker.GetChildAt then
+                for i=0,Lib.ToNumber(picker.numChildren)-1 do pcall(refreshTooltip,v,picker:GetChildAt(i)) end
             end
-        end)
-        if picker.GetChildAt then
-            for i=0,Lib.ToNumber(picker.numChildren)-1 do pcall(refreshTooltip,v,picker:GetChildAt(i)) end
         end
-    end
-    local ok,summary=pcall(function() return CS.FairyGUI.GTextField() end)
-    if ok and summary then
-        v.summary=summary
-        summary.name="ACSPainter_EffectSummary"
-        summary.touchable=false
-        summary.visible=false
-        summary.singleLine=false
-        local gui=CS.FairyGUI
-        summary.autoSize=gui.AutoSizeType.Height
-        local format=summary.textFormat
-        if format then
-            format.size=15
-            format.color=CS.UnityEngine.Color(1,0.93,0.74,1)
-            summary.textFormat=format
-        end
-        summary:SetXY(10,77)
-        summary:SetSize(91,215)
-        v.pane:AddChild(summary)
     end
     listen(v,v.pane.onRemovedFromStage,function() if view==v then release() end end)
 end
 local function layout(v)
     local w=v.window
-    local keys={"predict","watermark","quick"}
+    local keys={"watermark","quick"}
+    local selecting=selectionPane(v)~=nil
     local breakthrough=field(w,"BrokenCallBack")~=nil
-    v.buttons.quick.visible=breakthrough
-    v.buttons.watermark.visible=field(w,"fakeFu")==true
+    v.buttons.quick.visible=not selecting and breakthrough
+    v.buttons.watermark.visible=not selecting and field(w,"fakeFu")==true
     local perfectButton=v.buttons.perfect
-    perfectButton.visible=breakthrough or field(w,"CallBack")~=nil
+    perfectButton.visible=(breakthrough or field(w,"CallBack")~=nil) and (not selecting or v.details~=nil)
     local effectsButton=v.buttons.effects
-    effectsButton.visible=v.hasEffects==true
-    -- Above the native spell list, outside its touch/scroll region.
+    effectsButton.visible=not selecting and v.details~=nil
     if perfectButton.visible or effectsButton.visible then
         local picker=child(v,"n25")
         local width=math.max(1,math.min(150,v.pane.width-12))
         local pickerX=picker and picker.x or v.pane.width-width-8
         local x=math.max(0,math.min(v.pane.width-width-6,pickerX))
         local y=math.max(0,(picker and picker.y or 38)-35)
+        local start=selecting and child(v,"n80")
+        if start then
+            x=math.max(0,math.min(v.pane.width-width-6,start.x+start.width-width))
+            y=math.max(0,start.y-36)
+        end
         if perfectButton.width~=width or perfectButton.height~=32 then
             perfectButton:SetSize(width,32)
             if v.fallback[perfectButton] then
@@ -378,24 +463,20 @@ local function refresh()
     local fake=field(w,"fakeFu")==true
     if id~=v.id or fake~=v.fake then
         v.id,v.fake=id,fake
-        v.dirty=true
-        v.buttons.predict.title="预测品质"
         local ok,details=pcall(describe,id,fake)
-        v.hasEffects=ok and details~=nil
-        refreshSummary(v,v.hasEffects and details or nil,fake)
+        v.details=ok and details or nil
     end
+    pcall(refreshDescription,v,v.details)
     layout(v)
-    if v.dirty then
-        v.dirty=false
-        local ok=pcall(predict,v,false)
-        if not ok then v.buttons.predict.title="预测品质" end
-    end
+    resumePerfect(v)
 end
 function canvas:OnEnter()
+    pendingDrawing=nil
     if xlua and xlua.private_accessible and CS.Wnd_FuPatinter then pcall(xlua.private_accessible,CS.Wnd_FuPatinter) end
+    if xlua and xlua.private_accessible and CS.Wnd_Message then pcall(xlua.private_accessible,CS.Wnd_Message) end
     active,nextCheck=true,nil
 end
-function canvas:OnLeave() active=false;release() end
+function canvas:OnLeave() active=false;pendingDrawing=nil;release() end
 function canvas:OnRender()
     if not active then return end
     local t=CS.UnityEngine.Time.realtimeSinceStartup
@@ -403,6 +484,7 @@ function canvas:OnRender()
         if nextCheck and t<nextCheck and t>=nextCheck-0.2 then return end
         nextCheck=t+0.2
     end
+    pcall(checkPendingDrawing)
     local ok,err=pcall(refresh)
     if not ok and self.lastError~=tostring(err) then self.lastError=tostring(err);print("[ACSGreatPainterCanvas] "..self.lastError) end
 end

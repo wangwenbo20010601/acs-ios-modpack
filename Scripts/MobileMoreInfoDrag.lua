@@ -115,30 +115,41 @@ local function modifierEffects(item)
     if #rows>0 then return "佩戴效果："..table.concat(rows," · "),shorterDescription[def.Name] end
 end
 
-local function refinedItemQi(item)
+local function refinementEffects(item)
     local ling=number(item.LingPower) or 0
     local dao=number(item.DaoPower) or 0
     local you=number(item.YouPower) or 0
     if ling<=0 and dao<=0 and you<=0 then return end
+    local rows={}
+    if dao>0 or you>0 then
+        local rank=number(item.Rate)
+        local parts={}
+        if rank then parts[#parts+1]="当前品阶 "..rank.." 品" end
+        if you>0 then parts[#parts+1]="幽淬 "..you.." 次" end
+        if dao>0 then parts[#parts+1]="道淬 "..dao.." 次" end
+        rows[#rows+1]=table.concat(parts," · ")
+    end
     -- Ordinary objects use their material/quality Accommodate coefficient.
     -- A ground artifact exposes its ceiling through the stored artifact data.
-    local value,label
-    if item.IsFaBao then
-        local properties=CS.XiaWorld.Fight.g_emFaBaoP
-        local artifact=item.Fabao
-        if not artifact then return end
-        value,label=number(artifact:GetProperty(properties.MaxLing)),"法宝基础灵气上限"
-    else
-        value,label=number(item.Accommodate),"容灵系数"
+    local readable,value,label=pcall(function()
+        if item.IsFaBao then
+            return number(item.Fabao:GetProperty(CS.XiaWorld.Fight.g_emFaBaoP.MaxLing)),"法宝基础灵气上限"
+        end
+        return number(item.Accommodate),"容灵系数"
+    end)
+    if readable and value and value>0 and value<math.huge then
+        local text=string.format("%.2f",value):gsub("0+$",""):gsub("%.$","")
+        local effect=label.." "..text
+        if not item.IsFaBao and ling>0 then
+            local bonus=number(item.AccommodateAddv)
+            if bonus and bonus>0 then effect=effect.."（灵淬加成 "..signed(bonus).."）" end
+        end
+        rows[#rows+1]=effect
     end
-    if not value or value<=0 or value>=math.huge then return end
-    local text=string.format("%.2f",value):gsub("0+$",""):gsub("%.$","")
-    local effect=label.." "..text
-    if not item.IsFaBao and ling>0 then
-        local bonus=number(item.AccommodateAddv)
-        if bonus and bonus>0 then effect=effect.."（灵淬加成 "..signed(bonus).."）" end
-    end
-    return effect
+    local ok,fengshui=pcall(function()
+        if (number(item.FSItemState) or 0)>0 then return item:GetFengshuiItemDesc() end
+    end)
+    return #rows>0 and table.concat(rows,"\n") or nil,ok and fengshui or nil
 end
 
 local function restoreDescription(v)
@@ -150,7 +161,7 @@ local function restoreDescription(v)
 end
 
 local function paintDescription(v)
-    local ok,field,supplement,replace=pcall(function()
+    local ok,field,supplement,replace,fengshui=pcall(function()
         local desc=v.inner:GetChild("Desc")
         local name=v.inner:GetChild("n3")
         if not desc or not name then return end
@@ -169,17 +180,25 @@ local function paintDescription(v)
         if not expected or expected=="" or not (name.text or ""):find(expected,1,true) then return end
         local validEffects,text,short=pcall(modifierEffects,item)
         if not validEffects then text,short=nil,nil end
-        local validQi,qi=pcall(refinedItemQi,item)
-        if validQi and qi then text=text and (text.."\n"..qi) or qi end
-        return desc,text,short
+        local refinedOk,refined,special=pcall(refinementEffects,item)
+        if refinedOk and refined then text=text and (text.."\n"..refined) or refined end
+        return desc,text,short,refinedOk and special or nil
     end)
-    if not ok or not field or not supplement then restoreDescription(v);return end
+    if not ok or not field or not (supplement or fengshui) then restoreDescription(v);return end
     local state=v.description
     if state and state.field~=field then restoreDescription(v);state=nil end
     local current=field.text
     local original=state and current==state.painted and state.original or current
-    local value=supplement
-    if not replace and original and original~="" then value=original.."\n\n"..value end
+    local value=supplement or ""
+    if not replace and original and original~="" then
+        value=value~="" and original.."\n\n"..value or original
+    end
+    if type(fengshui)=="string" then
+        fengshui=fengshui:gsub("^%s+",""):gsub("%s+$","")
+        if fengshui~="" and not value:find(fengshui,1,true) then
+            value=value.."\n"..fengshui
+        end
+    end
     if current~=value then field.text=value end
     v.description={field=field,original=original,painted=value}
 end

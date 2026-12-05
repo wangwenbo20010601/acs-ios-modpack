@@ -154,6 +154,7 @@ local function apply(item, kind)
         return false, "已达十二品，没有可推进的淬炼条件。"
     end
     local beforeCapacity = capacity(item)
+    local beforeFengshui = nativeNumber(function() return item.FSItemState end)
     local countField = kind == "dao" and "DaoPower" or kind == "you" and "YouPower" or "LingPower"
     local beforeLevels = nativeNumber(function() return item[countField] end)
 
@@ -205,18 +206,22 @@ local function apply(item, kind)
         appendChange(effect, recipe.label.."层数", beforeLevels, afterLevels)
         local capacityLabel = result.IsFaBao and "法宝基础灵气上限" or "容灵系数"
         appendChange(effect, capacityLabel, beforeCapacity, capacity(result), kind == "ling")
+        local state = nativeNumber(function() return result.FSItemState end)
+        if state and state > 0 and (beforeFengshui or 0) <= 0 then
+            effect[#effect+1] = "已生成镇物，可查看当前镇物效果。"
+        end
         if count > 1 and result ~= item then effect[#effect+1] = "已从原堆取出一件淬炼。" end
     end
     local detail = #effect > 0 and "\n"..table.concat(effect, "\n") or ""
-    return true, displayName(result or item)..recipe.label.."成功，消耗 1 个"..recipe.name.."。"..detail
+    return true, displayName(result or item)..recipe.label.."成功，消耗 1 个"..recipe.name.."。"..detail, result
 end
 
 local busy = false
 function mod:Apply(item, kind)
     if busy then return false, "正在淬炼物品。" end
     busy = true
-    local ok, done, message = pcall(apply, item, kind)
+    local ok, done, message, result = pcall(apply, item, kind)
     busy = false
     if not ok then return false, "未能完成物品淬炼。"..tostring(done) end
-    return done, message
+    return done, message, result
 end

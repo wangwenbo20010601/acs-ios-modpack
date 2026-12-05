@@ -43,6 +43,16 @@ local function currentTarget()
     return Lib.ToNumber(list.Count) == 1 and list[0] == selected
 end
 
+local function showRefinedItem(original,item)
+    if item==original or selected~=original or not currentTarget() or not onGround(item) then return end
+    local selectMode=CS.XiaWorld.UILogicMode_Select.Instance
+    local logic=CS.XiaWorld.UILogicMgr and CS.XiaWorld.UILogicMgr.Instance
+    if logic and logic:GetCurMode()~=selectMode then return end
+    selectMode:SelectThing(item)
+    local list=selectMode.SelectThings
+    if list and Lib.ToNumber(list.Count)==1 and list[0]==item then decorate(nil,item) end
+end
+
 function mod:Click(buttonRevision, kind)
     local label = labels[kind]
     if not label then return end
@@ -51,9 +61,11 @@ function mod:Click(buttonRevision, kind)
         world:ShowMsgBox("请重新单选要淬炼的地面物品。", label)
         return
     end
-    local ok, _, result = pcall(function()
-        return GameMain:GetMod("ACSMobileItemQuench"):Apply(selected, kind)
+    local original=selected
+    local ok, done, result, item = pcall(function()
+        return GameMain:GetMod("ACSMobileItemQuench"):Apply(original, kind)
     end)
+    if ok and done and item then pcall(showRefinedItem,original,item) end
     local message = ok and result or "未能确认淬炼结果，请检查物品和材料。"
     world:ShowMsgBox(message, label)
 end
