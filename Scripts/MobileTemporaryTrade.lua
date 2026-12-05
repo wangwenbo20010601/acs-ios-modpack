@@ -113,6 +113,14 @@ local function num(v) return type(v)=="number" and v or Lib.ToNumber(v) end
 local function mgr() return x().ThingMgr.Instance end
 local function service(name) return GameMain:GetMod(name,true) end
 
+local function ringFunds(map)
+    local storage=service("TouchRemoteCollection")
+    if storage and storage.Count and storage.Reserve then
+        return storage:Count(map,currency),storage
+    end
+    return 0,nil
+end
+
 local function home()
     local engine=x()
     local state=engine.World.Instance
@@ -244,12 +252,24 @@ function shop:Exchange(map,kind,id,lots)
     local input,charge,output,amount=currency,payment,id,goods
     if kind=="sell" then input,charge,output,amount=id,goods,currency,payment end
     local stock,plan=supply(map,input,charge)
-    assert(stock==charge,kind=="buy" and "地面可用灵石不足。" or "地面可出售的物资不足。")
+    local ringCharge=kind=="buy" and charge-stock or 0
+    local storage
+    if ringCharge>0 then
+        local funds
+        funds,storage=ringFunds(map)
+        assert(funds>=ringCharge,"地面和小乾坤界的可用灵石不足。")
+    else
+        assert(stock==charge,"地面可出售的物资不足。")
+    end
     local def=assert(definition(output),"无法读取交货物品。")
     local key=placement(map)
     local staged,touched={},{}
+    local refund
     local success,reason=pcall(function()
         stage(map,def,amount,key,staged)
+        if ringCharge>0 then
+            refund=assert(storage:Reserve(map,currency,ringCharge),"小乾坤界的灵石已变化，请重新核对。")
+        end
         for _,row in ipairs(plan) do
             local item=row.item
             assert(available(map,item,input)==row.count,"地面库存变化，请重新核对。")
@@ -271,7 +291,11 @@ function shop:Exchange(map,kind,id,lots)
             local ok,back=pcall(putBack,map,touched[i])
             if not ok or not back then restored=false end
         end
-        assert(restored,"交易中止，部分物品未能恢复，请核对地图和仓位。")
+        if refund then
+            local ok,back=pcall(refund)
+            if not ok or back~=true then restored=false end
+        end
+        assert(restored,"交易中止，部分物品或灵石未能恢复，请核对地图、仓位和小乾坤界。")
         error(tostring(reason):gsub("^.-:%d+:%s*",""),0)
     end
     local pending=0
@@ -281,6 +305,7 @@ function shop:Exchange(map,kind,id,lots)
     local name=definition(id).ThingName
     local result=kind=="buy" and ("已购买 %s ×%d，支付 %d 灵石。"):format(name,goods,payment)
         or ("已售出 %s ×%d，得到 %d 灵石。"):format(name,goods,payment)
+    if ringCharge>0 then result=result..("其中 %d 灵石由小乾坤界支付。"):format(ringCharge) end
     return result..(pending>0 and "有部分已交付物件未能注销。" or "所得物品已放在交货点附近。")
 end
 
@@ -322,7 +347,13 @@ function shop:Open()
             local maxLots=(row.id=="Item_LongEgg" or row.id=="Item_FengEgg") and 1 or 100
             local detail
             local function confirm(lots)
-                s.pick(action.." "..row.name..(" ×%d\n%s %d 灵石。"):format(unit*lots,kind=="buy" and "支付" or "获得",price*lots),{
+                local breakdown=""
+                if kind=="buy" then
+                    local ground=math.min(price*lots,(supply(map,currency)))
+                    local ring=ringFunds(map)
+                    breakdown=("\n地面可付 %d，小乾坤界可付 %d。"):format(ground,math.min(ring,price*lots-ground))
+                end
+                s.pick(action.." "..row.name..(" ×%d\n%s %d 灵石。"):format(unit*lots,kind=="buy" and "支付" or "获得",price*lots)..breakdown,{
                     {"确认"..action,function()
                         local _,message=pcall(shop.Exchange,shop,map,kind,row.id,lots)
                         list(kind,q,p,tostring(message):gsub("^.-:%d+:%s*",""))
@@ -349,7 +380,9 @@ function shop:Open()
         end,menu,query,offset,note or (#rows==0 and "当前没有可售的整份物资。" or nil))
     end
     menu=function()
-        s.pick(title.."\n可用灵石 "..supply(map,currency).." · 所购物资或售出所得放在门派出生点或当前选择的本门对象附近。",{
+        local ground,ring=supply(map,currency),ringFunds(map)
+        local funds=("可用灵石 %d（地面 %d，小乾坤界 %d）"):format(ground+ring,ground,ring)
+        s.pick(title.."\n"..funds.."\n所得物品放在门派出生点或所选本门对象附近。",{
             {"买入物资",function() list("buy") end},
             {"售出物资",function() list("sell") end},
             {"返回上级",function() s.close();if back then back() end end}

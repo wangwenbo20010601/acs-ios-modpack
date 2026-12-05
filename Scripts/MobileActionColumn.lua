@@ -8,6 +8,7 @@ local host, pageButton, owner, lastBound, active, nextCheck
 local page,pageCount = 1,1
 local emptySince
 local refresh
+local multiMerge={title="合并同类",hint="把框选物品合入你选择的目标堆。"}
 
 -- Keep the stock and connector templates inside the same hit rectangle.
 -- The connector's built-in icon is its logo, shared by unrelated actions.
@@ -80,9 +81,25 @@ local function selected()
     if not list then return end
     local count=Lib.ToNumber(list.Count)
     if count==0 then return nil,true end
-    if count~=1 then return end
+    if count>1 then return nil,false,list end
     local target=list[0]
     if target and target.IsValid and target.map==xw.World.Instance.map then return target end
+end
+
+local function stackMover(selection)
+    if not selection then return end
+    local mod=GameMain:GetMod("TouchStackMove",true)
+    local xw=CS.XiaWorld
+    if not mod or not mod.Run or not xw.g_emThingType then return end
+    local map=xw.World.Instance.map
+    local items=0
+    for i=0,Lib.ToNumber(selection.Count)-1 do
+        local t=selection[i]
+        if t and t.IsValid and t.AtG and t.map==map and t.ThingType==xw.g_emThingType.Item then
+            items=items+1
+            if items==2 then return mod end
+        end
+    end
 end
 
 local function clearButtons()
@@ -114,6 +131,13 @@ end
 
 local function press(slot)
     local item,action=slot.owner,slot.action
+    if action==multiMerge then
+        local _,_,selection=selected()
+        if selection~=slot.selection then return end
+        local mod=stackMover(selection)
+        if mod then mod:Run("merge") end
+        return
+    end
     if not item or not action or selected()~=item then return end
     action=records[item] and records[item][action.title]
     if not action then return end
@@ -178,7 +202,7 @@ refresh=function()
     table.sort(floating,function(a,b) return a.order<b.order end)
     -- Room, storage and stack controls follow the stable object rows.
     local n,trailing=0,#floating
-    local current,empty=selected()
+    local current,empty,selection=selected()
     local now=CS.UnityEngine.Time.realtimeSinceStartup
     if empty and owner and owner.IsValid and owner.map==CS.XiaWorld.World.Instance.map and type(now)=="number" then
         emptySince=emptySince or now
@@ -190,6 +214,7 @@ refresh=function()
     for title,entry in pairs(records[current] or {}) do
         if not occupied[title] then actions[#actions+1]=entry end
     end
+    if stackMover(selection) then actions[#actions+1]=multiMerge end
     table.sort(actions,function(a,b) return a.title<b.title end)
     local _,h,_,y=geometry(ui,false)
     local available=math.max(2,math.floor((ui.height-y-12)/(h+4))-n-trailing)
@@ -205,7 +230,7 @@ refresh=function()
             slot={};slots[i]=slot
             slot.button=createButton(ui,"ACSContextAction"..i,function()press(slot)end)
         end
-        slot.owner,slot.action=owner,actions[(page-1)*per+i]
+        slot.owner,slot.action,slot.selection=owner,actions[(page-1)*per+i],selection
         local b=slot.button
         GameMain.ACSPanelButton(ui,b,n+i,false)
         showAction(slot,b.width,b.height)

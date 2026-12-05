@@ -3,7 +3,7 @@ local settings = {rooms={}, growth=1, revealed=false}
 local currentMap, revealedMap, driverChange
 local locked = {}
 local elapsed, generation = 0, 0
-local nextRoomAction
+local nextRoomAction, cropOwner
 
 local function number(value)
     if type(value) == "number" then return value end
@@ -466,21 +466,45 @@ local function cropGrowthReport(map,plant)
     return table.concat(lines,"\n").."\n\n"..table.concat(reasons,"\n")
 end
 
-function env:GrowthCheck()
+local growthTitle="作物生长检查"
+local function selectedCrop(map)
+    if not map then return end
+    local engine=CS.XiaWorld
+    local selector=engine.UILogicMode_Select.Instance
+    local logic=engine.UILogicMgr.Instance
+    if not selector or (logic and logic:GetCurMode()~=selector) then return end
+    local list=selector.SelectThings
+    if list and number(list.Count)~=1 then return end
+    local owner=list and list[0] or selector.CurSelectThing or world:GetSelectThing()
+    local types=engine.g_emThingType
+    if not owner or not types then return end
+    local plant=owner.ThingType==types.Space and owner.CurThing or owner
+    if plant and plant.IsValid and plant.AtG and plant.map==map and plant.ThingType==types.Plant
+        and plant.def and plant.def.Plant then return owner,plant end
+end
+
+function env:GrowthCheck(bound)
     local map=homeMap()
-    local title="作物生长检查"
     local ok,report=pcall(function()
         if not map then return "请先进入门派主地图。" end
-        local types=CS.XiaWorld.g_emThingType
-        local t=world:GetSelectThing()
-        if t and t.ThingType==types.Space then t=t.CurThing end
-        if not t or not t.IsValid or not t.AtG or t.map~=map or t.ThingType~=types.Plant
-            or not t.def or not t.def.Plant then
-            return "请先在地图上点选一株小麦、棉花或其他作物，再打开本项。"
-        end
-        return cropGrowthReport(map,t)
+        local owner,plant=selectedCrop(map)
+        if not plant or (bound and bound~=owner) then return "请先在地图上点选一株作物。" end
+        return cropGrowthReport(map,plant)
     end)
-    message(ok and report or "未能读取作物的环境数据，请重新选中作物。",title)
+    message(ok and report or "未能读取作物的环境数据，请重新选中作物。",growthTitle)
+end
+
+local function updateCropAction(owner)
+    if cropOwner==owner then return end
+    if cropOwner and cropOwner.IsValid and GameMain.ACSRemoveAction then
+        GameMain.ACSRemoveAction(cropOwner,growthTitle)
+    end
+    cropOwner=owner
+    if owner and GameMain.ACSAddAction then
+        GameMain.ACSAddAction(owner,growthTitle,"res/Sprs/ui/icon_hand",
+            "GameMain:GetMod('ACSMapEnvironment'):GrowthCheck(bind)",
+            "查看当前地温、肥力和生长进度。")
+    end
 end
 
 function env:SpringImp()
@@ -493,7 +517,7 @@ local actions={
     {id="ACSRoomThermostat",label="房间温控",method="RoomPicker"},
     {id="ACSBatchRoomThermostat",label="批量房间温控",method="BatchRoomPicker"},
     {id="ACSPlantMultiplier",label="植物生长倍率",method="GrowthPicker"},
-    {id="ACSPlantGrowthCheck",label="作物生长检查",method="GrowthCheck"},
+    {id="ACSPlantGrowthCheck",label=growthTitle,method="GrowthCheck",context=true},
     {id="ACSSummonSpringImp",label="春节小妖",method="SpringImp"}
 }
 
@@ -529,6 +553,7 @@ local function selectedRoom()
 end
 
 local function refreshHud()
+    if GameMain.ACSAddAction then updateCropAction(selectedCrop(homeMap())) end
     local room=selectedRoom()
     local game=room and CS.Wnd_GameMain.Instance
     local ui=game and game.UIInfo
@@ -607,12 +632,12 @@ function env:OnEnter()
     local adapter=GameMain:GetMod("Jai_HotkeyAdapter",true)
     if adapter and type(adapter.register)=="function" then
         for _,action in ipairs(actions) do
-            adapter:register("地图工具",action.label,function()
+            if not action.context then adapter:register("地图工具",action.label,function()
                 local windows=GameMain:GetMod("Windows",true)
                 local picker=windows and windows:GetWindow("ModListWindow")
                 if picker and picker.window and picker.window.isShowing then picker:Hide() end
                 self[action.method](self)
-            end)
+            end) end
         end
     end
 end
@@ -660,7 +685,12 @@ function env:OnLoad(data)
     end
 end
 
-function env:OnLeave() entered=false;dropHud();self:OnLoad(nil) end
+function env:OnLeave()
+    entered=false
+    updateCropAction(nil)
+    dropHud()
+    self:OnLoad(nil)
+end
 function env:NeedSyncData() return true end
 function env:OnSyncSave() return self:OnSave() end
 function env:OnSyncLoad(data) self:OnLoad(data) end

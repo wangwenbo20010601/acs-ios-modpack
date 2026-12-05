@@ -11,6 +11,116 @@ local function child(p,key)
     local direct=p["m_"..key]
     return direct or p:GetChild(key)
 end
+local stone="Item_LingStone"
+local function number(value)
+    return type(value)=="number" and value or Lib.ToNumber(value)
+end
+local function pageOf(pane)
+    local controller=pane.m_page or (pane.GetController and pane:GetController("page"))
+    return controller and number(controller.selectedIndex)
+end
+
+local function readTradeInfo(w)
+    local ok,info=pcall(function() return w.playertradeinfo end)
+    if ok and info~=nil then return info end
+    if xlua and xlua.access then return xlua.access(w,"playertradeinfo") end
+end
+
+local function assignTradeInfo(w,info)
+    local ok=pcall(function() w.playertradeinfo=info end)
+    if ok and readTradeInfo(w)==info then return true end
+    if xlua and xlua.access then
+        xlua.access(w,"playertradeinfo",info)
+        return readTradeInfo(w)==info
+    end
+end
+
+local function storageCount(info,rate)
+    local items=info and info.m_dicSaleInfo
+    if not items then return end
+    if not items:ContainsKey(rate) then return 0 end
+    local group=items[rate]
+    local sale=group and group:ContainsKey(stone) and group[stone]
+    return sale and number(sale.StorageCount) or 0
+end
+
+local function funds(v,now)
+    local w,pane=v.window,v.pane
+    local page=pageOf(pane)
+    if page~=0 and page~=1 then return end
+    if v.fundsPage==page and now>=v.lastFunds and now-v.lastFunds<0.25 then return v.ringFunds end
+    v.fundsPage,v.lastFunds,v.ringFunds=page,now,nil
+    local x=CS.XiaWorld
+    local state=x and x.World and x.World.Instance
+    local map=state and state.map
+    local ring=map and map.SpaceRing
+    if not ring or (v.fundsMap and v.fundsMap~=map) then return end
+    v.fundsMap=map
+    local count=map:IsSpaceRingOpen() and number(ring:GetItemCount(stone)) or 0
+    if not v.fundsAccess then
+        v.fundsAccess=true
+        if xlua and xlua.private_accessible then pcall(function() xlua.private_accessible(w:GetType()) end) end
+    end
+    if not v.rate then
+        local def=x.ThingMgr.Instance:GetDef(x.g_emThingType.Item,stone,true)
+        v.rate=def and number(def.Rate)
+    end
+    local rate=v.rate
+    local info=rate and readTradeInfo(w)
+    local included=info and storageCount(info,rate)
+    if included==nil then return end
+    if included~=count then
+        -- The original SaleInfo settles its own StorageCount from SpaceRing.
+        -- Replace only with a native snapshot that contains that real balance.
+        if v.lastSnapshot and now>=v.lastSnapshot and now-v.lastSnapshot<1 then return end
+        v.lastSnapshot=now
+        local fresh=x.TradeMgr.Instance:GetPlayerTradeInfo()
+        if storageCount(fresh,rate)~=count or not assignTradeInfo(w,fresh) then return end
+        v.lastSnapshot=nil
+        if page==1 then
+            local money=child(pane,"lstoneleft")
+            local ok,left=pcall(function() return number(w.LeftMoney) end)
+            if money and ok and type(left)=="number" then
+                money.text=left<0 and ("[color=#FF0000]"..left.."[/color]") or tostring(left)
+            end
+        end
+    end
+    v.ringFunds=count
+    return count
+end
+
+local function showFunds(v,now)
+    local count=funds(v,now)
+    local source=count and count>0 and pageOf(v.pane)==1 and child(v.pane,"lstoneleft")
+    local label=v.fundsLabel
+    if not source or not source.visible then
+        if label then label.visible=false end
+        return
+    end
+    local x,y=source.x,source.y+source.height
+    local height=math.min(16,v.pane.height-y-1)
+    if height<12 then
+        if label then label.visible=false end
+        return
+    end
+    if not label then
+        local gui=CS.FairyGUI
+        label=gui.GTextField()
+        label.name,label.touchable="ACSAuctionRingFunds",false
+        label.autoSize,label.singleLine=gui.AutoSizeType.Shrink,true
+        local format=label.textFormat
+        format.size,format.color=12,CS.UnityEngine.Color.black
+        label.textFormat=format
+        v.pane:AddChild(label)
+        v.fundsLabel=label
+    end
+    if label.x~=x or label.y~=y then label:SetXY(x,y) end
+    if label.width~=source.width or label.height~=height then label:SetSize(source.width,height) end
+    local caption="界内灵石 "..count
+    if label.text~=caption then label.text=caption end
+    label.visible=true
+end
+
 local function auctionPane(w)
     if not w or w.isDisposed or not w.isShowing then return end
     local pane=w.contentPane
@@ -42,8 +152,8 @@ local function close()
     view=nil
     local core=service()
     if core and core.Closed then pcall(core.Closed,core,v.window) end
-    if v.button and not v.button.isDisposed then
-        pcall(function() v.button:RemoveFromParent();v.button:Dispose() end)
+    for _,obj in ipairs({v.button,v.fundsLabel}) do
+        if not obj.isDisposed then pcall(function() obj:RemoveFromParent();obj:Dispose() end) end
     end
 end
 local function align(v)
@@ -92,7 +202,7 @@ local function bind(w,p,source)
     end)
     return v
 end
-local function sync()
+local function sync(now)
     local w,p=lookup()
     local source=p and child(p,"skip")
     if view and (view.window~=w or view.pane~=p or view.source~=source or view.button.isDisposed
@@ -110,6 +220,8 @@ local function sync()
     -- Keep the overlay as a touch target until settlement. Exposing the native
     -- Bid(0) button here could cancel the user's still-pending positive bid.
     v.button.visible=token~=nil or progress~=nil
+    local ok=pcall(showFunds,v,now)
+    if not ok and v.fundsLabel then v.fundsLabel.visible=false end
 end
 function mod:OnRender()
     if not active then return end
@@ -118,7 +230,7 @@ function mod:OnRender()
     if type(now)~="number" then return end
     if not view and now<nextSearch and now>=nextSearch-0.2 then return end
     nextSearch=now+0.2
-    local ok,err=pcall(sync)
+    local ok,err=pcall(sync,now)
     if not ok then
         close()
         if self.lastError~=tostring(err) then self.lastError=tostring(err);print("[ACSAuctionWindow] "..self.lastError) end

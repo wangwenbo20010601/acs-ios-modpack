@@ -16,6 +16,16 @@ local function enable(obj)
     end
 end
 
+local function tradeOpen(window)
+    if window.locktradeitem then return false end
+    if window.schooldata then return true end
+    local ok,running=pcall(function()
+        local parser=window._parser
+        return parser and num(parser.T)==2 and window.tradeSaleInfo~=nil
+    end)
+    return ok and running
+end
+
 local function currency(tree,buy)
     for i=0,num(tree.numChildren)-1 do
         local node=tree:GetChildAt(i)
@@ -32,9 +42,32 @@ local function currency(tree,buy)
     end
 end
 
+local function nativeRingCount(list,item)
+    -- The game aggregates ring stock in SaleInfo and debits it in CostItem.
+    -- Use that same counted stock, without a second charge or withdrawal.
+    local ok,count=pcall(function()
+        local byRate=list.m_dicSaleInfo
+        if not byRate then return end
+        local found,rows=byRate:TryGetValue(item.Rate)
+        if not found then return 0 end
+        local exists,info=rows:TryGetValue(stone)
+        return exists and num(info.StorageCount) or 0
+    end)
+    return ok and count or nil
+end
+
+local function liveRingCount()
+    local ok,count=pcall(function()
+        local service=GameMain:GetMod("TouchRemoteCollection",true)
+        local state=CS.XiaWorld.World.Instance
+        if service and service.Count and state and state.map then return service:Count(state.map,stone) end
+    end)
+    return ok and count or nil
+end
+
 function mod:Balance(window)
     enable(window)
-    if not window.schooldata or window.locktradeitem then return "当前门派交易暂不可配平。" end
+    if not tradeOpen(window) then return "当前交易暂不可配平。" end
     local buy,sale=window.buyList,window.saleList
     enable(buy)
     enable(sale)
@@ -53,9 +86,18 @@ function mod:Balance(window)
     if not node then return side.."没有可加入的灵石，差额 "..math.abs(before).."。" end
     local selected=list:GetSelect()
     local item=paying and sale:TNode2NodeData(node) or buy:GetTradeItem(node)
+    local ringNote=""
+    if paying then
+        local included=nativeRingCount(sale,item)
+        local live=liveRingCount()
+        if included and live and included~=live then
+            return "小乾坤界灵石库存与交易清单不一致，请关闭并重新打开交易窗口。"
+        end
+        if included and included>0 then ringNote="我方可用灵石含小乾坤界 "..included.." 块。" end
+    end
     local previous=num(list:GetCount(item))
     local available=math.max(0,num(list:GetCopyNodeMaxCount(node))-previous)
-    if available==0 then return side.."可用灵石已全部加入，仍差 "..math.abs(before).."。" end
+    if available==0 then return side.."可用灵石已全部加入，仍差 "..math.abs(before).."。"..ringNote end
     assert(list:IsCopyNode(node),"游戏未把灵石识别为可叠加货币")
     local amount=0
     local function set(n)
@@ -94,11 +136,11 @@ function mod:Balance(window)
     end
     list:ValueChange()
     if not ok then error(delta) end
-    if delta==0 then return side.."已加入 "..amount.." 块灵石，双方已配平。" end
+    if delta==0 then return side.."已加入 "..amount.." 块灵石，双方已配平。"..ringNote end
     if delta>0 and amount==available then
-        return side.."灵石不足，已加入全部可用的 "..amount.." 块，仍差 "..delta.."。"
+        return side.."灵石不足，已加入全部可用的 "..amount.." 块，仍差 "..delta.."。"..ringNote
     end
-    return side.."已加入 "..amount.." 块灵石，当前价差 "..math.abs(delta).."。"
+    return side.."已加入 "..amount.." 块灵石，当前价差 "..math.abs(delta).."。"..ringNote
 end
 
 local function close()
@@ -132,7 +174,7 @@ local function sync()
     if not pane or pane.isDisposed then return end
     if not view then enable(window) end
     local state=pane:GetController("state")
-    local visible=window.schooldata~=nil and not window.locktradeitem and (not state or num(state.selectedIndex)==0)
+    local visible=tradeOpen(window) and (not state or num(state.selectedIndex)==0)
     if not view and visible then
         local gui=CS.FairyGUI
         -- The trade window uses this resizable skin for its own action buttons.
@@ -140,7 +182,7 @@ local function sync()
         local button=gui.UIPackage.CreateObject("InGame","WndBnt3_Freesize").asButton
         button.name="ACSTradeBalance"
         button.title="配平灵石"
-        button.tooltips="按交易差额加入灵石"
+        button.tooltips="用交易清单的灵石配平，包含游戏已计入的小乾坤界灵石。"
         button:SetSize(104,28)
         local background=button:GetChild("n6")
         if background then background:SetXY(0,0);background:SetSize(button.width,button.height) end

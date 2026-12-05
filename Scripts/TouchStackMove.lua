@@ -8,7 +8,7 @@ end
 
 local mod = GameMain:GetMod("TouchStackMove")
 local event = CS.XiaWorld.g_emEvent.SelectItem
-local pending, deferred
+local pending
 local bulk, lastSingle
 local session = 0
 
@@ -611,7 +611,7 @@ local function beginMerge(ids, map, target)
         notify("所选目标堆已满，其余物品留在原处。")
         return
     end
-    pending, deferred = nil, nil
+    pending = nil
     local job, budget = {map = map, moved = 0}, 0
     job.step = function()
         budget = budget + 1
@@ -650,7 +650,7 @@ function mod:MergeSelected(ids, map)
         return
     end
     local request = {}
-    pending, deferred = request, nil
+    pending = request
     local function targetAt(m, k)
         if request ~= pending or map ~= m or map ~= CS.XiaWorld.World.Instance.map or not validKey(m, k) then return end
         local item = itemAt(m, k)
@@ -817,70 +817,8 @@ local buttons = {
     {"合并同类", "merge", "合入所选堆直到堆满；普通成品饭食可跨菜品，按目标菜名与食用效果合并。"}
 }
 
-local function pickSource(kind, map)
-    local request = {map = map, kind = kind}
-    pending = request
-    local function sourceAt(r, m, key)
-        if pending ~= r or m ~= r.map or not validKey(m, key) then return nil end
-        local item = itemAt(m, key)
-        if available(item, m) then return item end
-    end
-    world:EnterUILuaMode("TableCtrl", {
-        KC = "Item|InLight", HeadMsg = kind == "merge" and "点击要合入的目标物品堆" or "点击要移动或拆分的地面物品",
-        Self = request,
-        Check = function(r, m, key)
-            local ok, item = pcall(sourceAt, r, m, key)
-            if not ok then return false, failure("读取地面物品", item) end
-            if item then return true end
-            return false, "请选择一堆空闲的地面物品。"
-        end,
-        Apply = function(r, m, key)
-            if pending ~= r or m ~= r.map then return end
-            local ok, item = pcall(sourceAt, r, m, key)
-            if not ok then notify(failure("读取地面物品", item)); return end
-            if not item then notify("选中的物品已被搬走或占用。"); return end
-            pending = nil
-            -- The stock picker leaves its mode after Apply returns. Start the next
-            -- picker on the next render so its target is still active on touch.
-            deferred = {kind = r.kind, map = m, item = item}
-        end
-    })
-end
-
-local function menuAction(kind)
-    local map = CS.XiaWorld.World.Instance.map
-    local multi
-    local ok, item = pcall(function()
-        local selectMode = CS.XiaWorld.UILogicMode_Select
-        local selected = selectMode and selectMode.Instance and selectMode.Instance.SelectThings
-        if selected and numberField(selected, "Count") ~= 1 then
-            if kind == "merge" and numberField(selected, "Count") > 1 then
-                multi = mod:SnapshotSelected(map, selected)
-            end
-            return nil
-        end
-        return groundItem(selected and selected[0] or world:GetSelectThing(), map)
-    end)
-    local windows = GameMain:GetMod("Windows", true)
-    local popup = windows and windows:GetWindow("ModListWindow")
-    if popup then popup:Hide() end
-    if not ok then notify(failure("读取已选物品", item)); return end
-    if multi then mod:MergeSelected(multi, map); return end
-    deferred = {kind = kind, map = map, item = ok and item or nil}
-end
-
-local function registerMenu()
-    local menu = GameMain:GetMod("Jai_HotkeyAdapter", true)
-    if not menu or not menu.register then return end
-    for _, button in ipairs(buttons) do
-        local kind = button[2]
-        menu:register("移动合并拆分", button[1], function() menuAction(kind) end)
-    end
-end
-
 function mod:OnInit()
     pcall(loadDungDefinition)
-    registerMenu()
 end
 function mod:OnRender()
     if not bulk then flushMergedLingOverlay() end
@@ -899,17 +837,8 @@ function mod:OnRender()
         end
         return
     end
-    local request = deferred
-    if not request then
-        local picker = CS.XiaWorld.UILogicMode_Select
-        if picker and picker.Instance then observeSelection(CS.XiaWorld.World.Instance.map, picker.Instance.SelectThings) end
-        return
-    end
-    deferred = nil
-    if request.map ~= CS.XiaWorld.World.Instance.map then return end
-    if request.item then self:Run(request.kind, request.item); return end
-    local ok, err = pcall(pickSource, request.kind, request.map)
-    if not ok then pending = nil; notify(failure("打开物品选格", err)) end
+    local picker = CS.XiaWorld.UILogicMode_Select
+    if picker and picker.Instance then observeSelection(CS.XiaWorld.World.Instance.map, picker.Instance.SelectThings) end
 end
 
 local function decorate(_, item)
@@ -925,13 +854,12 @@ end
 
 function mod:OnEnter()
     pcall(loadDungDefinition)
-    registerMenu()
     GameMain:GetMod("_Event"):RegisterEvent(event, decorate, self)
 end
 function mod:OnLeave()
     lingOverlay = nil
     bulk, lastSingle = nil, nil
     session = session + 1
-    pending, deferred = nil, nil
+    pending = nil
     GameMain:GetMod("_Event"):UnRegisterEvent(event, self)
 end

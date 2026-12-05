@@ -15,7 +15,11 @@ local function duration(value,elapsed)
     return x().GameDefine.Time2String(math.max(0,value),elapsed or false)
 end
 local function disciple(n)
-    return n and n.IsPlayerThing and n.IsDisciple and not n.IsDeath and not n.IsVistor and not n.IsRent
+    return n and n.IsPlayerThing and n.IsDisciple and n.IsAlive
+        and not n.IsDeath and not n.IsVistor and not n.IsRent
+end
+local function atHome(map,n)
+    return n.IsValid and n.AtG and not n.IsInRemote and n.map==map
 end
 local function identity(map,n)
     assert(map==x().World.Instance.map and disciple(n) and x().ThingMgr.Instance:FindThingByID(n.ID)==n,
@@ -112,7 +116,7 @@ function mod:Dispatch(map,n,id,mode)
     assert(mode=="once" or mode=="stay" or mode=="loop","未知的外出方式")
     assert(destination(id),"目的地尚未解锁")
     assert(x().SchoolMgr.Instance.Created,"建立门派后才能派遣弟子")
-    assert(n.IsValid and n.AtG and n.map==map and not trip(n) and not queued(n),"弟子不在门派或已有外出安排")
+    assert(atHome(map,n) and not trip(n) and not queued(n),"弟子不在门派或已有外出安排")
     assert(not map.Things:OnlyBossExist(),"凶兽在场，门派暂时不能外出")
     local flags=x().g_emNpcSpecailFlag
     local pr=n.PropertyMgr.Practice
@@ -135,7 +139,7 @@ function mod:Dispatch(map,n,id,mode)
 end
 function mod:Cancel(map,n,cmd)
     identity(map,n)
-    assert(cmd and not trip(n) and n.AtG and n.map==map and queued(n)==cmd,"原派遣已改变，请刷新后操作")
+    assert(cmd and not trip(n) and atHome(map,n) and queued(n)==cmd,"原派遣已改变，请刷新后操作")
     n:RemoveCommand("GoMapExplore",false)
     assert(queued(n)~=cmd,"游戏未取消本次派遣")
 end
@@ -175,7 +179,6 @@ function mod:Status(n,t,cmd)
     return place.." · 阶段 "..stage
 end
 local modes={{id="once",label="单次历练"},{id="loop",label="循环历练"},{id="stay",label="驻扎"}}
-local function atHome(map,n) return n.IsValid and n.AtG and n.map==map end
 
 function mod:Open(npc)
     local worldState=x().World.Instance
@@ -310,7 +313,7 @@ local actionTitle="历练管理"
 local function decorate(_,npc)
     if not npc or not npc.IsValid then return end
     removeAction(npc, actionTitle)
-    if npc.AtG and disciple(npc) and npc.map==x().World.Instance.map then
+    if disciple(npc) and atHome(x().World.Instance.map,npc) then
         addAction(npc, actionTitle,"res/Sprs/ui/icon_hand","GameMain:GetMod('ACSExpeditionPlan'):Open(bind)",
             "查看内门弟子总表，定位这位弟子的行程。",nil)
     end
