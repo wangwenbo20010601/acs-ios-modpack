@@ -39,9 +39,11 @@ function menu:Close(owner)
     if current and current.owner == owner then close(current) end
 end
 
-function menu:Position(owner)
+function menu:Position(owner, usePicker)
     if current and current.owner == owner then
-        return current.query, current.scroller.posY
+        local view = current
+        if usePicker then view = current.picker end
+        if view and view.page then return view.query, view.scroller.posY end
     end
     return "",0
 end
@@ -344,8 +346,9 @@ end
 local function layoutPicker(v,x,y,w,h)
     local page=v.page
     place(v.pane,x,y,w,h)
-    local closeW=math.min(59,math.floor(w*0.32))
-    fitButton(v.back,w-closeW,0,closeW,27)
+    local closeW=page.close and math.min(59,math.floor(w*0.32)) or 0
+    v.back.visible=page.close~=nil
+    if v.back.visible then fitButton(v.back,w-closeW,0,closeW,27) end
     v.title.text=page.title
     place(v.title,4,0,math.max(1,w-closeW-7),27)
     local top=31
@@ -553,6 +556,7 @@ function menu:Show(owner,page)
             picker.pane.visible=true
             picker.changing=true
             picker.search.text=page.picker.query or ""
+            picker.search.promptText=page.picker.searchPrompt or "搜索地点"
             picker.changing=false
         elseif v.picker then
             v.picker.page,v.picker.matches=nil,nil
