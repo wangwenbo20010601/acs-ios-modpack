@@ -135,14 +135,77 @@ local function definition(id)
     if d and d.Name==id and d.Item and num(d.MaxStack)>=1 and d.ThingName and d.ThingName~="" then return d end
 end
 
-local function quote(kind,id)
-    local offer=offers[id]
-    if not offer then return end
-    local quantity,price=offer[1],offer[2]
-    if kind=="sell" then
-        if price>=2 then price=math.floor(price/2) else quantity=quantity*2 end
+local allGoods, otherGoods="全部商品","其他商品"
+local dlcGoods, coreGoods="DLC 商品","结丹专用"
+local cachedGroups,cachedCheatGroups,cachedItems,index,order,golden
+
+local function products()
+    local catalog=service("ACSTemporaryTradeCatalog")
+    local cheat=service("ACSCheatCatalog")
+    local groups=catalog and catalog.groups
+    local cheatGroups=cheat and cheat.groups
+    local items=service("ACSCheatItems")
+    if index and cachedGroups==groups and cachedCheatGroups==cheatGroups and cachedItems==items then
+        return index,order,golden
     end
-    return quantity,price
+
+    index,order,golden={},{},{}
+    cachedGroups,cachedCheatGroups,cachedItems=groups,cheatGroups,items
+    local present,cheatIndex={},{}
+    local function addGroup(name)
+        if not present[name] then
+            order[#order+1]=name
+            present[name]=true
+        end
+    end
+    for _,group in ipairs(cheatGroups or {}) do
+        addGroup(group.name)
+        for _,row in ipairs(group.items) do
+            cheatIndex[row[1]]={group=group.name,dlc=row[3]}
+        end
+    end
+    for _,group in ipairs(groups or {}) do
+        addGroup(group.name)
+        for _,record in ipairs(group.items) do
+            index[record[1]]={group=group.name,rate=record,dlc=record[5]}
+        end
+    end
+    for id in pairs(offers) do
+        index[id]=index[id] or cheatIndex[id] or {group=otherGoods}
+    end
+    if items and items.List and items.GoldenSections then
+        for _,section in ipairs(items:GoldenSections()) do
+            for _,row in ipairs(items:List(section)) do golden[row.id]=true end
+        end
+    end
+    addGroup(otherGoods)
+    return index,order,golden
+end
+
+local function quote(kind,id)
+    if id==currency then return end
+    local records=products()
+    local row=records[id]
+    if not row then return end
+    if row.dlc then
+        local ok,installed=pcall(function() return world:IsDlcInstalled(row.dlc) end)
+        if not ok or not installed then return end
+    end
+    local offer=offers[id]
+    if offer then
+        local quantity,price=offer[1],offer[2]
+        if kind=="sell" then
+            if price>=2 then price=math.floor(price/2) else quantity=quantity*2 end
+        end
+        return quantity,price
+    end
+    local rate=row.rate
+    local price=rate and rate[kind=="sell" and 4 or 3]
+    if price and price>0 then return rate[2],price end
+end
+
+local function limit(id)
+    return (id=="Item_LongEgg" or id=="Item_FengEgg") and 1 or 100
 end
 
 local function available(map,item,id)
@@ -245,7 +308,7 @@ function shop:Exchange(map,kind,id,lots)
     assert(kind=="buy" or kind=="sell","未知的交易类型。")
     local quantity,price=quote(kind,id)
     assert(quantity and definition(id),"当前版本没有此项交易物品。")
-    local maxLots=(id=="Item_LongEgg" or id=="Item_FengEgg") and 1 or 100
+    local maxLots=limit(id)
     assert(type(lots)=="number" and lots>=1 and lots<=maxLots and lots==math.floor(lots),
         "请输入 1 至 "..maxLots.." 的整数份数。")
     local goods,payment=quantity*lots,price*lots
@@ -309,16 +372,20 @@ function shop:Exchange(map,kind,id,lots)
     return result..(pending>0 and "有部分已交付物件未能注销。" or "所得物品已放在交货点附近。")
 end
 
-local function catalogue(map,kind)
+local function catalogue(map,kind,group)
     local rows={}
-    for id in pairs(offers) do
-        local d=definition(id)
-        if d then
+    local records,_,core=products()
+    for id,entry in pairs(records) do
+        local matches=not group or group==allGoods or entry.group==group
+            or (group==dlcGoods and entry.dlc) or (group==coreGoods and core[id])
+        if matches then
             local quantity,price=quote(kind,id)
-            local stock=kind=="sell" and supply(map,id) or nil
-            if not stock or stock>=quantity then
+            local d=quantity and definition(id)
+            local stock=d and kind=="sell" and supply(map,id) or nil
+            if d and (not stock or stock>=quantity) then
                 local name=d.ThingName
-                rows[#rows+1]={id=id,name=name,iconDef=d,search=name.." "..id,
+                rows[#rows+1]={id=id,name=name,iconDef=d,group=entry.group,dlc=entry.dlc,core=core[id],
+                    search=name.." "..id.." "..entry.group,
                     label=("%s · 每份 %d 件 / %d 灵石%s"):format(name,quantity,price,
                         stock and " · 可售 "..stock or "")}
             end
@@ -326,6 +393,25 @@ local function catalogue(map,kind)
     end
     table.sort(rows,function(a,b) return a.name<b.name or (a.name==b.name and a.id<b.id) end)
     return rows
+end
+
+local function sections(map,kind)
+    local rows=catalogue(map,kind)
+    local counts={}
+    for _,row in ipairs(rows) do
+        counts[row.group]=(counts[row.group] or 0)+1
+        if row.dlc then counts[dlcGoods]=(counts[dlcGoods] or 0)+1 end
+        if row.core then counts[coreGoods]=(counts[coreGoods] or 0)+1 end
+    end
+    local result={{id=allGoods,label=allGoods.." · "..#rows.." 项"}}
+    local function append(name)
+        if counts[name] then result[#result+1]={id=name,label=name.." · "..counts[name].." 项"} end
+    end
+    local _,order=products()
+    append(coreGoods)
+    for _,name in ipairs(order) do append(name) end
+    append(dlcGoods)
+    return result
 end
 
 function shop:Open()
@@ -337,14 +423,14 @@ function shop:Open()
     local shortcut=windows and windows:GetWindow("ModListWindow")
     if shortcut and shortcut.window and shortcut.window.isShowing then shortcut:Hide() end
     local s=GameMain:GetMod("ACSModifierTouch"):Session()
-    local menu
+    local menu,categories
     local actionNames={buy="买入",sell="售出"}
-    local function list(kind,query,offset,note)
+    local function list(kind,group,back,query,offset,note)
         local action=actionNames[kind]
-        local rows=catalogue(map,kind)
-        s.browse(action.."物资",rows,function(row,q,p)
+        local rows=catalogue(map,kind,group)
+        s.browse(action.." · "..group,rows,function(row,q,p)
             local unit,price=quote(kind,row.id)
-            local maxLots=(row.id=="Item_LongEgg" or row.id=="Item_FengEgg") and 1 or 100
+            local maxLots=limit(row.id)
             local detail
             local function confirm(lots)
                 local breakdown=""
@@ -356,7 +442,7 @@ function shop:Open()
                 s.pick(action.." "..row.name..(" ×%d\n%s %d 灵石。"):format(unit*lots,kind=="buy" and "支付" or "获得",price*lots)..breakdown,{
                     {"确认"..action,function()
                         local _,message=pcall(shop.Exchange,shop,map,kind,row.id,lots)
-                        list(kind,q,p,tostring(message):gsub("^.-:%d+:%s*",""))
+                        list(kind,group,back,q,p,tostring(message):gsub("^.-:%d+:%s*",""))
                     end},
                     {"返回上级",detail}
                 })
@@ -373,18 +459,23 @@ function shop:Open()
                         confirm(n)
                     end)
                 end} end
-                options[#options+1]={"返回上级",function() list(kind,q,p) end}
+                options[#options+1]={"返回上级",function() list(kind,group,back,q,p) end}
                 s.pick(row.name..(" · 每份 %d 件 / %d 灵石"):format(unit,price),options)
             end
             detail()
-        end,menu,query,offset,note or (#rows==0 and "当前没有可售的整份物资。" or nil))
+        end,back,query,offset,note or (#rows==0 and "此分类暂无可交易的商品。" or nil))
+    end
+    categories=function(kind,query,offset)
+        s.browse(actionNames[kind].." · 商品分类",sections(map,kind),function(row,q,y)
+            list(kind,row.id,function() categories(kind,q,y) end)
+        end,menu,query,offset)
     end
     menu=function()
         local ground,ring=supply(map,currency),ringFunds(map)
         local funds=("可用灵石 %d（地面 %d，小乾坤界 %d）"):format(ground+ring,ground,ring)
         s.pick(title.."\n"..funds.."\n所得物品放在门派出生点或所选本门对象附近。",{
-            {"买入物资",function() list("buy") end},
-            {"售出物资",function() list("sell") end},
+            {"买入物资",function() categories("buy") end},
+            {"售出物资",function() categories("sell") end},
             {"返回上级",function() s.close();if back then back() end end}
         })
     end
