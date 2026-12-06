@@ -138,6 +138,48 @@ local function assigned(job) return job.ID and number(job.ID)==jobId end
 local function ownJob(worker)
     return jobId and jobMatches(worker and worker.JobEngine and worker.JobEngine.CurJob,assigned)
 end
+local needJobs = {
+    JobEatFood=true, JobEatItem=true, JobEatItem2=true, JobEatPracticeFood=true,
+    JobTakeRest=true, JobYSSleep=true, JobDrinkWater=true
+}
+local needCommands = {EatFood=true, EatItem=true, PracticeFood=true, TakeRest=true, DrinkWater=true}
+local function needJob(job)
+    local def, cmd = job.jobdef, job.CMD
+    return (def and needJobs[def.Name]) or (cmd and needCommands[cmd.CommandType])
+end
+local function needOrderReady(worker, name)
+    local cmd = worker:CheckCommandSingle(name, false)
+    -- The native needs register these commands even when no meal or rest is due.
+    return cmd and not cmd.ActDisable and not cmd.IsLocked and type(cmd.CheckCouldBeFind_Sec) == "function"
+        and cmd:CheckCouldBeFind_Sec(worker, 0)
+end
+local function lowNeed(needs, kind)
+    if not needs or kind == nil then return false end
+    if type(needs.GetNeedLevel) == "function" then
+        local level = needs:GetNeedLevel(kind)
+        if level ~= nil then return number(level) >= 2 end
+    end
+    if type(needs.GetNeed) == "function" then
+        local need = needs:GetNeed(kind)
+        local value = need and (need.RealValue or need.Value)
+        return value ~= nil and number(value) < 30
+    end
+    return false
+end
+local function needsBreak(worker)
+    local kinds, flags = CS.XiaWorld.g_emNeedType, CS.XiaWorld.g_emNpcSpecailFlag
+    local canEat = not worker.NoAutoEat
+    local canSleep = not (flags and flags.FLAG_NOSLEEP and worker:HasSpecialFlag(flags.FLAG_NOSLEEP))
+    local needs = worker.Needs
+    if kinds then
+        -- This also catches hunger or fatigue during a hunt's combat child,
+        -- when the game may temporarily decline to offer meals or a bed.
+        if canEat and lowNeed(needs, kinds.Food) then return true end
+        if canSleep and lowNeed(needs, kinds.Rest) then return true end
+    end
+    return (canEat and needOrderReady(worker, "EatFood"))
+        or (canSleep and needOrderReady(worker, "TakeRest"))
+end
 -- The stock mobile worker scripts revoke an order through Thing.RemoveCommand.
 -- Some native callbacks throw after applying it; check the ID before retrying.
 local function removeOrder(target,name,id)
@@ -159,22 +201,29 @@ local function releaseCommand(target)
     cmdId, cmdName, adopted = nil, nil, nil
     return true
 end
+local function interruptAssignment(worker, reason, checkInterrupt)
+    while ownJob(worker) do
+        local engine = worker.JobEngine
+        if checkInterrupt and not engine:CanInterruptJob() then return false end
+        local prev = engine.CurJob
+        pcall(engine.InterruptJob,engine,reason,false,false)
+        if engine.CurJob == prev then
+            -- Mobile stock scripts also use InterruptJob(reason). Re-read the
+            -- job first: an interrupted child may already have returned to its parent.
+            pcall(engine.InterruptJob,engine,reason)
+            if engine.CurJob == prev then return false end
+        end
+    end
+    jobId = nil
+    return true
+end
 local function endAssignment()
     local mgr = manager()
     if not mgr then return false end
     local map=currentMap()
     local worker = map and owner and findNpc(map,owner)
     local target = map and active and findNpc(map,active)
-    while ownJob(worker) do
-        local prev = worker.JobEngine.CurJob
-        pcall(worker.JobEngine.InterruptJob,worker.JobEngine,"CancelHunt",false,false)
-        if worker.JobEngine.CurJob == prev then
-            -- Mobile stock scripts also use InterruptJob(reason). Re-read the
-            -- job first: an interrupted child may already have returned to its parent.
-            pcall(worker.JobEngine.InterruptJob,worker.JobEngine,"CancelHunt")
-            if worker.JobEngine.CurJob == prev then return false end
-        end
-    end
+    if not interruptAssignment(worker, "CancelHunt", false) then return false end
     return releaseCommand(target)
 end
 local function stop(text)
@@ -244,6 +293,14 @@ local function tick(map)
     if not active then stop("本轮狩猎和屠宰已完成。"); return end
     if n.BrAnimalData or n.IsLingShou or n.IsPuppet then
         stop("当前目标已被驯养，已结束本轮狩猎。")
+        return
+    end
+    local engine = worker.JobEngine
+    if not engine or worker.IsSleeping or jobMatches(engine.CurJob, needJob) then return end
+    if needsBreak(worker) then
+        -- Keep the current quarry out of public hunt, slaughter and hauling
+        -- until this same disciple has finished their own meal or sleep.
+        interruptAssignment(worker, "HuntNeedsBreak", true)
         return
     end
     cancelCommand(n, "TreatHim")
@@ -324,7 +381,7 @@ local function decorate(_, n)
     if hunter(n, currentMap()) then
         removeAction(n, title)
         addAction(n, title, "res/Sprs/ui/icon_hunt", "GameMain:GetMod('ACSWildHunt'):All(bind)",
-            "由当前弟子逐只狩猎和屠宰，再点取消。", nil)
+            "由当前弟子逐只狩猎和屠宰，优先进食和睡觉，再点取消。", nil)
     end
 end
 local function slaughtered(_, worker, objs)

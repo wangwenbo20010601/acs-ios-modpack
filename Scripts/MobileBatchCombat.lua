@@ -78,6 +78,11 @@ local function message(text)
     world:ShowMsgBox(text, title)
 end
 
+local function waitingMessage(text)
+    if WorldLua and WorldLua.AddMsg and pcall(WorldLua.AddMsg, WorldLua, text) then return end
+    message(text)
+end
+
 local function groupFor(id)
     for _, order in ipairs(orders) do
         for _, member in ipairs(order.members) do
@@ -97,21 +102,12 @@ local function restorePolicy(member)
     member.policy = nil
 end
 
-local function ready(actor)
-    return actor.CanDoAction and actor.JobEngine:CanInterruptJob()
-end
-
-local function begin(member, actor, target)
-    local body = actor.FightBody
+local function holdTarget(member, body)
     if not member.policy then
         member.policy = {auto = body.AutoNext, must = body.MustAutoNext}
     end
-    -- Disable native automatic chaining only while our queue owns this
-    -- fighter. The player may still use normal disengage or retarget controls.
-    body.AutoNext, body.MustAutoNext = false, false
-    body.RunAway = 0
-    actor:FightWithOnly(target, true, false)
-    member.sent = true
+    if member.policy.auto ~= nil then body.AutoNext = false end
+    if member.policy.must ~= nil then body.MustAutoNext = false end
 end
 
 local function targetChanged(body, id)
@@ -119,19 +115,113 @@ local function targetChanged(body, id)
     return body.IsFighting and target and target.IsValid and not target.IsDeath and number(target.ID) ~= id
 end
 
+local function inFight(actor, id, finishing)
+    if not id then return false end
+    local body = actor.FightBody
+    return (finishing and number(actor.KillNpc) == id)
+        or (body.IsFighting and body.Target and number(body.Target.ID) == id)
+end
+
+local protectedJobs = {
+    JobEatFood = true, JobDrinkWater = true, JobTakeRest = true, JobEatItem = true,
+    JobEatPracticeFood = true, JobMoveToBed = true, JobYSSleep = true, JobWaitHelp = true,
+    JobTreatHim = true, JobCarryToBed = true, JobFeedHim = true,
+    JobBrokenNeck = true, JobToHumanThunder = true, JobLeaveMap = true
+}
+
+local combatJobs = {
+    JobFight = true, JobFighting = true, JobFightDriver = true, JobBodyFighting = true,
+    JobZhenFighting = true, JobKill = true
+}
+
+local function jobName(job)
+    local def = job and job.jobdef
+    return def and def.Name
+end
+
 local function otherCombat(actor, id)
+    local body = actor.FightBody
+    if targetChanged(body, id) then return true end
+    if not body.IsFighting and not combatJobs[jobName(actor.JobEngine.CurJob)] then return false end
     local kill = number(actor.KillNpc)
     if kill and kill ~= 0 and kill ~= id then
         local target = find(kill)
-        if target and target.IsValid and not target.IsDeath then return true end
+        return target and target.IsValid and not target.IsDeath
     end
-    return targetChanged(actor.FightBody, id)
 end
 
-local function inFight(actor, id)
-    if not id then return false end
-    local body = actor.FightBody
-    return number(actor.KillNpc) == id or (body.IsFighting and body.Target and number(body.Target.ID) == id)
+local function busyReason(actor, id, alreadyFighting)
+    if not actor.CanDoAction then return "有弟子暂时无法行动" end
+    if actor.IsPart or actor.InZhen then return "有弟子正在阵法中" end
+    if otherCombat(actor, id) then return "有弟子正在与其他敌人交战" end
+    local engine = actor.JobEngine
+    if not engine:CanInterruptJob() then return "有弟子正在执行受保护的工作" end
+    local job, seen = engine.CurJob, {}
+    while job do
+        local name = jobName(job)
+        if protectedJobs[name] then return "有弟子正在用餐、休息或处理其他紧急事务" end
+        if combatJobs[name] and not alreadyFighting then return "有弟子尚未结束原生战斗" end
+        local parent = number(job.ParentJobID)
+        if not parent or parent <= 0 or seen[parent] then break end
+        seen[parent] = true
+        job = CS.XiaWorld.JobMgr.Instance:FindJobByID(parent)
+    end
+end
+
+local function nativeStarted(actor, target, before)
+    local id = number(target.ID)
+    local body, job = actor.FightBody, actor.JobEngine.CurJob
+    local targetMatches = body.Target and number(body.Target.ID) == id
+    if body.IsFighting and targetMatches then return true end
+    return job and job ~= before and combatJobs[jobName(job)]
+        and (targetMatches or number(actor.KillNpc) == id)
+end
+
+local function begin(member, actor, target, id, alreadyFighting)
+    local body, engine = actor.FightBody, actor.JobEngine
+    local map = actor.map
+    local previous = engine.CurJob
+    -- Explicit commands take precedence over routine work. Use the game's
+    -- checked interruption so parent jobs and their locks can unwind safely.
+    if previous and not alreadyFighting then
+        local ok, why = pcall(engine.InterruptJob, engine, "start new fight", true, false)
+        if not ok and engine.CurJob == previous then
+            -- The stock mobile scripts also use the one-argument overload,
+            -- which defaults to checking interruptibility and preserving failure.
+            ok, why = pcall(engine.InterruptJob, engine, "start new fight")
+        end
+        if not ok and engine.CurJob == previous then
+            print("[ACSMobileBatchCombat] " .. tostring(why))
+            return false, "当前版本无法中断弟子的工作", true
+        end
+        if engine.CurJob then return false, "有弟子正在结束当前工作" end
+    end
+    local before = engine.CurJob
+    if not fighter(actor, map) or not enemy(target, map) then
+        return false, "弟子或敌人已离开当前战斗", true
+    end
+    local oldRunAway, oldTarget, oldKill = body.RunAway, body.Target, actor.KillNpc
+    local oldPolicy = {auto = body.AutoNext, must = body.MustAutoNext}
+    local attack = actor.GroupHatred == false and actor.FightWith or actor.FightWithOnly
+    if not attack then return false, "当前版本没有可用的原生攻击入口", true end
+    body.RunAway = 0
+    local ok, why = pcall(attack, actor, target, true, false)
+    local accepted = nativeStarted(actor, target, before)
+    if accepted then
+        member.policy = member.policy or oldPolicy
+        holdTarget(member, body)
+        member.sent = true
+        return true
+    end
+    -- A rejected native request may set these fields before checking whether
+    -- the fighter can actually start its job. Do not leave that partial order.
+    if not body.IsFighting and engine.CurJob == before then
+        if body.Target == target and body.SetTarget then body:SetTarget(oldTarget) end
+        if number(actor.KillNpc) == id and oldKill ~= nil then actor.KillNpc = oldKill end
+        if number(body.RunAway) == 0 and oldRunAway ~= nil then body.RunAway = oldRunAway end
+    end
+    if not ok then print("[ACSMobileBatchCombat] " .. tostring(why)) end
+    return false, "原生战斗没有接取该目标", true
 end
 
 local function activeMembers(order, map)
@@ -139,7 +229,7 @@ local function activeMembers(order, map)
     for _, member in ipairs(order.members) do
         local actor = find(member.id)
         if fighter(actor, map) and not (member.sent and
-            (targetChanged(actor.FightBody, order.current) or (actor.FightBody.RunAway or 0) > 0)) then
+            (otherCombat(actor, order.current) or (number(actor.FightBody.RunAway) or 0) > 0)) then
             remaining[#remaining + 1] = member
             available[member.id] = actor
         else
@@ -159,7 +249,8 @@ local function currentTarget(order, map)
         end
         table.remove(order.targets, 1)
         order.current, order.executor, order.interrupted = nil, nil, nil
-        for _, member in ipairs(order.members) do member.sent = nil end
+        order.waitTime, order.waitNotice = nil, nil
+        for _, member in ipairs(order.members) do member.sent, member.rejected = nil, nil end
     end
     while order.targets[1] do
         local target = find(order.targets[1])
@@ -170,33 +261,56 @@ local function currentTarget(order, map)
 end
 
 local function fight(order, available, target, id)
-    if target.CanDoAction then order.executor = nil end
-    local working, canAct = false, false
+    local finishing = not target.CanDoAction
+    if not finishing then order.executor = nil end
+    local working, waiting, rejected
     local finishedBy = order.executor and available[order.executor]
-    local executing = finishedBy and inFight(finishedBy, id)
+    local executing = finishedBy and inFight(finishedBy, id, finishing)
     if not executing then order.executor = nil end
-    if not target.CanDoAction and not order.executor then
+    if finishing and not order.executor then
         for _, member in ipairs(order.members) do
-            if number(available[member.id].KillNpc) == id then order.executor = member.id; break end
+            if member.sent and number(available[member.id].KillNpc) == id then
+                order.executor = member.id
+                break
+            end
         end
     end
     for _, member in ipairs(order.members) do
         local actor = available[member.id]
-        local active = inFight(actor, id)
-        if actor.CanDoAction then canAct = true end
-        if target.CanDoAction then
-            if not member.sent and ready(actor) and not otherCombat(actor, id) then
-                begin(member, actor, target)
-                order.current, working = id, true
+        local active = inFight(actor, id, finishing and member.sent)
+        if not finishing and active then
+            if not member.sent then
+                holdTarget(member, actor.FightBody)
+                member.sent = true
             end
-        elseif not order.executor and ready(actor) and not otherCombat(actor, id) then
-            -- A single actor submits the native KillNpc order once the target falls.
-            begin(member, actor, target)
-            order.current, order.executor, working = id, member.id, true
+            order.current, working = id, true
+        elseif finishing and order.executor == member.id then
+            order.current, working = id, true
+        elseif (not finishing and not member.sent) or (finishing and not order.executor) then
+            if member.rejected then
+                rejected = member.rejected
+            else
+                local reason = busyReason(actor, id, active)
+                if reason then
+                    waiting = reason
+                else
+                    local accepted, note, failed = begin(member, actor, target, id, active)
+                    if accepted then
+                        order.current, working = id, true
+                        -- Only one squad member handles the fallen enemy.
+                        if finishing then order.executor = member.id end
+                    elseif failed then
+                        member.rejected, rejected = note, note
+                    else
+                        waiting = note
+                    end
+                end
+            end
+        elseif not actor.CanDoAction then
+            waiting = "有弟子暂时无法行动"
         end
-        if active then working = true end
     end
-    return working, canAct
+    return working, waiting, rejected
 end
 
 local function tick(order, map, seconds)
@@ -211,13 +325,21 @@ local function tick(order, map, seconds)
     if order.resuming then
         order.resuming = nil
         for _, member in ipairs(order.members) do
-            member.sent = inFight(available[member.id], order.current) or nil
+            member.sent = inFight(available[member.id], order.current, not target.CanDoAction) or nil
         end
     end
-    local working, canAct = fight(order, available, target, order.targets[1])
+    local working, waiting, rejected = fight(order, available, target, order.targets[1])
     if working then
-        order.interrupted = 0
-    elseif order.current and canAct then
+        order.interrupted, order.waitTime = 0, 0
+    elseif waiting then
+        order.waitTime = (order.waitTime or 0) + seconds
+        if order.waitTime >= 2 and not order.waitNotice then
+            order.waitNotice = true
+            waitingMessage("批量击杀正在等待：" .. waiting .. "。")
+        end
+    elseif rejected then
+        return rejected .. "，后续安排已停止。"
+    elseif order.current then
         order.interrupted = (order.interrupted or 0) + seconds
         if order.interrupted >= 2 then return "当前战斗已中断，后续安排已停止。" end
     end
@@ -245,13 +367,23 @@ function mod:Queue(actors, targets)
         end
     end
     if #ids == 0 then return false, "请至少选择一名当前地图的敌人。" end
-    orders[#orders + 1] = {members = members, targets = ids, map = map}
+    local order = {members = members, targets = ids, map = map}
+    local ok, note = pcall(tick, order, map, 0)
+    if not ok then
+        print("[ACSMobileBatchCombat] " .. tostring(note))
+        note = "无法提交原生战斗，批量击杀未开始。"
+    end
+    if note then
+        for _, member in ipairs(order.members) do pcall(restorePolicy, member) end
+        return false, note
+    end
+    orders[#orders + 1] = order
     return true, "已安排 " .. #members .. " 名弟子依次击杀 " .. #ids .. " 个目标。"
 end
 
 function mod:OnStep(dt)
     if not next(orders) then return end
-    elapsed = elapsed + (dt or 0)
+    elapsed = elapsed + (number(dt) or 0)
     if elapsed < 0.25 then return end
     local seconds = elapsed
     elapsed = 0
@@ -297,14 +429,7 @@ local function menuRows(map, predicate, picked, forActors)
         local prefix = i and (forActors and "✓  " or tostring(i) .. ". ") or ""
         local unavailable = forActors and groupFor(id) ~= nil
         rows[#rows + 1] = {id = id, label = prefix .. name .. (unavailable and " · 执行中" or ""),
-            search = name .. " " .. id, unavailable = unavailable, pickOrder = i}
-    end
-    if not forActors then
-        table.sort(rows, function(a, b)
-            local ai, bi = a.pickOrder or math.huge, b.pickOrder or math.huge
-            if ai ~= bi then return ai < bi end
-            return a.id < b.id
-        end)
+            search = name .. " " .. id, unavailable = unavailable, pickOrder = i, selected = i ~= nil}
     end
     return rows
 end
@@ -333,7 +458,7 @@ local function editOrder(map, actors, targets)
         local targetRows = menuRows(map, enemy, targets, false)
         local ok, why = scroll:Show(mod, {
             title = title, rows = actorRows, searchPrompt = "搜索弟子", searchable = true,
-            wide = true, query = query, offset = offset, active = active, close = close,
+            large = true, wide = true, query = query, offset = offset, active = active, close = close,
             notice = "弟子 " .. #actors .. " 名 · 敌人 " .. #targets .. " 个 · 按右侧编号依次击杀",
             choose = function(row)
                 if active() and fighter(find(row.id), map) and not groupFor(row.id) then
@@ -342,7 +467,7 @@ local function editOrder(map, actors, targets)
                 end
             end,
             picker = {
-                title = "敌人", rows = targetRows, searchPrompt = "搜索敌人",
+                title = "敌人", rows = targetRows, searchPrompt = "搜索敌人", fraction = 0.47,
                 query = enemyQuery, offset = enemyOffset,
                 choose = function(row)
                     if active() and enemy(find(row.id), map) then
@@ -457,7 +582,11 @@ end
 function mod:OnSave()
     local rows = {}
     for _, order in ipairs(orders) do
-        rows[#rows + 1] = {targets = order.targets, members = order.members, current = order.current,
+        local members = {}
+        for _, member in ipairs(order.members) do
+            members[#members + 1] = {id = member.id, policy = member.policy, sent = member.sent}
+        end
+        rows[#rows + 1] = {targets = order.targets, members = members, current = order.current,
             executor = order.executor}
     end
     return rows

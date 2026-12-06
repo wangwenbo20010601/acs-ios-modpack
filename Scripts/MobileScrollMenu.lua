@@ -1,6 +1,6 @@
 local menu = GameMain:GetMod("ACSMobileScrollMenu")
 local current
-local rowHeight, gap = 46, 4
+local gap = 4
 
 local function make(name)
     return CS.FairyGUI.UIPackage.CreateObject("InGame", name)
@@ -91,12 +91,37 @@ local function label(name,size,color)
     return field
 end
 
+local function font(field,size,bold)
+    local format=field.textFormat
+    format.size,format.bold=size,bold==true
+    field.textFormat=format
+end
+
 local function fitButton(button,x,y,w,h)
     place(button,x,y,w,h)
     local background=button:GetChild("n6")
     if background then place(background,0,0,w,h) end
     local field=button:GetTextField()
     if field then place(field,3,0,math.max(1,w-6),h) end
+end
+
+local function menuButton(button,x,y,w,h,size)
+    if not size then place(button,x,y,w,h);return end
+    fitButton(button,x,y,w,h)
+    local field=button:GetTextField()
+    if not field then return end
+    style(field)
+    field.align=CS.FairyGUI.AlignType.Center
+    font(field,size)
+end
+
+local function rowButton()
+    local button=make("ItemTextOnly_help").asButton
+    local modes=CS.FairyGUI.ButtonMode
+    if modes then button.mode=modes.Check end
+    -- Only the row model may select one of these recycled controls.
+    button.changeStateOnClick=false
+    return button
 end
 
 local function compactButton(name)
@@ -139,9 +164,9 @@ local function iconFor(v, slot, row)
         slot.icon=loader
         loader.name,loader.touchable,loader.visible="ACSScrollIcon",false,false
         loader.fill=gui.FillType.Scale
-        place(loader,6,4,rowHeight-8,rowHeight-8)
         slot.btn:AddChild(loader)
     end
+    place(slot.icon,6,4,v.rowHeight-8,v.rowHeight-8)
     slot.icon.url=path
     slot.icon.color=def.Color or CS.UnityEngine.Color.white
     slot.icon.visible=true
@@ -149,25 +174,30 @@ local function iconFor(v, slot, row)
 end
 
 local function rowTap(v,slot,button,fn)
+    local pressed
     button.onTouchBegin:Add(function()
+        pressed=nil
         if active(v) then
-            v.gesture={slot=slot,button=button,row=slot.row,generation=v.generation,y=v.scroller.scrollingPosY}
+            pressed={row=slot.row,generation=v.generation,y=v.scroller.scrollingPosY}
+            v.gesture=pressed
         end
     end)
     button.onClick:Add(function()
-        local press=v.gesture
+        local press=pressed
+        pressed=nil
+        if not press or press~=v.gesture then return end
         v.gesture=nil
         if not canTap(v) or not slot.row or not slot.btn.visible or not button.visible then return end
-        if press and (press.slot~=slot or press.button~=button or press.row~=slot.row
-            or press.generation~=v.generation or press.moved) then return end
+        if press.row~=slot.row or press.generation~=v.generation or press.moved then return end
         fn()
     end)
 end
 
 local function newSlot(v)
     if not v.page.rowActions then
-        local button=make("ItemTextOnly_help").asButton
+        local button=rowButton()
         local slot={btn=button,field=button:GetTextField()}
+        slot.fontSize=slot.field.textFormat.size or 18
         v.content:AddChild(button)
         style(slot.field)
         slot.field.align=CS.FairyGUI.AlignType.Left
@@ -180,7 +210,7 @@ local function newSlot(v)
     local row=gui.GComponent()
     row.name="ACSScrollActionRow"
     v.content:AddChild(row)
-    local backdrop=make("ItemTextOnly_help").asButton
+    local backdrop=rowButton()
     backdrop.name,backdrop.title,backdrop.touchable="ACSScrollRowBackdrop","",false
     row:AddChild(backdrop)
     local colors=CS.UnityEngine.Color
@@ -204,9 +234,10 @@ local function newSlot(v)
     return slot
 end
 
-local function bindActions(slot,row,width)
+local function bindActions(v,slot,row,width)
+    local rowHeight=v.rowHeight
     local actionList=row.actions or {}
-    local buttonWidth=math.max(1,math.min(118,math.floor((width-24)*0.18)))
+    local buttonWidth=math.max(1,math.min(v.large and 168 or 118,math.floor((width-24)*0.18)))
     local left=width-8
     for i=#slot.buttons,1,-1 do
         local button,action=slot.buttons[i],actionList[i]
@@ -215,7 +246,7 @@ local function bindActions(slot,row,width)
             button.title,button.grayed=action.label,action.enabled==false
             button.touchable=action.enabled~=false
             left=left-buttonWidth
-            fitButton(button,left,5,buttonWidth,rowHeight-10)
+            menuButton(button,left,5,buttonWidth,rowHeight-10,v.large and 23 or 16)
             left=left-5
         else
             button.touchable=false
@@ -223,30 +254,33 @@ local function bindActions(slot,row,width)
         end
     end
     place(slot.backdrop,0,0,width,rowHeight)
+    slot.backdrop.selected=row.selected==true
     local skin=slot.backdrop:GetChild("n109")
     if skin then place(skin,0,0,width,rowHeight) end
     local textWidth=math.max(1,left-17)
     slot.field.text,slot.detail.text=row.label,row.detail or ""
-    local format=slot.field.textFormat
-    format.bold=row.selected==true
-    slot.field.textFormat=format
+    font(slot.field,v.large and 25 or 18,row.selected)
+    font(slot.detail,v.large and 19 or 14)
     local hasDetail=slot.detail.text~=""
-    place(slot.field,10,hasDetail and 2 or 0,textWidth,hasDetail and 22 or rowHeight)
-    place(slot.detail,10,24,textWidth,18)
+    local split=math.floor(rowHeight*0.54)
+    place(slot.field,10,hasDetail and 2 or 0,textWidth,hasDetail and split-2 or rowHeight)
+    place(slot.detail,10,split,textWidth,rowHeight-split-3)
     slot.detail.visible=hasDetail
 end
 
 local function bind(v,slot,row,x,y)
-    local button,width=slot.btn,v.cellWidth
-    if slot.x~=x or slot.y~=y or slot.width~=width then
+    local button,width,rowHeight=slot.btn,v.cellWidth,v.rowHeight
+    if slot.x~=x or slot.y~=y or slot.width~=width or slot.height~=rowHeight then
         place(button,x,y,width,rowHeight)
-        slot.x,slot.y=x,y
+        slot.x,slot.y,slot.height=x,y,rowHeight
     end
     button.visible=true
     if slot.row==row and slot.width==width and slot.generation==v.generation then return end
     slot.row,slot.width,slot.generation=row,width,v.generation
-    if v.page.rowActions then bindActions(slot,row,width);return end
+    if v.page.rowActions then bindActions(v,slot,row,width);return end
     button.title=row.label
+    button.selected=row.selected==true
+    font(slot.field,v.large and 24 or slot.fontSize,row.selected)
     if slot.icon then slot.icon.visible=false end
     local ok,painted=pcall(iconFor,v,slot,row)
     local left=ok and painted and rowHeight+3 or 10
@@ -268,6 +302,7 @@ local function visibleRows(v, y)
     local cols=v.page.grid and math.max(1,math.min(5,math.floor((inner+gap)/174))) or 1
     v.viewportWidth=inner
     v.cellWidth=math.max(1,math.floor((inner-(cols-1)*gap)/cols))
+    local rowHeight=v.rowHeight
     local pitch=rowHeight+gap
     local lines=math.ceil(#v.matches/cols)
     local height=math.max(1,lines*pitch-gap)
@@ -320,8 +355,8 @@ local function filter(v,offset,focusId)
     if offset==nil and focusId~=nil then
         for i,row in ipairs(matches) do
             if row.id==focusId then
-                local pitch=rowHeight+gap
-                offset=math.max(0,(i-1)*pitch-math.floor((v.scroller.viewHeight-rowHeight)/2))
+                local pitch=v.rowHeight+gap
+                offset=math.max(0,(i-1)*pitch-math.floor((v.scroller.viewHeight-v.rowHeight)/2))
                 break
             end
         end
@@ -346,51 +381,60 @@ end
 local function layoutPicker(v,x,y,w,h)
     local page=v.page
     place(v.pane,x,y,w,h)
-    local closeW=page.close and math.min(59,math.floor(w*0.32)) or 0
+    local header=v.large and 37 or 27
+    local input=v.large and 41 or 30
+    local closeW=page.close and math.min(v.large and 90 or 59,math.floor(w*0.35)) or 0
     v.back.visible=page.close~=nil
-    if v.back.visible then fitButton(v.back,w-closeW,0,closeW,27) end
+    if v.back.visible then menuButton(v.back,w-closeW,0,closeW,header,v.large and 22 or 16) end
     v.title.text=page.title
-    place(v.title,4,0,math.max(1,w-closeW-7),27)
-    local top=31
+    font(v.title,v.large and 24 or 17)
+    place(v.title,4,0,math.max(1,w-closeW-7),header)
+    local top=header+4
     local searchable=page.searchable~=false
     v.searchBar.visible=searchable
     if searchable then
-        place(v.searchBar,0,top,w,30)
-        place(v.search,7,0,math.max(1,w-14),30)
-        top=top+34
+        place(v.searchBar,0,top,w,input)
+        place(v.search,7,0,math.max(1,w-14),input)
+        if v.large then font(v.search,23) end
+        top=top+input+4
     end
     local body=math.max(1,h-top)
     place(v.content,0,top,w,body)
-    place(v.empty,0,top,w,math.min(body,rowHeight))
+    place(v.empty,0,top,w,math.min(body,v.rowHeight))
 end
 
 local function layout(v,x,y,w,h)
     local page=v.page
     v.x,v.y,v.w,v.h=x,y,w,h
-    local width=math.min(page.grid and w or page.wide and 1100 or 760,math.max(1,w-20))
-    local height=math.min((page.grid or page.wide) and h or 595,math.max(1,h-22))
+    local large=page.large==true
+    v.large,v.rowHeight=large,large and 62 or 46
+    local width=math.min((large or page.grid) and w or page.wide and 1100 or 760,math.max(1,w-(large and 12 or 20)))
+    local height=math.min((large or page.grid or page.wide) and h or 595,math.max(1,h-(large and 12 or 22)))
     v.win:SetSize(width,height)
     v.pane:SetSize(width,height)
     place(v.frame,0,0,width,height)
-    place(v.title,64,18,math.max(1,width-128),33)
+    place(v.title,64,large and 8 or 18,math.max(1,width-128),large and 45 or 33)
+    font(v.title,large and 32 or v.titleSize)
     if v.xButton then place(v.xButton,width-54,4,45,40) end
     v.win:SetXY(x+math.floor((w-width)/2),y+math.floor((h-height)/2))
-    local left,top=16,math.min(59, math.floor(height/6))
+    local left,top=16,math.min(large and 56 or 59, math.floor(height/6))
     local controls=page.actions or {}
     local hasCommands=#controls>0
-    local toolbarH=math.max(26,math.min(38, math.floor(height/8)))
+    local toolbarH=math.max(26,math.min(large and 49 or 38, math.floor(height/8)))
+    local controlFont=large and 24 or nil
     -- Return/search occupy the first row. Extra actions use their own strip.
-    local backW=math.min(96,math.floor(width/4))
-    place(v.back,left,top,backW,toolbarH)
+    local backW=math.min(large and 125 or 96,math.floor(width/4))
+    menuButton(v.back,left,top,backW,toolbarH,controlFont)
     v.back.visible=page.back~=nil
     local start=page.back and left+backW+6 or left
     v.searchBar.visible,v.clear.visible=page.searchable==true,page.searchable==true
     if page.searchable then
-        local cw=math.min(70,math.floor(width/5))
+        local cw=math.min(large and 96 or 70,math.floor(width/5))
         local bw=math.max(1,width-start-left-cw-6)
         place(v.searchBar,start,top,bw,toolbarH)
         place(v.search,8,0,math.max(1,bw-16),toolbarH)
-        place(v.clear,start+bw+6,top,cw,toolbarH)
+        if large then font(v.search,23) end
+        menuButton(v.clear,start+bw+6,top,cw,toolbarH,controlFont)
     end
     if page.back or page.searchable then top=top+toolbarH+5 end
     if hasCommands then
@@ -409,7 +453,7 @@ local function layout(v,x,y,w,h)
                 v.commands[i]=btn
             end
             btn.title,btn.visible=action.label,true
-            place(btn,left+(i-1)*(cw+gap),top,cw,toolbarH)
+            menuButton(btn,left+(i-1)*(cw+gap),top,cw,toolbarH,controlFont)
         end
         top=top+toolbarH+5
     end
@@ -417,20 +461,24 @@ local function layout(v,x,y,w,h)
     v.note.visible=page.notice~=nil and page.notice~=""
     if v.note.visible then
         v.note.text=page.notice
-        place(v.note,left,top,width-2*left,toolbarH)
-        top=top+toolbarH+3
+        font(v.note,large and 22 or v.noteSize)
+        local noticeHeight=large and math.min(34,toolbarH) or toolbarH
+        place(v.note,left,top,width-2*left,noticeHeight)
+        top=top+noticeHeight+3
     end
     local bottom=math.max(1,height-top-15)
     local body=math.max(1,width-2*left)
     place(v.background,left-4,top-2,body+8,bottom+4)
     if page.picker then
         local gutter=10
-        local pickerW=math.max(1,math.min(302,math.floor(body*0.36)))
+        local fraction=page.picker.fraction or 0.36
+        local pickerW=math.max(1,math.min(large and 560 or 302,math.floor(body*fraction)))
         body=math.max(1,body-pickerW-gutter)
+        v.picker.large,v.picker.rowHeight=large,v.rowHeight
         layoutPicker(v.picker,left+body+gutter,top,pickerW,bottom)
     end
     place(v.content,left,top,body,bottom)
-    place(v.empty,left,top,body,math.min(bottom,rowHeight))
+    place(v.empty,left,top,body,math.min(bottom,v.rowHeight))
 end
 
 local function buildScroller(v)
@@ -498,6 +546,7 @@ local function build(v)
     v.frame=pane:GetChild("frame").asCom
     v.title=v.frame:GetChild("title")
     style(v.title)
+    v.titleSize=v.title.textFormat.size or 24
     v.title.align=gui.AlignType.Center
     v.background=pane:GetChild("n30")
     v.xButton=v.frame:GetChild("n5") or v.frame:GetChild("closeButton")
@@ -530,6 +579,7 @@ local function build(v)
     end)
     v.note=pane:GetChild("n34").asTextField
     style(v.note)
+    v.noteSize=v.note.textFormat.size or 18
 end
 
 function menu:Show(owner,page)

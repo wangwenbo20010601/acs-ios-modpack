@@ -182,7 +182,7 @@ function mod:Eat(item,devour,back)
         for _,n in ipairs(people) do
             local id=num(n.ID)
             if selected[id] then count=count+1 end
-            rows[#rows+1]={label=(selected[id] and "✓  " or "    ")..n:GetName(),id=id}
+            rows[#rows+1]={label=(selected[id] and "✓  " or "    ")..n:GetName(),id=id,selected=selected[id]==true}
         end
         local function submit()
             if currentMap()~=map then return end
@@ -225,7 +225,7 @@ local function selectRows(caption,rows,single,valid,submit,back)
         for _,row in ipairs(rows) do
             local picked=selected[row.id]
             if picked then count=count+1 end
-            display[#display+1]={label=(picked and "✓  " or "    ")..row.label,id=row.id}
+            display[#display+1]={label=(picked and "✓  " or "    ")..row.label,id=row.id,selected=picked==true}
         end
         local actions={{label="确定",run=function()
             if not valid() then return end

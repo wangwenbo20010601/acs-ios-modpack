@@ -298,7 +298,7 @@ function mod:Open(npc)
             searchable=true,searchPrompt="搜索弟子",
             query=query,offset=offset,focusId=focusId,
             notice=note,
-            wide=true,rowActions=true,picker=picker,
+            large=true,rowActions=true,picker=picker,
             back=close,close=close,active=active,
         })
         if not ok then

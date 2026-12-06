@@ -1,6 +1,8 @@
 local create=GameMain:GetMod("ACSModifierCreate")
 local function x() return CS.XiaWorld end
-local function num(v) return type(v)=="number" and v or Lib.ToNumber(v) end
+local function num(v)
+    if v~=nil then return type(v)=="number" and v or Lib.ToNumber(v) end
+end
 local categories={{"gong","功法书"},{"book","指定秘籍"},{"spell","成品符箓"},{"artifact","炼成法宝"},{"relic","已激活的秘宝"}}
 local shell={gong="Item_Sys_Gong",book="Item_Esoterica",spell="Item_Spell",artifact="FightFaBao",relic="FightFaBao"}
 local skip={_Base=true,Gong_LOST=true,Esoterica_SYS_LOST=true,Spell_SYSLOST=true}
@@ -46,7 +48,8 @@ function create:List(kind)
     return rows
 end
 local function clearTile(map,key)
-    return map and x().World.Instance.map==map and key and key>0 and map:KeyVaild(key)
+    local current=x().World.Instance
+    return map and current and current.map==map and key and key>0 and key%1==0 and map:KeyVaild(key)
         and not map:IsInDark(key,true) and not map.Things:GetItemAtGrid(key) and map:GirdCanDrop(key,1,nil,false,nil)
 end
 local function readOptions(kind,value)
@@ -149,24 +152,48 @@ function create:Place(map,key,kind,id,value)
     end
     return t
 end
-local function active(s) return s.active() and x().World.Instance.map==s.map end
+local function active(s)
+    local current=x().World.Instance
+    return current and current.map==s.map and s.active()
+end
+local function ownsPicker(task)
+    return task.native and task.logic.pLogicMode==task.native and task.mode.tbInfo==task.request
+end
+local function clearPending()
+    local task=create.pending
+    create.pending=nil
+    if task and ownsPicker(task) then
+        pcall(function()
+            local engine=x()
+            engine.UILogicMgr.Instance:ChangeMode(engine.g_emUILogicMode.Select,nil,false)
+        end)
+    end
+end
+local function startPicker(task)
+    local logic=GameMain:GetMod("_LogicMode",true)
+    local mode=logic and logic:GetMode("TableCtrl")
+    if not mode or logic.pLogicMode then return false end
+    task.logic,task.mode=logic,mode
+    local function available(map,key)
+        return create.pending==task and ownsPicker(task) and not task.key and active(task.session)
+            and map==task.session.map and clearTile(map,key)
+    end
+    task.request={Self=task,KC="Walkable|InLight",HeadMsg="点一格可见空地放置「"..task.label.."」，点返回取消",
+        Check=function(_,map,k) return available(map,num(k)) end,
+        Apply=function(_,map,k)
+            local key=num(k)
+            if available(map,key) then task.key=key end
+        end}
+    local ok,why=pcall(world.EnterUILuaMode,world,"TableCtrl",task.request)
+    task.native=logic.pLogicMode
+    if not ok then print("[ACSModifierCreate] "..tostring(why)) end
+    return ok and ownsPicker(task)
+end
 local function browse(s,kind,title,notice,query,page)
     s.browse(title..(notice and ("\n"..notice) or ""),create:List(kind),function(row,q,p)
         local function place(value)
-            local task={session=s}
-            create.pending=task
-            task.request={Self=task,KC="Walkable|InLight",HeadMsg="点一格可见空地放置「"..row.label.."」，点返回取消",
-                Check=function(_,map,k) return active(s) and clearTile(map,num(k)) end,
-                Apply=function(_,map,k)
-                    if create.pending~=task or task.done or not active(s) or map~=s.map then return end
-                    task.done=true
-                    local ok,result=pcall(create.Place,create,map,k,kind,row.id,value)
-                    task.note=ok and ("已放置「"..row.label.."」") or tostring(result):gsub("^.-:%d+:%s*","")
-                end}
-            task.resume=function() if active(s) then browse(s,kind,title,task.note,q,p) end end
-            local ok,err=pcall(world.EnterUILuaMode,world,"TableCtrl",task.request)
-            if not ok then create.pending=nil;error(err) end
-            task.mode=GameMain:GetMod("_LogicMode"):GetMode("TableCtrl")
+            create.pending={session=s,kind=kind,id=row.id,label=row.label,value=value,
+                resume=function(note) if active(s) then browse(s,kind,title,note,q,p) end end}
         end
         if kind=="artifact" or kind=="relic" then
             s.input(row.label.." · 成品品阶（1～12）",9,function(raw) place(readOptions(kind,raw)) end)
@@ -178,15 +205,33 @@ end
 function create:OnRender()
     local task=self.pending
     if not task then return end
-    if not active(task.session) then self.pending=nil;return end
-    if task.mode and task.mode.tbInfo==task.request then return end
+    if not active(task.session) then clearPending();return end
+    if not task.native then
+        -- The selection click and the native number prompt finish dismissing
+        -- through FairyGUI. Enter the map picker after those windows leave.
+        local root=CS.FairyGUI.GRoot.inst
+        if root.hasModalWindow or root.hasAnyPopup then return end
+        if not startPicker(task) then
+            clearPending()
+            task.resume("未能打开地图选格，请结束其他选点操作后重试。")
+        end
+        return
+    end
+    if ownsPicker(task) then return end
     self.pending=nil
-    if task.mode and task.mode.tbInfo then return end
-    task.resume()
+    -- TableCtrl can retain tbInfo after returning to Select. pLogicMode
+    -- tracks the live native mode and is cleared by the game's LeaveMode.
+    if task.logic.pLogicMode then return end
+    local note
+    if task.key then
+        local ok,result=pcall(self.Place,self,task.session.map,task.key,task.kind,task.id,task.value)
+        note=ok and "已放置「"..task.label.."」" or tostring(result):gsub("^.-:%d+:%s*","")
+    end
+    task.resume(note)
 end
-function create:OnLeave() self.pending=nil end
+function create:OnLeave() clearPending() end
 function create:Open(anchor)
-    self.pending=nil
+    clearPending()
     local s=GameMain:GetMod("ACSModifierTouch"):Session(anchor)
     s.anchor=anchor
     local rows={}

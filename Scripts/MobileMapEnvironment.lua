@@ -510,8 +510,20 @@ end
 function env:SpringImp()
     local helper=GameMain:GetMod("ACSSpringImp",true)
     if not helper then return end
-    local ok,reason=helper:Trigger()
-    if reason then message(reason,"春节小妖") end
+    local map=homeMap()
+    if not map then message("请在门派地图上迎接春节小妖。","春节小妖");return end
+    local automated=helper:IsAutomatic()
+    local used=false
+    world:ShowSelectBox("春节小妖",{"立即迎接",automated and "关闭自动刷新" or "开启自动刷新"},1,1,function(indices)
+        if used or homeMap()~=map or not indices or number(indices.Count)~=1 then return end
+        used=true
+        if number(indices[0])==0 then
+            local _,reason=helper:Trigger()
+            if reason then message(reason,"春节小妖") end
+        elseif number(indices[0])==1 then
+            helper:SetAutomatic(not automated)
+        end
+    end)
 end
 local actions={
     {id="ACSRoomThermostat",label="房间温控",method="RoomPicker"},
