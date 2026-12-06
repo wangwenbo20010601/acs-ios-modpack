@@ -1,6 +1,6 @@
 local harvest = GameMain:GetMod("ACSFieldHarvest")
 local title = "一键收获"
-local active, busy, nextUpdate, button, destinationButton, wallsButton, host, shown
+local active, busy, nextUpdate, button, destinationButton, gateButton, wallsButton, host, shown
 local uncertain = {}
 
 local function number(v) return type(v)=="number" and v or Lib.ToNumber(v) end
@@ -232,7 +232,7 @@ local function deliver(map,route,drop)
     return finish()
 end
 
-local function collect(area,map,route)
+local function collect(area,map,route,gate)
     local npc,efficiency=worker(map)
     if not npc then return "当前地图没有可用于结算收成的本门弟子。" end
     local driver=CS.XiaWorld.GameEventMgr.Instance:GetCurDriver()
@@ -255,7 +255,8 @@ local function collect(area,map,route)
                 uncertain[id]=nil
             elseif plant.def.Harvest and plant.def.Harvest.HarvestItems
                 and plant.def.Harvest:CheckHarvestTag(CS.XiaWorld.g_emHarvestTag.Harvest)
-                and number(plant:GetHarvestValue())>0 then
+                and number(plant:GetHarvestValue())>0
+                and (not gate or not gate.CanHarvestPlant or gate:CanHarvestPlant(map,area,plant)) then
                 local order=plant:CheckCommandSingle("Harvest",false)
                 if uncertain[id] then
                     failed=failed+1
@@ -275,6 +276,7 @@ local function collect(area,map,route)
                     else
                         uncertain[id]=nil
                         done=done+1
+                        if gate and gate.RecordHarvest then gate:RecordHarvest(plant) end
                         local drops=route and capturedDrops(map,snapshot,ok and result)
                         if order and plant.IsValid and plant:CheckCommandSingle("Harvest",false)==order then
                             plant:RemoveCommand("Harvest")
@@ -309,9 +311,14 @@ function harvest:Run(map,area)
     if busy or not map or map~=mapNow() or not field(area,map) then return end
     busy=true
     local ok,msg=pcall(function()
+        local gate=GameMain:GetMod("ACSFieldHarvestGate",true)
+        if gate and gate.CanHarvest then
+            local ready,why=gate:CanHarvest(map,area)
+            if not ready then return why or "等整块田成熟后再收获。" end
+        end
         local route,reason=destinationRoute(map)
         if reason then return reason end
-        return collect(area,map,route)
+        return collect(area,map,route,gate)
     end)
     busy=false
     if not ok then
@@ -326,8 +333,9 @@ function harvest:OnEnter() active=true; nextUpdate=nil end
 local function disposeButtons()
     if button and not button.isDisposed then button:Dispose() end
     if destinationButton and not destinationButton.isDisposed then destinationButton:Dispose() end
+    if gateButton and not gateButton.isDisposed then gateButton:Dispose() end
     if wallsButton and not wallsButton.isDisposed then wallsButton:Dispose() end
-    button,destinationButton,wallsButton,host=nil,nil,nil,nil
+    button,destinationButton,gateButton,wallsButton,host=nil,nil,nil,nil,nil
 end
 function harvest:OnLeave()
     active,busy,shown,uncertain=false,false,nil,{}
@@ -367,6 +375,7 @@ local function update()
     if not ui or not shown then
         if button and not button.isDisposed then button.visible=false end
         if destinationButton and not destinationButton.isDisposed then destinationButton.visible=false end
+        if gateButton and not gateButton.isDisposed then gateButton.visible=false end
         if wallsButton and not wallsButton.isDisposed then wallsButton.visible=false end
         return
     end
@@ -386,6 +395,15 @@ local function update()
             destinationButton=addButton(ui,"ACSFieldHarvestDestination","收获去向",function() destination:Open() end)
         end
         place(ui,destinationButton,42)
+    end
+    local gate=GameMain:GetMod("ACSFieldHarvestGate",true)
+    if gate and gate.Toggle then
+        if not gateButton or gateButton.isDisposed then
+            gateButton=addButton(ui,"ACSFieldHarvestGate","等全熟收获",function() gate:Toggle() end)
+        end
+        local caption=gate:IsEnabled() and "等全熟收获 · 开" or "等全熟收获 · 关"
+        if gateButton.title~=caption then gateButton.title=caption end
+        place(ui,gateButton,45)
     end
     local wallMenu=GameMain:GetMod("ACSFieldWallMenu",true)
     if wallMenu and wallMenu.CanOpen and wallMenu:CanOpen(shown) then

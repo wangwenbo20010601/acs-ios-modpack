@@ -514,7 +514,7 @@ function env:SpringImp()
     if not map then message("请在门派地图上迎接春节小妖。","春节小妖");return end
     local automated=helper:IsAutomatic()
     local used=false
-    world:ShowSelectBox("春节小妖",{"立即迎接",automated and "关闭自动刷新" or "开启自动刷新"},1,1,function(indices)
+    world:ShowSelectBox("春节小妖",{"立即迎接",automated and "暂停自然出现" or "恢复自然出现"},1,1,function(indices)
         if used or homeMap()~=map or not indices or number(indices.Count)~=1 then return end
         used=true
         if number(indices[0])==0 then
