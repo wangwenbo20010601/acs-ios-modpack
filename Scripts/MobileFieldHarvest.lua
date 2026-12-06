@@ -1,6 +1,6 @@
 local harvest = GameMain:GetMod("ACSFieldHarvest")
 local title = "一键收获"
-local active, busy, nextUpdate, button, wallsButton, host, shown
+local active, busy, nextUpdate, button, destinationButton, wallsButton, host, shown
 local uncertain = {}
 
 local function number(v) return type(v)=="number" and v or Lib.ToNumber(v) end
@@ -66,7 +66,173 @@ local function canHarvestHere(map,key,itemType)
     return found
 end
 
-local function collect(area,map)
+local function destinationRoute(map)
+    local config=GameMain:GetMod("ACSFieldHarvestDestination",true)
+    local spec=config and config.Get and config:Get(map)
+    if not spec then return end
+    local target,reason=config:Resolve(map,spec)
+    if not target then return nil,reason end
+    local movement=GameMain:GetMod("TouchStackMove",true)
+    if not movement or not movement.HarvestCapacity or not movement.DepositHarvest then
+        return nil,"当前无法使用收成直送。请重新加载模组，或先恢复就近落地。"
+    end
+    local route={movement=movement,keys={}}
+    if spec.kind=="storage" then
+        route.storage=target
+        local cells=target.m_lisGrids
+        local ordered,seen={},{}
+        for i=0,number(cells.Count)-1 do
+            local key=number(cells[i])
+            if not seen[key] then
+                seen[key]=true
+                local xy=GridMgr:Key2P(key)
+                ordered[#ordered+1]={key=key,x=number(xy[0]),y=number(xy[1])}
+            end
+        end
+        table.sort(ordered,function(a,b)
+            if a.x~=b.x then return a.x<b.x end
+            return a.y>b.y
+        end)
+        for _,cell in ipairs(ordered) do route.keys[#route.keys+1]=cell.key end
+        route.name=target.Name and target.Name~="" and "仓库「"..target.Name.."」" or "指定仓库"
+    else
+        route.point=target
+        route.name="指定位置"
+        route.keys[1]=target
+        local seen={[target]=true}
+        GridMgr:DoAroundKeyLua(target,4,function(_,candidate)
+            local key=number(candidate)
+            if key>0 and not seen[key] and not map:IsInDark(key,true) and map:CheckGridWalkAble(key,false)
+                and not map.Things:GetThingAtGrid(key,CS.XiaWorld.g_emThingType.Plant) then
+                seen[key]=true
+                route.keys[#route.keys+1]=key
+            end
+            return true
+        end)
+    end
+    return route
+end
+
+local function itemOnMap(item,map)
+    return item and item.IsValid and item.AtG and item.map==map
+        and item.ThingType==CS.XiaWorld.g_emThingType.Item and item.def
+end
+
+local function visitNamed(map,manager,names,visit)
+    local typed=type(manager.GetThingList)=="function"
+    for name in pairs(names) do
+        local list=typed and manager:GetThingList(CS.XiaWorld.g_emThingType.Item,name)
+            or (not typed and map.Things:GetNameItemList(name))
+        if list then
+            for i=0,number(list.Count)-1 do
+                local item=list[i]
+                if not typed then item=manager:FindThingByID(number(item)) end
+                if itemOnMap(item,map) and item.def.Name==name then visit(item) end
+            end
+        end
+    end
+end
+
+local function capture(map,plant)
+    local manager=CS.XiaWorld.ThingMgr.Instance
+    local data=plant.def.Harvest
+    local names,before={},{}
+    local function namesFrom(list)
+        if not list or not list.Count then return end
+        for i=0,number(list.Count)-1 do
+            local entry=list[i]
+            local name=entry and entry.ThingDef
+            if type(name)=="string" and name~="" then names[name]=true end
+        end
+    end
+    namesFrom(data.HarvestItems)
+    namesFrom(data.HighHarvestItems)
+    visitNamed(map,manager,names,function(item) before[number(item.ID)]=number(item.Count) end)
+    local mid=manager.mid
+    return {names=names,before=before,firstId=mid and number(mid),manager=manager,key=number(plant.Key)}
+end
+
+local function capturedDrops(map,snapshot,returned)
+    local result,seen={},{}
+    local function add(item)
+        if not itemOnMap(item,map) then return end
+        local id=number(item.ID)
+        if seen[id] then return end
+        local before=snapshot.before[id]
+        if not before and (snapshot.names[item.def.Name] or (snapshot.firstId and id>=snapshot.firstId)) then
+            before=0
+        end
+        if before then
+            local amount=number(item.Count)-before
+            if amount>0 then
+                seen[id]=true
+                result[#result+1]={item=item,count=amount,new=before==0}
+            end
+        end
+    end
+    if returned then for i=0,number(returned.Count)-1 do add(returned[i]) end end
+    -- Native returns the regular list. Some versions also emit a separate
+    -- high-quality drop list without returning it. Track only declared
+    -- harvest definitions and positive count changes in the native radius.
+    local origin=GridMgr:Key2P(snapshot.key)
+    local x,y=number(origin[0]),number(origin[1])
+    visitNamed(map,snapshot.manager,snapshot.names,function(item)
+        local id=number(item.ID)
+        if not seen[id] and number(item.Count)>(snapshot.before[id] or 0) then
+            local point=GridMgr:Key2P(number(item.Key))
+            if math.abs(number(point[0])-x)<=50 and math.abs(number(point[1])-y)<=50 then add(item) end
+        end
+    end)
+    table.sort(result,function(a,b) return number(a.item.ID)<number(b.item.ID) end)
+    return result
+end
+
+local function clearUnclaimedCarry(item)
+    local command=item:CheckCommandSingle("Carry",false)
+    if command and not command.IsLocked and not command.OnlyWorkOn and command.HaveLocked~=true then
+        item:RemoveCommand("Carry",false)
+    end
+end
+
+local function deliver(map,route,drop)
+    local item,remaining=drop.item,drop.count
+    local inStorage=route.storage and item.SpaceThing and item.SpaceThing.ParentArea==route.storage
+    if (route.point and number(item.Key)==route.point) or (inStorage and not drop.new) then
+        if drop.new then clearUnclaimedCarry(item) end
+        return remaining
+    end
+    local empty={}
+    local problem
+    local function send(key)
+        local moved,why=route.movement:DepositHarvest(map,item,key,route.storage,remaining)
+        remaining=remaining-moved
+        problem=why
+        return not why
+    end
+    local function finish()
+        if remaining>0 and drop.new and itemOnMap(item,map) then clearUnclaimedCarry(item) end
+        return inStorage and drop.count or drop.count-remaining,problem
+    end
+    if route.point and route.movement:HarvestCapacity(map,item,route.point)>0 then
+        if not send(route.point) or remaining<=0 then return finish() end
+    end
+    for _,key in ipairs(route.keys) do
+        if key~=route.point then
+            local room,occupied=route.movement:HarvestCapacity(map,item,key,route.storage)
+            if room>0 then
+                if occupied then
+                    if not send(key) or remaining<=0 then return finish() end
+                elseif not inStorage then empty[#empty+1]=key end
+            end
+        end
+    end
+    for _,key in ipairs(empty) do
+        if not send(key) or remaining<=0 then break end
+    end
+    return finish()
+end
+
+local function collect(area,map,route)
     local npc,efficiency=worker(map)
     if not npc then return "当前地图没有可用于结算收成的本门弟子。" end
     local driver=CS.XiaWorld.GameEventMgr.Instance:GetCurDriver()
@@ -78,6 +244,7 @@ local function collect(area,map)
         if not seen[key] then keys[#keys+1]=key; seen[key]=true end
     end
     local done,blocked,working,failed=0,0,0,0
+    local sent,left,deliveryErrors=0,0,0
     for _,key in ipairs(keys) do
         local space=map.Things:GetThingAtGrid(key,types.Space)
         local plant=space and space.ParentArea==area and space.CurThing
@@ -97,18 +264,30 @@ local function collect(area,map)
                 elseif not canHarvestHere(map,key,types.Item) then
                     blocked=blocked+1
                 else
+                    local snapshot=route and capture(map,plant)
                     -- DoHarvest itself rolls and places all drops, then consumes or resets the plant.
                     -- Keep this ID if native work throws after dropping but before resetting maturity.
                     uncertain[id]=true
-                    local ok,err=pcall(function() plant:DoHarvest(npc,true,factor) end)
+                    local ok,result=pcall(plant.DoHarvest,plant,npc,true,factor)
                     if plant.IsValid and plant.IsRiped then
                         failed=failed+1
-                        if not ok then print("[ACSFieldHarvest] "..tostring(err)) end
+                        if not ok then print("[ACSFieldHarvest] "..tostring(result)) end
                     else
                         uncertain[id]=nil
                         done=done+1
+                        local drops=route and capturedDrops(map,snapshot,ok and result)
                         if order and plant.IsValid and plant:CheckCommandSingle("Harvest",false)==order then
                             plant:RemoveCommand("Harvest")
+                        end
+                        if drops then
+                            for _,drop in ipairs(drops) do
+                                local delivered,amount,why=pcall(deliver,map,route,drop)
+                                if delivered then sent,left=sent+amount,left+drop.count-amount end
+                                if not delivered or why then
+                                    deliveryErrors=deliveryErrors+1
+                                    print("[ACSFieldHarvest] "..tostring(delivered and why or amount))
+                                end
+                            end
                         end
                     end
                 end
@@ -119,12 +298,21 @@ local function collect(area,map)
     if blocked>0 then msg=msg.." "..blocked.." 株附近无可用空格，腾出地面后可重试。" end
     if working>0 then msg=msg.." "..working.." 株已有弟子收获。" end
     if failed>0 then msg=msg.." "..failed.." 株的原生收获状态未能确认，本次已跳过。" end
+    if route then
+        msg=msg.." 已直接送往"..route.name.." "..sent.." 个。"
+        if left>0 then msg=msg.." "..left.." 个放不下或仓库不接收，保留在收获处。" end
+        if deliveryErrors>0 then msg=msg.." "..deliveryErrors.." 堆的送达状态未能确认，请核对。" end
+    end
     return msg
 end
 function harvest:Run(map,area)
     if busy or not map or map~=mapNow() or not field(area,map) then return end
     busy=true
-    local ok,msg=pcall(collect,area,map)
+    local ok,msg=pcall(function()
+        local route,reason=destinationRoute(map)
+        if reason then return reason end
+        return collect(area,map,route)
+    end)
     busy=false
     if not ok then
         print("[ACSFieldHarvest] "..tostring(msg))
@@ -137,8 +325,9 @@ function harvest:OnLoad(data) uncertain=(data and data.uncertain) or {} end
 function harvest:OnEnter() active=true; nextUpdate=nil end
 local function disposeButtons()
     if button and not button.isDisposed then button:Dispose() end
+    if destinationButton and not destinationButton.isDisposed then destinationButton:Dispose() end
     if wallsButton and not wallsButton.isDisposed then wallsButton:Dispose() end
-    button,wallsButton,host=nil,nil,nil
+    button,destinationButton,wallsButton,host=nil,nil,nil,nil
 end
 function harvest:OnLeave()
     active,busy,shown,uncertain=false,false,nil,{}
@@ -177,6 +366,7 @@ local function update()
     local ui=game and game.UIInfo
     if not ui or not shown then
         if button and not button.isDisposed then button.visible=false end
+        if destinationButton and not destinationButton.isDisposed then destinationButton.visible=false end
         if wallsButton and not wallsButton.isDisposed then wallsButton.visible=false end
         return
     end
@@ -190,6 +380,13 @@ local function update()
         end)
     end
     place(ui,button,41)
+    local destination=GameMain:GetMod("ACSFieldHarvestDestination",true)
+    if destination and destination.Open then
+        if not destinationButton or destinationButton.isDisposed then
+            destinationButton=addButton(ui,"ACSFieldHarvestDestination","收获去向",function() destination:Open() end)
+        end
+        place(ui,destinationButton,42)
+    end
     local wallMenu=GameMain:GetMod("ACSFieldWallMenu",true)
     if wallMenu and wallMenu.CanOpen and wallMenu:CanOpen(shown) then
         if not wallsButton or wallsButton.isDisposed then

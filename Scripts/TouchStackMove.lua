@@ -349,7 +349,7 @@ local function credit(target, piece, count, manager, keepHigher)
     assert(not piece.IsValid or manager:FindThingByID(numberField(piece, "ID")) ~= piece, "来源物品仍存在")
 end
 
-local function transfer(map, source, count, key, target, space)
+local function transfer(map, source, count, key, target, space, harvest)
     -- Resolve required bridge methods before picking up or splitting the donor.
     local origin = numberField(source, "Key")
     local before = target and numberField(target, "Count")
@@ -408,13 +408,20 @@ local function transfer(map, source, count, key, target, space)
             assert(itemAt(map, key) == target and available(target, map) and compatible(piece, target)
                 and numberField(target, "Count") == before, "目标堆已变动")
             credit(target, piece, count, manager, true)
+        elseif harvest and not space then
+            -- The no-carry branch of DropItem calls SetPostion with these flags
+            -- after a nearby-tile search. Harvest delivery owns one exact cell.
+            assert(not itemAt(map, key) and not storageSpace(spaceAt(map, key))
+                and map:GirdCanDrop(key, count, piece.def, false, nil), "目标格已经变化")
+            local placed, cause = pcall(piece.SetPostion, piece, key, false, true, true, true)
+            assert(onGround(piece, map) and numberField(piece, "Key") == key, placed and "未能放到指定格" or cause)
         else
             place(piece, map, key, space)
         end
     end)
     if ok then
         if target then finishLingMerge(map, auras, origin, key) end
-        return true
+        return true, piece
     end
     -- A native callback can report an error after it has already consumed a piece.
     -- Never replay a transfer or restore an item whose units are now in the target.
@@ -434,12 +441,12 @@ local function transfer(map, source, count, key, target, space)
     if target and numberField(target, "Count") ~= before then
         return false, "目标数量发生部分变化，请核对两堆数量"
     end
-    if (target or expiry ~= nil) and piece and piece ~= source and piece.IsValid and not piece.AtG
+    if (target or expiry ~= nil or harvest) and piece and piece ~= source and piece.IsValid and not piece.AtG
         and numberField(piece, "Count") == count and numberField(source, "Count") == sourceCount - count
         and groundItem(source, map) and numberField(source, "Key") == origin then
         -- Put the fragment back into its original stack (including its ling).
         -- Native combine keeps that stack's original expiration and condition.
-        if target then
+        if target or harvest then
             pcall(credit, source, piece, count, manager)
         else
             pcall(map.DropItem, map, piece, origin, false, false, false, false, 0, false, true, nil)
@@ -496,13 +503,58 @@ local function stackRoom(item)
     return room
 end
 
+local function keepFreshness(target)
+    return perishable(target) and target.def.Name ~= "Item_Shit"
+        and (meals[target.def.Name] or target.def.Item.Food ~= nil)
+end
+
+local function mergePortion(map, item, count, target, key, aging, keepFresh)
+    local before = numberField(target, "Count")
+    -- RotStartDay is time remaining before decay. A higher value
+    -- means longer preservation. Compare durability as a proportion
+    -- when the recipes have different native maximum values.
+    local oldExpiry, oldHp
+    if aging then
+        local expiry = numberField(item, "RotStartDay")
+        local targetExpiry = numberField(target, "RotStartDay")
+        if (keepFresh and expiry > targetExpiry) or (not keepFresh and expiry < targetExpiry) then
+            oldExpiry = target.RotStartDay
+            if not pcall(copyNumber, target, "RotStartDay", item.RotStartDay) then
+                return false, "无法写入保鲜时间，相应物品留在原处。"
+            end
+        end
+        local hp = item.Hp
+        if meals[target.def.Name] and numberField(item, "MaxHp") ~= numberField(target, "MaxHp") then
+            hp = numberField(target, "MaxHp") * numberField(item, "Hp") / numberField(item, "MaxHp")
+        end
+        local condition = numberValue(hp, "Hp")
+        local targetCondition = numberField(target, "Hp")
+        if (keepFresh and condition > targetCondition) or (not keepFresh and condition < targetCondition) then
+            oldHp = target.Hp
+            if not pcall(copyNumber, target, "Hp", hp) then
+                if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
+                return false, "无法保留物品的腐朽程度，本次转移已停止。"
+            end
+        end
+    end
+    local called, done, err = pcall(transfer, map, item, count, key, target)
+    if not called or not done then
+        if not called then err = done end
+        if numberField(target, "Count") == before then
+            if oldHp then copyNumber(target, "Hp", oldHp) end
+            if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
+        end
+        return false, err
+    end
+    return true
+end
+
 local function merge(target, map, selectedIds, job)
     local snapshot = selectedIds or matchingIds(map, target.def.Name)
     local moved, stacks = 0, 0
     local aging = perishable(target)
     local dung = target.def.Name == "Item_Shit"
-    local keepFresh = aging and not dung
-        and (meals[target.def.Name] or target.def.Item.Food ~= nil)
+    local keepFresh = keepFreshness(target)
     local key = numberField(target, "Key")
     if map.Things:GetThingAtGrid(key, CS.XiaWorld.g_emThingType.Building) then
         return "请选未放在建筑上的目标物品堆。"
@@ -520,41 +572,8 @@ local function merge(target, map, selectedIds, job)
             and not map.Things:GetThingAtGrid(numberField(item, "Key"), CS.XiaWorld.g_emThingType.Building) then
             local count = math.min(room, numberField(item, "Count"))
             if count == numberField(item, "Count") or canDivide(item) then
-                local before = numberField(target, "Count")
-                -- RotStartDay is time remaining before decay. A higher value
-                -- means longer preservation. Compare durability as a proportion
-                -- when the recipes have different native maximum values.
-                local oldExpiry, oldHp
-                if aging then
-                    local expiry = numberField(item, "RotStartDay")
-                    local targetExpiry = numberField(target, "RotStartDay")
-                    if (keepFresh and expiry > targetExpiry) or (not keepFresh and expiry < targetExpiry) then
-                        oldExpiry = target.RotStartDay
-                        if not pcall(copyNumber, target, "RotStartDay", item.RotStartDay) then
-                            return "已合入 "..moved.." 个。无法写入保鲜时间，相应物品留在原处。"
-                        end
-                    end
-                    local hp = item.Hp
-                    if meals[target.def.Name] and numberField(item, "MaxHp") ~= numberField(target, "MaxHp") then
-                        hp = numberField(target, "MaxHp") * numberField(item, "Hp") / numberField(item, "MaxHp")
-                    end
-                    local condition = numberValue(hp, "Hp")
-                    local targetCondition = numberField(target, "Hp")
-                    if (keepFresh and condition > targetCondition) or (not keepFresh and condition < targetCondition) then
-                        oldHp = target.Hp
-                        if not pcall(copyNumber, target, "Hp", hp) then
-                            if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
-                            return "已合入 "..moved.." 个。无法保留物品的腐朽程度，本次转移已停止。"
-                        end
-                    end
-                end
-                local called, done, err = pcall(transfer, map, item, count, key, target)
-                if not called or not done then
-                    if not called then err = done end
-                    if numberField(target, "Count") == before then
-                        if oldHp then copyNumber(target, "Hp", oldHp) end
-                        if oldExpiry then copyNumber(target, "RotStartDay", oldExpiry) end
-                    end
+                local done, err = mergePortion(map, item, count, target, key, aging, keepFresh)
+                if not done then
                     if job then error(failure("转移下一堆", err), 0) end
                     return "已合并 "..moved.." 个。"..failure("转移下一堆", err)
                 end
@@ -717,6 +736,112 @@ local function destination(action, map, key)
     return true, nil, space, occupant
 end
 
+local function syncReceivedSpace(space, item)
+    local total, owner = numberField(item, "Count"), numberField(item, "ID")
+    if numberValue(space.Lock:GetOwerCout(owner), "仓格预约数量") ~= total then
+        space:UpdateLock()
+        assert(numberValue(space.Lock:GetOwerCout(owner), "仓格预约数量") == total, "仓位未同步物品数量")
+    end
+    if numberField(space.Lock, "FreeCount") == 0 then space.ParentArea:SpaceFull(space) end
+end
+
+local function claimedHaul(item)
+    local order = type(item.CheckCommandSingle) == "function" and item:CheckCommandSingle("Carry", false)
+    return order and (order.HaveLocked or order.IsLocked or order.OnlyWorkOn)
+end
+
+-- Probe a single cell. The caller supplies the source observed during harvest
+-- and a particular warehouse (or nil for loose ground); no map-wide item search.
+local function harvestCell(map, source, key, area)
+    key = numberValue(key, "收获目标格")
+    if not map or CS.XiaWorld.World.Instance.map ~= map or not available(source, map) or claimedHaul(source)
+        or not validKey(map, key) or key == numberField(source, "Key") or map:IsInDark(key, true)
+        or map.Things:GetThingAtGrid(key, CS.XiaWorld.g_emThingType.Building) then return 0 end
+    assert(CS.XiaWorld.g_emThingType.Space, "此版本无法识别仓位")
+    local space, target = spaceAt(map, key), itemAt(map, key)
+    local room = numberField(source.def, "MaxStack")
+    if target then
+        if target.def.Name ~= source.def.Name or not available(target, map) or claimedHaul(target) or not stackable(target)
+            or not compatible(source, target) then return 0, target end
+        room = stackRoom(target)
+    end
+    if area then
+        if not storageSpace(space) or space.ParentArea ~= area or not space.IsValid
+            or space.CurThing ~= target or not space.Lock or not area:CheckItemVaild(source) then return 0, target end
+        local reserved = numberField(space.Lock, "LockCount")
+        if target then
+            if (space.LockThingDef and space.LockThingDef ~= source.def) or target.SpaceThing ~= space
+                or numberValue(space.Lock:GetOwerCout(numberField(target,"ID")), "仓位所有者数量")
+                ~= numberField(target, "Count") then return 0, target end
+        elseif reserved > 0 or space.LockThingDef then
+            return 0, target
+        end
+        room = math.min(room, numberField(space.Lock,"FreeCount"),
+            numberField(space.def,"MaxStack") - (target and numberField(target, "Count") or 0))
+    elseif storageSpace(space) or (target and storageSpace(target.SpaceThing)) then
+        return 0, target
+    end
+    local total = numberField(source, "Count")
+    local units = math.min(total, room)
+    if units < 1 or (units < total and (not stackable(source) or not canDivide(source))) then return 0, target end
+    if not area and not target and not map:GirdCanDrop(key, units, source.def, false, nil) then return 0 end
+    return units, target, area and space or nil
+end
+
+function mod:HarvestCapacity(map, source, key, storageArea)
+    local ok, room, target = pcall(harvestCell, map, source, key, storageArea)
+    if not ok then return 0, false end
+    return room, target ~= nil
+end
+
+local function depositHarvest(map, source, key, area, maxUnits)
+    key = numberValue(key, "收获目标格")
+    local units, target, space = harvestCell(map, source, key, area)
+    if maxUnits ~= nil then units = math.min(units, math.floor(numberValue(maxUnits, "收获数量"))) end
+    if units <= 0 then return 0, "目标格不可用或没有容量。" end
+    local original, origin = numberField(source, "Count"), numberField(source, "Key")
+    if units < original and (not stackable(source) or not canDivide(source)) then
+        return 0, "当前物品状态不允许只拆出收获数量。"
+    end
+    local done, result
+    local before = target and numberField(target, "Count") or 0
+    if target then
+        done, result = mergePortion(map, source, units, target, key, perishable(target), keepFreshness(target))
+    else
+        done, result = transfer(map, source, units, key, nil, space, true)
+    end
+    local received = itemAt(map, key)
+    if not received or received ~= (target or result) or numberField(received, "Count") ~= before + units then
+        return 0, done and "未确认指定格的收获数量。" or result
+    end
+    if not done then return units, result end
+    if units < original and (not onGround(source,map) or numberField(source, "Key") ~= origin
+        or numberField(source, "Count") ~= original-units) then
+        return units, "收获已送达，来源余量有变化。"
+    end
+    if target and space then
+        local synced, why = pcall(syncReceivedSpace, space, target)
+        if not synced then return units, failure("登记已送达的仓储数量", why) end
+    elseif not target and type(received.CheckCommandSingle) == "function" then
+        -- A new harvest pile may carry the unclaimed hauling order created by
+        -- native harvesting. Leave a prior destination pile's orders alone.
+        local cleaned, why = pcall(function()
+            local order = received:CheckCommandSingle("Carry", false)
+            if order and order.HaveLocked == false and not order.IsLocked and not order.OnlyWorkOn then
+                received:RemoveCommand("Carry", false)
+            end
+        end)
+        if not cleaned then return units, failure("清理已送达物品的搬运指令", why) end
+    end
+    return units
+end
+
+function mod:DepositHarvest(map, source, key, storageArea, maxUnits)
+    local ok, units, why = pcall(depositHarvest, map, source, key, storageArea, maxUnits)
+    if ok then return units, why end
+    return 0, failure("转移收获物", units)
+end
+
 local function moveIntoOccupiedSpace(item, map, space, target)
     local id = numberField(item, "ID")
     local total = numberField(target, "Count") + numberField(item, "Count")
@@ -725,12 +850,7 @@ local function moveIntoOccupiedSpace(item, map, space, target)
     -- keeps the existing warehouse ownership and quantity reservations.
     local message = merge(target, map, {id})
     if numberField(target, "Count") == total and not onGround(item, map) then
-        local owner = numberField(target, "ID")
-        if numberValue(space.Lock:GetOwerCout(owner), "仓格预约数量") ~= total then
-            space:UpdateLock()
-            assert(numberValue(space.Lock:GetOwerCout(owner), "仓格预约数量") == total, "仓位未同步物品数量")
-        end
-        if numberField(space.Lock, "FreeCount") == 0 then space.ParentArea:SpaceFull(space) end
+        syncReceivedSpace(space, target)
     end
     return message
 end
