@@ -1,13 +1,13 @@
 local haul = GameMain:GetMod("ACSCorpseHaul")
 local categories = {"unconscious","dying","corpse"}
 local areaTypes = {"Storage","Plant","DisciplePlant"}
-local routes, orders, filter, autoSlaughter
+local routes, orders, delivered, filter, autoSlaughter
 local interval = 0
 
 local function fresh()
     routes = {}
     for _,kind in ipairs(categories) do routes[kind] = {enabled=false,sites={}} end
-    orders,filter,autoSlaughter,interval = {},"all",true,0
+    orders,delivered,filter,autoSlaughter,interval = {},{},"all",true,0
 end
 fresh()
 
@@ -27,13 +27,29 @@ local function allowed(n)
     return filter=="all" or (filter=="human" and n.IsSmartRace) or (filter=="animal" and not n.IsSmartRace)
 end
 
+local function landed(map,npc,order,status,worker)
+    if not order.started or status=="carrying" or status=="gone" or not npc.AtG then return end
+    local key=number(npc.Key)
+    if key==nil or not map:KeyVaild(key) then return end
+    if order.drop~=nil then return key==order.drop and key or nil end
+    if key==order.key then return key end
+    -- Jobs are pooled. Match the original ID before reading the final state.
+    local job,states=order.job,CS.XiaWorld.g_emJobToilState
+    if job and order.jobId and number(job.ID)==order.jobId and states and states.Succeeded and job.State==states.Succeeded then
+        return key
+    end
+    local check=checker()
+    local carried=order.picked or (order.origin and order.origin~=key and worker and check:Adjacent(map,worker.Key,order.key))
+    if carried and check:Adjacent(map,order.key,key) then return key end
+end
+
 local function cancelIdle(map,kind)
     local move,mgr=mover(),CS.XiaWorld.ThingMgr.Instance
     for id,o in pairs(orders) do
         if o.kind==kind then
             local npc,worker=mgr:FindThingByID(id),o.worker and mgr:FindThingByID(o.worker)
-            if move:Status(map,npc,o.key,o.id,worker)~="arrived"
-                and move:CancelQueued(map,npc,o.key,o.id,worker) then orders[id]=nil end
+            local status=move:Status(map,npc,o.key,o.id,worker)
+            if not landed(map,npc,o,status,worker) and move:CancelQueued(map,npc,o.key,o.id,worker) then orders[id]=nil end
         end
     end
 end
@@ -100,25 +116,33 @@ end
 function haul:AutoSlaughter() return autoSlaughter end
 function haul:ToggleSlaughter() autoSlaughter=not autoSlaughter end
 
-local function target(map,kind)
+local function routeCells(map,kind,first)
     local r=routes[kind]
-    if not r or not r.enabled then return end
-    local check=checker()
-    for _,s in ipairs(r.sites) do
-        local area
-        if s.zone then area=CS.XiaWorld.AreaMgr.Instance:CheckArea(s.key,s.zone) end
-        if not s.zone or area then
-            if check:Check(map,s.key) then return s.key end
-            local cells=area and area.m_lisGrids
-            if cells then
-                for i=0,number(cells.Count)-1 do
-                    local key=number(cells[i])
-                    if check:Check(map,key) then return key end
+    local cells,seen={},{}
+    if r.enabled then
+        for _,site in ipairs(r.sites) do
+            for _,cell in ipairs(checker():AvailableCells(map,site.key,site.zone,first)) do
+                if not seen[cell.key] then
+                    seen[cell.key]=true
+                    cells[#cells+1]={key=cell.key,anchor=site.key}
+                    if first then return cells end
                 end
             end
         end
     end
+    return cells
 end
+
+local function siteFor(map,route,key)
+    local areas=CS.XiaWorld.AreaMgr.Instance
+    for _,site in ipairs(route.sites) do
+        if site.zone then
+            local area=areas:CheckArea(site.key,site.zone)
+            if area and areas:CheckArea(key,site.zone)==area then return site.key end
+        elseif key==site.key then return site.key end
+    end
+end
+
 local function quarry(n)
     local hunt=GameMain:GetMod("ACSWildHunt",true)
     return hunt and hunt.IsActiveQuarry and hunt:IsActiveQuarry(n)
@@ -133,17 +157,17 @@ function haul:AtDestination(map,npc,kind)
     if not current(map) or not route or not npc or not npc.AtG or not npc.IsValid or npc.map~=map
         or npc:HasSpecialFlag(CS.XiaWorld.g_emNpcSpecailFlag.FLAG_BEPICK) then return false end
     local key=number(npc.Key)
-    if key==nil or not checker():Check(map,key) then return false end
-    local areas=CS.XiaWorld.AreaMgr.Instance
-    for _,site in ipairs(route.sites) do
-        if site.zone then
-            local area=areas:CheckArea(site.key,site.zone)
-            if area and areas:CheckArea(key,site.zone)==area then return true end
-        elseif key==site.key then
-            return true
+    if key==nil then return false end
+    local receipt=delivered[number(npc.ID)]
+    if receipt and receipt.key==key then
+        local areas=CS.XiaWorld.AreaMgr.Instance
+        for _,site in ipairs(route.sites) do
+            if receipt.anchor==site.key and (not site.zone or areas:CheckArea(site.key,site.zone)) then
+                return true
+            end
         end
     end
-    return false
+    return checker():Check(map,key) and siteFor(map,route,key)~=nil
 end
 
 function haul:IsWorkerHauling(map,worker)
@@ -156,52 +180,88 @@ function haul:ShouldHaul(map,n)
     -- after automation has been disabled or its corpse filter changes.
     if n:CheckCommandSingle("MoveNpc",true) or n:HasSpecialFlag(CS.XiaWorld.g_emNpcSpecailFlag.FLAG_BEPICK) then return true end
     if not routes.corpse.enabled or not allowed(n) then return false end
-    local key=target(map,"corpse")
-    return key~=nil and mover():Classify(map,n)=="corpse" and not self:AtDestination(map,n,"corpse")
+    return mover():Classify(map,n)=="corpse" and not self:AtDestination(map,n,"corpse")
+        and #routeCells(map,"corpse",true)>0
 end
+local function recordArrival(map,npc,id,order,key,execution)
+    delivered[id]={key=key,anchor=order.anchor or siteFor(map,routes[order.kind],order.key) or order.key}
+    if execution and execution.OnHaulArrival then
+        local ok,why=pcall(execution.OnHaulArrival,execution,map,npc,order.kind)
+        if not ok then print("[ACSCorpseHaul] " .. tostring(why)) end
+    end
+end
+
+local function watchJob(order,job)
+    if job then
+        order.job=job
+        order.jobId=number(job.ID)
+    end
+end
+
+local function reachable(map,move,workers,key)
+    if #workers==0 then return true end
+    for _,worker in ipairs(workers) do
+        if move:CanReach(map,worker.npc,key) then return true end
+    end
+    return false
+end
+
 local function scan(map)
     local mgr=CS.XiaWorld.ThingMgr.Instance
     local move=mover()
     local execution=GameMain:GetMod("ACSInauspiciousExecution",true)
     local priority=move:UsePriorityQueue()
-    local dest,candidates={},{}
-    for _,kind in ipairs(categories) do
-        dest[kind]=target(map,kind)
-        candidates[kind]={}
+    local reserved,candidates={},{}
+    for _,kind in ipairs(categories) do candidates[kind]={} end
+    for id,receipt in pairs(delivered) do
+        local n=mgr:FindThingByID(id)
+        if not n or not n.IsValid then delivered[id]=nil
+        elseif n.map==map and n.AtG and (number(n.Key)~=receipt.key or (not n.IsCorpse and n.CanDoActionNoMagic)) then
+            delivered[id]=nil
+        end
     end
     for id,order in pairs(orders) do
         local n=mgr:FindThingByID(id)
         local worker=order.worker and mgr:FindThingByID(order.worker)
-        local status=move:Status(map,n,order.key,order.id,worker)
-        if status=="queued" then
-            order.worker=nil
-            if dest[order.kind]~=order.key or move:Classify(map,n)~=order.kind
+        local status,job,picked=move:Status(map,n,order.key,order.id,worker)
+        local actual=landed(map,n,order,status,worker)
+        if status=="carrying" then
+            order.started=true
+            if picked then order.picked=true end
+            watchJob(order,job)
+            reserved[order.key]=true
+        elseif actual then
+            if move:CancelQueued(map,n,order.key,order.id,worker) then
+                orders[id]=nil
+                recordArrival(map,n,id,order,actual,execution)
+            else
+                reserved[order.key]=true
+            end
+        elseif status=="queued" then
+            order.worker,order.job,order.jobId=nil,nil,nil
+            order.started,order.picked,order.drop=false,nil,nil
+            order.origin=number(n.Key)
+            if not routes[order.kind].enabled or move:Classify(map,n)~=order.kind
                 or haul:AtDestination(map,n,order.kind) or pendingExecution(execution,map,n)
                 or (order.kind=="corpse" and not allowed(n)) or quarry(n) then
                 if move:CancelQueued(map,n,order.key,order.id,worker) then orders[id]=nil end
             end
-        elseif status=="carrying" then
-            order.started=true
         else
             orders[id]=nil
-            if status=="arrived" and order.started and execution and execution.OnHaulArrival then
-                local ok,why=pcall(execution.OnHaulArrival,execution,map,n,order.kind)
-                if not ok then print("[ACSCorpseHaul] " .. tostring(why)) end
-            end
         end
     end
-    if not next(dest) then return end
+    if not (routes.unconscious.enabled or routes.dying.enabled or routes.corpse.enabled) then return end
     local list=map.Things.GetNpcsLua and map.Things:GetNpcsLua(nil) or mgr:GetThingList(g_emThingType.Npc)
     local workers={}
     for i=0,number(list.Count)-1 do
         local n=list[i]
         local id=n and number(n.ID)
         local kind=move:Classify(map,n)
-        if id and kind and dest[kind] and not haul:AtDestination(map,n,kind)
+        if id and kind and routes[kind].enabled and not haul:AtDestination(map,n,kind)
             and (kind~="corpse" or allowed(n)) and not quarry(n)
             and not pendingExecution(execution,map,n) then
             local order=orders[id]
-            if not order or (not order.worker and move:Status(map,n,order.key,order.id)=="queued") then
+            if not order or (not order.started and not order.worker) then
                 candidates[kind][#candidates[kind]+1]={npc=n,id=id}
             end
         elseif priority and id and move:CanDispatch(map,n) then
@@ -215,30 +275,74 @@ local function scan(map)
     local registered=0
     for _,kind in ipairs(categories) do
         local queue=candidates[kind]
-        table.sort(queue,function(a,b) return a.id<b.id end)
-        for _,row in ipairs(queue) do
-            local n,id,order=row.npc,row.id,orders[row.id]
-            if not order and registered<40 then
-                local ok,command=move:TryAssign(map,n,dest[kind],kind)
-                if ok then
-                    registered=registered+1
-                    order={id=command,key=dest[kind],kind=kind}
-                    orders[id]=order
+        if #queue>0 then
+            table.sort(queue,function(a,b) return a.id<b.id end)
+            local cells=routeCells(map,kind)
+            local nextCell=1
+            for _,row in ipairs(queue) do
+                local n,id,order=row.npc,row.id,orders[row.id]
+                while cells[nextCell] do
+                    local key=cells[nextCell].key
+                    if not reserved[key] and reachable(map,move,workers,key) then break end
+                    nextCell=nextCell+1
                 end
-            end
-            if order and priority and move:ReservePriority(map,n,order.key,order.id) then
-                for i,worker in ipairs(workers) do
-                    if move:TryDispatch(map,n,order.key,order.id,kind,worker.npc) then
-                        order.worker=worker.id
-                        order.started=true
-                        table.remove(workers,i)
-                        break
+                local spot=cells[nextCell]
+                if order and (not spot or order.key~=spot.key) then
+                    if move:CancelQueued(map,n,order.key,order.id) then
+                        orders[id],order=nil,nil
+                    else
+                        reserved[order.key]=true
+                        spot=nil
+                    end
+                end
+                if spot then
+                    if not order and registered<40 then
+                        local ok,command=move:TryAssign(map,n,spot.key,kind)
+                        if ok then
+                            registered=registered+1
+                            order={id=command,key=spot.key,anchor=spot.anchor,origin=number(n.Key),kind=kind}
+                            orders[id]=order
+                        end
+                    end
+                    if order then
+                        order.anchor=spot.anchor
+                        reserved[order.key]=true
+                        if priority and move:ReservePriority(map,n,order.key,order.id) then
+                            for i,worker in ipairs(workers) do
+                                local ok,job=move:TryDispatch(map,n,order.key,order.id,kind,worker.npc)
+                                if ok then
+                                    order.worker,order.started=worker.id,true
+                                    watchJob(order,job)
+                                    table.remove(workers,i)
+                                    break
+                                end
+                            end
+                        end
                     end
                 end
             end
         end
     end
 end
+
+local function onPutDown(_,npc)
+    local order=npc and orders[number(npc.ID)]
+    local map=npc and npc.map
+    if not order or not order.worker or not current(map) then return end
+    local worker=CS.XiaWorld.ThingMgr.Instance:FindThingByID(order.worker)
+    if not worker or worker.NpcInHand~=npc then return end
+    local _,job=mover():Status(map,npc,order.key,order.id,worker)
+    local states=CS.XiaWorld.g_emJobToilState
+    if job and states and job.State==states.Runing and checker():Adjacent(map,worker.Key,order.key) then
+        -- The native put-down arrives before the ground list and job locks settle.
+        order.drop=number(npc.Key)
+    end
+end
+
+function haul:OnEnter()
+    GameMain:GetMod("_Event"):RegisterEvent(g_emEvent.NpcPutDown,onPutDown,self)
+end
+
 function haul:OnStep(dt)
     if not (routes.corpse.enabled or routes.dying.enabled or routes.unconscious.enabled or next(orders)) then return end
     interval=interval+(number(dt) or 0)
@@ -250,9 +354,12 @@ end
 function haul:OnSave()
     local pending={}
     for npc,data in pairs(orders) do
-        pending[#pending+1]={npc=npc,id=data.id,key=data.key,kind=data.kind,worker=data.worker,started=data.started}
+        pending[#pending+1]={npc=npc,id=data.id,key=data.key,kind=data.kind,worker=data.worker,started=data.started,
+            anchor=data.anchor,origin=data.origin,picked=data.picked,drop=data.drop}
     end
-    return {routes=routes,filter=filter,autoSlaughter=autoSlaughter,orders=pending}
+    local placements={}
+    for npc,r in pairs(delivered) do placements[#placements+1]={npc=npc,key=r.key,anchor=r.anchor} end
+    return {routes=routes,filter=filter,autoSlaughter=autoSlaughter,orders=pending,placements=placements}
 end
 function haul:OnLoad(data)
     fresh()
@@ -279,11 +386,20 @@ function haul:OnLoad(data)
     for _,s in pairs(type(data.orders)=="table" and data.orders or {}) do
         if type(s)=="table" and routes[s.kind] and tonumber(s.npc) and tonumber(s.id) and tonumber(s.key) then
             orders[tonumber(s.npc)]={id=tonumber(s.id),key=tonumber(s.key),kind=s.kind,
-                worker=tonumber(s.worker),started=s.started==true or tonumber(s.worker)~=nil}
+                worker=tonumber(s.worker),started=s.started==true or tonumber(s.worker)~=nil,
+                anchor=tonumber(s.anchor),origin=tonumber(s.origin),picked=s.picked==true,drop=tonumber(s.drop)}
+        end
+    end
+    for _,s in pairs(type(data.placements)=="table" and data.placements or {}) do
+        if type(s)=="table" and tonumber(s.npc) and tonumber(s.key) and tonumber(s.anchor) then
+            delivered[tonumber(s.npc)]={key=tonumber(s.key),anchor=tonumber(s.anchor)}
         end
     end
 end
-function haul:OnLeave() fresh() end
+function haul:OnLeave()
+    GameMain:GetMod("_Event"):UnRegisterEvent(g_emEvent.NpcPutDown,self)
+    fresh()
+end
 function haul:NeedSyncData() return true end
 function haul:OnSyncSave() return self:OnSave() end
 function haul:OnSyncLoad(data) self:OnLoad(data) end

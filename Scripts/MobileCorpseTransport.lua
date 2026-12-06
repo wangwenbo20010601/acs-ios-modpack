@@ -38,13 +38,12 @@ local function jobInChain(worker, test)
     local mgr = CS.XiaWorld.JobMgr and CS.XiaWorld.JobMgr.Instance
     local seen = {}
     while job do
-        if test(job) then return true end
+        if test(job) then return job end
         local parent = number(job.ParentJobID)
         if not parent or parent <= 0 or seen[parent] or not mgr or not mgr.FindJobByID then break end
         seen[parent] = true
         job = mgr:FindJobByID(parent)
     end
-    return false
 end
 
 function transport:IsWorkerHauling(worker)
@@ -55,7 +54,7 @@ function transport:IsWorkerHauling(worker)
         local name = def and def.Name
         return name == "JobMoveNpc" or name == "JobCarryToBed" or name == "JobLsCarryToBed"
             or (cmd and (cmd.CommandType == "MoveNpc" or cmd.CommandType == "MoveToBed"))
-    end)
+    end) ~= nil
 end
 
 function transport:CanDispatch(map, worker)
@@ -69,7 +68,7 @@ function transport:CanDispatch(map, worker)
         or worker.JobEngine:CheckBehaviourEnable(kinds.Carry)
 end
 
-local function hasActiveJob(worker, id)
+local function activeJob(worker, id)
     return jobInChain(worker, function(job)
         local cmd = job.CMD
         return cmd and number(cmd.ID) == id
@@ -104,12 +103,13 @@ end
 
 function transport:Status(map, npc, key, id, worker)
     if not npc or not npc.IsValid or npc.map ~= map then return "gone" end
-    if held(npc) then return "carrying" end
-    local cmd = command(npc)
+    local cmd, job = command(npc), activeJob(worker,id)
     key,id=number(key),number(id)
-    if cmd and (number(cmd.ID)~=id or number(cmd.GridKey)~=key) then return "released" end
-    if (cmd and (cmd.IsLocked or cmd.OnlyWorkOn)) or hasActiveJob(worker,id) then
-        return "carrying"
+    local exact = cmd and number(cmd.ID)==id and number(cmd.GridKey)==key
+    if held(npc) then return "carrying",job,(exact or job~=nil) end
+    if cmd and not exact then return "released" end
+    if (cmd and (cmd.IsLocked or cmd.OnlyWorkOn)) or job then
+        return "carrying",job
     end
     if atCell(npc,key) then return "arrived" end
     return cmd and "queued" or "released"
@@ -118,9 +118,12 @@ end
 function transport:CancelQueued(map, npc, key, id, worker)
     local status = self:Status(map,npc,key,id,worker)
     if status == "carrying" then return false end
-    if status ~= "queued" then return true end
+    if status ~= "queued" and status ~= "arrived" then return true end
+    local cmd = command(npc)
+    if not cmd or number(cmd.ID)~=number(id) or number(cmd.GridKey)~=number(key) then return true end
     pcall(npc.RemoveCommand,npc,"MoveNpc")
-    return self:Status(map,npc,key,id,worker) ~= "queued"
+    local remaining = command(npc)
+    return not remaining or number(remaining.ID)~=number(id)
 end
 
 function transport:UsePriorityQueue()
@@ -138,6 +141,13 @@ function transport:ReservePriority(map, npc, key, id)
     return ok and cmd.ActDisable == true
 end
 
+function transport:CanReach(map, worker, key)
+    local modes = CS.XiaWorld.g_emPathEndMode
+    if not map.CheckPath or not modes then return true end
+    local ok, path = pcall(map.CheckPath,map,worker,key,modes.OnPos,false,true,false)
+    return ok and (number(path) or 0)>0
+end
+
 function transport:TryDispatch(map, npc, key, id, kind, worker)
     if not self:CanDispatch(map, worker) or self:Classify(map,npc) ~= kind
         or self:Status(map,npc,key,id) ~= "queued"
@@ -145,13 +155,8 @@ function transport:TryDispatch(map, npc, key, id, kind, worker)
     local cmd, engine = command(npc), worker.JobEngine
     if not cmd.ActDisable or not cmd.CheckCouldBeFind_Sec then return false end
     local checked, reachable = pcall(cmd.CheckCouldBeFind_Sec,cmd,worker,0)
-    if not checked or not reachable then return false end
-    local game = CS.XiaWorld
-    if map.CheckPath and game.g_emPathEndMode then
-        local ok, path = pcall(map.CheckPath,map,worker,key,game.g_emPathEndMode.OnPos,false,true,false)
-        if not ok or (number(path) or 0)<=0 then return false end
-    end
-    local mgr = game.JobMgr.Instance
+    if not checked or not reachable or not self:CanReach(map,worker,key) then return false end
+    local mgr = CS.XiaWorld.JobMgr.Instance
     local make, job = pcall(mgr.CreateJob,mgr,"JobMoveNpc",cmd)
     if not make or not job then return false end
     local previous = engine.CurJob
@@ -170,5 +175,6 @@ function transport:TryDispatch(map, npc, key, id, kind, worker)
     pcall(engine.BeginJobImmediately,engine,job)
     -- A native callback may fail after assigning the job. Inspect the exact command
     -- held by the worker before allowing another carrier to try.
-    return hasActiveJob(worker,id)
+    local active = activeJob(worker,id)
+    return active ~= nil,active
 end

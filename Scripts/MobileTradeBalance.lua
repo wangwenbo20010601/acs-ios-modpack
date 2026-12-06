@@ -143,12 +143,156 @@ function mod:Balance(window)
     return side.."已加入 "..amount.." 块灵石，当前价差 "..math.abs(delta).."。"..ringNote
 end
 
+local function dispose(control)
+    if control and not control.isDisposed then
+        control:RemoveFromParent()
+        control:Dispose()
+    end
+end
+
 local function close()
     local old=view
     view=nil
-    if old and not old.button.isDisposed then
-        old.button:RemoveFromParent()
-        old.button:Dispose()
+    if not old then return end
+    for _,binding in ipairs(old.bindings) do
+        pcall(function() binding.listener:Remove(binding.click) end)
+    end
+    for _,step in ipairs(old.steps) do dispose(step.button) end
+    dispose(old.label)
+    dispose(old.button)
+end
+
+local function newButton(pane,name,label,width,height)
+    local gui=CS.FairyGUI
+    local button=gui.UIPackage.CreateObject("InGame","WndBnt3_Freesize").asButton
+    button.name,button.title=name,label
+    button:SetSize(width,height)
+    local background=button:GetChild("n6")
+    if background then background:SetXY(0,0);background:SetSize(width,height) end
+    local caption=button:GetTextField()
+    if caption then
+        local format=caption.textFormat
+        format.size=17
+        caption.textFormat=format
+        caption:SetXY(2,0)
+        caption:SetSize(width-4,height)
+        caption.autoSize=gui.AutoSizeType.Shrink
+        caption.align,caption.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
+    end
+    pane:AddChild(button)
+    return button
+end
+
+local function availableQuantity(selected)
+    local list,node=selected.list,selected.node
+    if node.tree~=selected.stock or node.isFolder or node.data3=="fail" or num(node.ndata)>=1000
+        or not list:IsCopyNode(node) then return end
+    -- A native click must have added the item first. That applies any
+    -- per-list exclusions, including gifts, before shortcut adjustment.
+    if not selected.buy and (list.isGift or (list.SpecialOnlyOne and list:SpecialOnlyOne(node))) then return end
+    local item
+    if selected.buy then item=list:GetTradeItem(node) else item=list:TNode2NodeData(node) end
+    if not item then return end
+    local count=num(list:GetCount(item))
+    if count<=0 then return end
+    local cap=math.max(0,num(list:GetCopyNodeMaxCount(node)))
+    return count,cap
+end
+
+local function refreshSteps(current,open)
+    local pane,selected=current.pane,current.selected
+    local frame=child(pane,"frame")
+    local y=frame and frame.y and frame.y-42
+    local count,cap
+    if open and selected and y and y>=0 then count,cap=availableQuantity(selected) end
+    local visible=count~=nil
+    local width=4*54+3*6
+    local x=math.floor((pane.width-width)/2)
+    for i,step in ipairs(current.steps) do
+        local button=step.button
+        button.visible=visible
+        if visible then
+            local px=x+(i-1)*60
+            if button.x~=px or button.y~=y then button:SetXY(px,y) end
+            local enabled=step.delta>0 and count<cap or step.delta<0 and count>0
+            button.grayed,button.touchable=not enabled,enabled
+        end
+    end
+    local label=current.label
+    if label then
+        label.visible=visible
+        if visible then
+            local width=math.min(x-12,260)
+            label:SetSize(math.max(0,width),32)
+            label:SetXY(x-width-8,y)
+            label.text=(selected.buy and "买入 " or "售出 ")..tostring(selected.node.data).." ×"..count
+        end
+    end
+end
+
+local function adjust(current,delta)
+    local window,pane,selected=current.window,current.pane,current.selected
+    local state=pane:GetController("state")
+    if view~=current or not selected or not window.isShowing or window.contentPane~=pane
+        or not tradeOpen(window) or (state and num(state.selectedIndex)~=0) then return end
+    local list=selected.list
+    if num(list.treeNode2Remove.Count)>0 then return end
+    local count,cap=availableQuantity(selected)
+    if not count then return end
+    local amount=math.max(0,math.min(cap,count+delta))-count
+    if amount==0 then return end
+    list:ToSelect(selected.node,list:GetSelect(),amount)
+    list:ValueChange()
+    refreshSteps(current,true)
+end
+
+local function bindStock(current,list,stock,buy)
+    if not stock or not stock.onClickNode then return end
+    local listener=stock.onClickNode
+    local function click(context)
+        if view~=current then return end
+        local node=context and context.data
+        current.selected=node and not node.isFolder and node.tree==stock and
+            {node=node,list=list,stock=stock,buy=buy} or nil
+        local ok,why=pcall(refreshSteps,current,tradeOpen(current.window))
+        if not ok then
+            current.selected=nil
+            print("[ACSTradeBalance] "..tostring(why))
+        end
+    end
+    listener:Add(click)
+    current.bindings[#current.bindings+1]={listener=listener,click=click}
+end
+
+local function createSteps(current)
+    local buy,sale=current.window.buyList,current.window.saleList
+    enable(buy);enable(sale)
+    bindStock(current,buy,buy.leftTree,true)
+    bindStock(current,sale,sale.rightTree,false)
+    if #current.bindings==0 then return end
+    for _,delta in ipairs({-100,-10,10,100}) do
+        local button=newButton(current.pane,"ACSTradeQuantity"..delta,(delta>0 and "+" or "")..delta,54,32)
+        button.visible=false
+        button.onClick:Add(function()
+            if not button.visible then return end
+            local ok,why=pcall(adjust,current,delta)
+            if not ok then print("[ACSTradeBalance] "..tostring(why)) end
+        end)
+        current.steps[#current.steps+1]={delta=delta,button=button}
+    end
+    local gui=CS.FairyGUI
+    if gui.GTextField then
+        local label=gui.GTextField()
+        label.name="ACSTradeQuantitySelected"
+        label.width,label.height=225,32
+        local format=label.textFormat
+        format.size=17
+        label.textFormat=format
+        label.touchable=false
+        label.autoSize=gui.AutoSizeType.Shrink
+        label.align,label.verticalAlign=gui.AlignType.Right,gui.VertAlignType.Middle
+        current.pane:AddChild(label)
+        current.label=label
     end
 end
 
@@ -176,28 +320,11 @@ local function sync()
     local state=pane:GetController("state")
     local visible=tradeOpen(window) and (not state or num(state.selectedIndex)==0)
     if not view and visible then
-        local gui=CS.FairyGUI
-        -- The trade window uses this resizable skin for its own action buttons.
-        -- The gap between the two totals must contain the visible background as well as the hit box.
-        local button=gui.UIPackage.CreateObject("InGame","WndBnt3_Freesize").asButton
-        button.name="ACSTradeBalance"
-        button.title="配平灵石"
+        local button=newButton(pane,"ACSTradeBalance","配平灵石",104,28)
         button.tooltips="用交易清单的灵石配平，包含游戏已计入的小乾坤界灵石。"
-        button:SetSize(104,28)
-        local background=button:GetChild("n6")
-        if background then background:SetXY(0,0);background:SetSize(button.width,button.height) end
-        local caption=button:GetTextField()
-        if caption then
-            local format=caption.textFormat
-            format.size=17
-            caption.textFormat=format
-            caption:SetXY(2,0)
-            caption:SetSize(button.width-4,button.height)
-            caption.autoSize=gui.AutoSizeType.Shrink
-            caption.align,caption.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
-        end
-        pane:AddChild(button)
-        view={window=window,pane=pane,button=button}
+        view={window=window,pane=pane,button=button,steps={},bindings={}}
+        local ok,why=pcall(createSteps,view)
+        if not ok then print("[ACSTradeBalance] "..tostring(why)) end
         button.onClick:Add(function()
             if not view or view.button~=button or not button.visible or not window.isShowing or window.contentPane~=pane then return end
             local ok,result=pcall(mod.Balance,mod,window)
@@ -208,6 +335,8 @@ local function sync()
     if view then
         position(view.button,pane)
         view.button.visible=visible
+        if not visible then view.selected=nil end
+        refreshSteps(view,visible)
     end
 end
 

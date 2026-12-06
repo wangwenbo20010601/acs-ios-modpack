@@ -446,6 +446,13 @@ function shop:Open()
             local unit,price=quote(kind,row.id)
             local maxLots=limit(row.id)
             local detail
+            local function currentLimit()
+                if kind=="sell" then
+                    return math.min(maxLots,math.floor((supply(map,row.id))/unit))
+                end
+                local ground,ring=supply(map,currency),ringFunds(map)
+                return math.min(maxLots,math.floor((ground+ring)/price))
+            end
             local function confirm(lots)
                 local breakdown=""
                 if kind=="buy" then
@@ -458,25 +465,31 @@ function shop:Open()
                         local _,message=pcall(shop.Exchange,shop,map,kind,row.id,lots)
                         list(kind,group,back,q,p,tostring(message):gsub("^.-:%d+:%s*",""))
                     end},
-                    {"返回上级",detail}
+                    {"返回上级",function() detail(lots) end}
                 })
             end
-            detail=function()
+            detail=function(lots)
+                local cap=currentLimit()
+                lots=math.min(cap,math.max(1,lots or 1))
                 local options={}
-                for _,lots in ipairs({1,5,10,100}) do
-                    if lots<=maxLots then options[#options+1]={lots.." 份",function() confirm(lots) end} end
+                if cap>1 then
+                    for _,delta in ipairs({-100,-10,10,100}) do
+                        options[#options+1]={(delta>0 and "+" or "")..delta,function() detail(lots+delta) end}
+                    end
+                    options[#options+1]={"自定义份数",function()
+                        s.input("份数 1–"..cap,lots,function(raw)
+                            local n=tonumber(raw)
+                            assert(n and n>=1 and n<=cap and n==math.floor(n),"请输入 1 至 "..cap.." 之间的整数。")
+                            detail(n)
+                        end)
+                    end}
                 end
-                if maxLots>1 then options[#options+1]={"自定义份数",function()
-                    s.input("份数 1–100",1,function(raw)
-                        local n=tonumber(raw)
-                        assert(n and n>=1 and n<=100 and n==math.floor(n),"请输入 1 至 100 之间的整数。")
-                        confirm(n)
-                    end)
-                end} end
+                if lots>0 then options[#options+1]={"核对"..action,function() confirm(lots) end} end
                 options[#options+1]={"返回上级",function() list(kind,group,back,q,p) end}
-                s.pick(row.name..(" · 每份 %d 件 / %d 灵石"):format(unit,price),options)
+                local total=("当前 %d 份（%d 件、%d 灵石），可%s %d 份。"):format(lots,lots*unit,lots*price,action,cap)
+                s.pick(row.name..(" · 每份 %d 件 / %d 灵石\n"):format(unit,price)..total,options)
             end
-            detail()
+            detail(1)
         end,back,query,offset,note or (#rows==0 and "此分类暂无可交易的商品。" or nil))
     end
     categories=function(kind,query,offset)
