@@ -64,7 +64,7 @@ local function source(kind,id)
     local engine=x()
     local d
     if kind=="gong" then d=engine.PracticeMgr.Instance:GetGongDef(id)
-    elseif kind=="book" then d=engine.EsotericaMgr.m_mapSysEsoterica[id]
+    elseif kind=="book" then d=engine.EsotericaMgr.Instance:GetEsotericaDef(id,false)
     elseif kind=="spell" then d=engine.PracticeMgr.Instance:GetSpellDef(id)
     else
         d=engine.ThingMgr.Instance:GetDef(engine.g_emThingType.Item,id,false)
@@ -116,16 +116,14 @@ function create:Place(map,key,kind,id,value)
     local good,reason=pcall(function()
         if kind=="spell" then
             t=engine.PracticeMgr.Instance:RandomSpellItem("Item_SpellPaper",id,v/100,-1,0,false,0)
+        elseif kind=="book" then
+            t=mgr:AddSysEsotericaItem(0,id,map)
         else
             -- Zero is the engine's unplaced object sentinel.
             t=mgr:AddItemThing(0,target,map,1,false)
         end
         assert(t and t.map==map and t.def==base and num(t.ID)==first,"未取得游戏新生成的物品。")
         if kind=="gong" then t:InitGong(id)
-        elseif kind=="book" then
-            local info=engine.EsotericaMgr.Instance:GetSysEsoterica(id,true)
-            assert(info and info.Name==id,"未取得秘籍正文。")
-            t:InitEsoterica(info,false)
         elseif kind=="artifact" or kind=="relic" then
             -- Mirrors ActiveFabaoEmbryo's already-awakened result. true imports the
             -- template abilities into FightFaBao, without spawning a second object.
