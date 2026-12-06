@@ -3,6 +3,7 @@
 
 import argparse
 from collections import Counter
+from decimal import Decimal
 import json
 from pathlib import Path
 import re
@@ -18,6 +19,33 @@ SCOPES = (
     ("Esoterica", "Esoterica", "Other", "Esotericas", "Esoterica", ("Desc", "EffectDesc")),
     ("Gong", "Practice/Gong", "Other", "Gongs", "Gong", ("Desc",)),
 )
+
+CHARACTER_SCOPES = (
+    ("Feature", "Npc/Features", "FeatureDefs", "Feature"),
+    ("Experience", "Npc/Experience", "Experiences", "Experience"),
+)
+FIVE_ATTRIBUTES = ("神识", "根骨", "魅力", "悟性", "机缘")
+SKILLS = {
+    "Art": "雅艺", "Barrier": "护体", "Building": "版筑", "Cooking": "烹饪",
+    "DanQi": "丹器", "DouFa": "斗法", "Fabao": "御器", "Farming": "农耕",
+    "Fight": "战斗", "FightSkill": "术法", "Manual": "巧匠", "Medicine": "岐黄",
+    "Mining": "金石", "Qi": "气感", "SocialContact": "处世",
+}
+PROPERTY_TITLES = {
+    "MindStateBaseValue": "心境基础值",
+    "NpcFight_BaseHitChance": "外门攻击命中",
+    "NpcFight_BaseDodgeChance": "炼体战斗闪避",
+    "FatigueConsumeConstant": "精力消耗倍率",
+    "FatigueRecoveryConstant": "精力恢复倍率",
+}
+# The numeric modifiers come from mobile definitions. Extra behavior is
+# added only where the game has a specific corresponding rule or event.
+FEATURE_NOTES = {
+    "SonOfDestiny": "在琼楼触发「琼楼探秘」时可进入天命阁，领取坤元乾坤刀。该奖励每个存档限领一次。",
+    "LunHui_4": "精力消耗倍率的原始基值为 1，仅计此标签时为 0.25 倍。",
+}
+TALENT_GROUPS = ("ModifierDef/Properties/li", "Properties/li")
+
 
 FORMAT_MARKERS = re.compile(
     r"(?<!\{)\{\d+(?:,[+-]?\d+)?(?::[^{}]*)?\}(?!\})|\[(?:[A-Z]\d*)?NAME\d*\b[^\]]*\]"
@@ -113,6 +141,89 @@ def collect_scope(language, native, scope):
     return catalog, skipped
 
 
+def signed(value):
+    return format(value.normalize(), "+f")
+
+
+def character_modifiers(definition, properties):
+    rows = []
+    attributes = definition.findtext("ModifierDef/BaseFive")
+    if attributes:
+        values = attributes.split(",")
+        if len(values) != len(FIVE_ATTRIBUTES):
+            raise ValueError(f'Unexpected attribute count on {definition.get("Name")}')
+        for title, value in zip(FIVE_ATTRIBUTES, values):
+            amount = Decimal(value)
+            if amount:
+                rows.append(f"{title} {signed(amount)} 点")
+    for path in TALENT_GROUPS:
+        for modifier in definition.findall(path):
+            name = modifier.get("Name")
+            prop = properties.get(name)
+            if prop is None:
+                continue
+            title = PROPERTY_TITLES.get(name) or prop.findtext("DisplayName")
+            if not title:
+                continue
+            display = prop.findtext("DisplayValue") or ""
+            for dimension, affix in (("AddV", ""), ("AddP", "倍率"), ("BAddV", "基础值"), ("BAddP", "基础倍率")):
+                amount = Decimal(modifier.get(dimension, "0"))
+                if not amount:
+                    continue
+                if dimension.endswith("P"):
+                    effect = f"{signed(amount * 100)}%"
+                elif re.match(r"\{0:[pP]", display):
+                    effect = f"{signed(amount * 100)} 个百分点"
+                else:
+                    unit = "℃" if "[temperature]" in display else re.sub(r"^\{0[^}]*\}", "", display)
+                    effect = signed(amount) + (f" {unit}" if unit else "")
+                label = title + (f"（{affix}）" if affix else "")
+                rows.append(f"{label} {effect}")
+    for skill in definition.findall("ModifierDef/Skills/li"):
+        title = SKILLS.get(skill.get("Name"))
+        if title:
+            for dimension, label in (("Level", "等级"), ("LevelOver", "额外等级")):
+                amount = Decimal(skill.get(dimension, "0"))
+                if amount:
+                    rows.append(f"{title}{label} {signed(amount)} 级")
+    return rows
+
+
+def collect_character_scope(language, native, scope, properties):
+    category, subdirectory, root_tag, node_tag = scope
+    language_tables = localizations(language / subdirectory)
+    native_tables = localizations(native / subdirectory)
+    catalog = {}
+    for relative, path in sorted(native_tables.items()):
+        localized = {}
+        if relative in language_tables:
+            localized = {
+                node.get("Name"): single_field(node, "Desc")
+                for node in table_entries(language_tables[relative], "Texts", "Text", "Other")
+            }
+        for definition in table_entries(path, root_tag, node_tag):
+            original = single_field(definition, "Desc")
+            name = definition.get("Name")
+            if not name or not original or not original.strip():
+                continue
+            rows = character_modifiers(definition, properties)
+            note = FEATURE_NOTES.get(name) if category == "Feature" else None
+            if not rows and not note:
+                continue
+            if note:
+                rows.append(note)
+            description = original.rstrip() + "\n\n【实际影响】\n" + "\n".join(rows)
+            change = field_entry(original, description)
+            if localized.get(name) and localized[name].strip() != original.strip():
+                localized_entry = field_entry(localized[name], description)
+                change["localizedLength"] = localized_entry["originalLength"]
+                change["localizedChecksum"] = localized_entry["originalChecksum"]
+            if name in catalog:
+                raise ValueError(f"duplicate runtime definition {category}/{name}")
+            catalog[name] = {"Desc": change}
+    return catalog
+
+
 def lua_string(value):
     if CONTROL_CHARACTERS.search(value):
         raise ValueError("unsupported control character in description")
@@ -133,8 +244,15 @@ def render(catalog):
                 length = change["originalLength"]
                 checksum = change["originalChecksum"]
                 refined = lua_string(change["refined"])
+                localized = ""
+                if "localizedLength" in change:
+                    localized = (
+                        f' localizedLength = {change["localizedLength"]},'
+                        f' localizedChecksum = {change["localizedChecksum"]},'
+                    )
                 lines.append(
-                    f"            {field} = {{ originalLength = {length}, originalChecksum = {checksum}, refined = {refined} }},"
+                    f"            {field} = {{ originalLength = {length}, originalChecksum = {checksum},"
+                    f"{localized} refined = {refined} }},"
                 )
             lines.append("        },")
         lines.append("    },")
@@ -150,6 +268,13 @@ def build(package, mobile_settings):
         category = scope[0]
         catalog[category], skipped_scope = collect_scope(language, mobile_settings, scope)
         skipped.update(skipped_scope)
+    properties = {
+        prop.get("Name"): prop
+        for path in localizations(mobile_settings / "Property").values()
+        for prop in table_entries(path, "Properties", "Property")
+    }
+    for scope in CHARACTER_SCOPES:
+        catalog[scope[0]] = collect_character_scope(language, mobile_settings, scope, properties)
     if any(not records for records in catalog.values()):
         raise ValueError("expected matching descriptions in each supported definition group")
     return catalog, skipped

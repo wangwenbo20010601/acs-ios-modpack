@@ -1,6 +1,8 @@
 local harvest = GameMain:GetMod("ACSFieldHarvest")
-local title = "一键收获"
-local active, busy, nextUpdate, button, destinationButton, gateButton, wallsButton, host, shown
+local title, allTitle = "一键收获", "收获全部田地"
+local allHotkey = "ACS_HarvestAllFields"
+local active, busy, nextUpdate, registered, host, shown
+local button, allButton, destinationButton, gateButton, wallsButton
 local uncertain = {}
 
 local function number(v) return type(v)=="number" and v or Lib.ToNumber(v) end
@@ -14,6 +16,35 @@ local function field(area,map)
         local name=area.def.Name
         if name=="Plant" or name=="DisciplePlant" then return area end
     end
+end
+local function homeMap()
+    local engine=CS.XiaWorld
+    local current=engine.World.Instance
+    local modes=engine.g_emGameMode
+    if current and not GameMain:IsLoading() and (current.GameMode==modes.Normal or current.GameMode==modes.HardCore) then
+        return current.map
+    end
+end
+local function allFields(map)
+    local engine=CS.XiaWorld
+    local manager=engine.AreaMgr.Instance
+    local player=engine.Fight.g_emFightCamp.Player
+    local fields,seen={},{}
+    for _,kind in ipairs({"Plant","DisciplePlant"}) do
+        local list=manager:GetAreas(kind)
+        for i=0,(list and number(list.Count) or 0)-1 do
+            local area=list[i]
+            if field(area,map) and area.def.Name==kind and area.Camp==player then
+                local id=number(area.ID)
+                if not seen[id] then
+                    seen[id]=true
+                    fields[#fields+1]={id=id,area=area}
+                end
+            end
+        end
+    end
+    table.sort(fields,function(a,b) return a.id<b.id end)
+    return fields
 end
 local function selected(map)
     local e=CS.XiaWorld
@@ -232,19 +263,18 @@ local function deliver(map,route,drop)
     return finish()
 end
 
-local function collect(area,map,route,gate)
-    local npc,efficiency=worker(map)
-    if not npc then return "当前地图没有可用于结算收成的本门弟子。" end
+local function harvestFactor(efficiency)
     local driver=CS.XiaWorld.GameEventMgr.Instance:GetCurDriver()
-    local factor=efficiency*(1+(driver and number(driver.DropAddp) or 0))
+    return efficiency*(1+(driver and number(driver.DropAddp) or 0))
+end
+
+local function collect(area,map,route,gate,npc,factor,stats)
     local types=CS.XiaWorld.g_emThingType
     local keys,seen={},{}
     for i=0,number(area.m_lisGrids.Count)-1 do
         local key=number(area.m_lisGrids[i])
         if not seen[key] then keys[#keys+1]=key; seen[key]=true end
     end
-    local done,blocked,working,failed=0,0,0,0
-    local sent,left,deliveryErrors=0,0,0
     for _,key in ipairs(keys) do
         local space=map.Things:GetThingAtGrid(key,types.Space)
         local plant=space and space.ParentArea==area and space.CurThing
@@ -259,11 +289,11 @@ local function collect(area,map,route,gate)
                 and (not gate or not gate.CanHarvestPlant or gate:CanHarvestPlant(map,area,plant)) then
                 local order=plant:CheckCommandSingle("Harvest",false)
                 if uncertain[id] then
-                    failed=failed+1
+                    stats.failed=stats.failed+1
                 elseif order and (order.IsLocked or order.OnlyWorkOn) then
-                    working=working+1
+                    stats.working=stats.working+1
                 elseif not canHarvestHere(map,key,types.Item) then
-                    blocked=blocked+1
+                    stats.blocked=stats.blocked+1
                 else
                     local snapshot=route and capture(map,plant)
                     -- DoHarvest itself rolls and places all drops, then consumes or resets the plant.
@@ -271,11 +301,11 @@ local function collect(area,map,route,gate)
                     uncertain[id]=true
                     local ok,result=pcall(plant.DoHarvest,plant,npc,true,factor)
                     if plant.IsValid and plant.IsRiped then
-                        failed=failed+1
+                        stats.failed=stats.failed+1
                         if not ok then print("[ACSFieldHarvest] "..tostring(result)) end
                     else
                         uncertain[id]=nil
-                        done=done+1
+                        stats.done=stats.done+1
                         if gate and gate.RecordHarvest then gate:RecordHarvest(plant) end
                         local drops=route and capturedDrops(map,snapshot,ok and result)
                         if order and plant.IsValid and plant:CheckCommandSingle("Harvest",false)==order then
@@ -284,9 +314,12 @@ local function collect(area,map,route,gate)
                         if drops then
                             for _,drop in ipairs(drops) do
                                 local delivered,amount,why=pcall(deliver,map,route,drop)
-                                if delivered then sent,left=sent+amount,left+drop.count-amount end
+                                if delivered then
+                                    stats.sent=stats.sent+amount
+                                    stats.left=stats.left+drop.count-amount
+                                end
                                 if not delivered or why then
-                                    deliveryErrors=deliveryErrors+1
+                                    stats.deliveryErrors=stats.deliveryErrors+1
                                     print("[ACSFieldHarvest] "..tostring(delivered and why or amount))
                                 end
                             end
@@ -296,46 +329,123 @@ local function collect(area,map,route,gate)
             end
         end
     end
-    local msg="本区域已收获 "..done.." 株。"
-    if blocked>0 then msg=msg.." "..blocked.." 株附近无可用空格，腾出地面后可重试。" end
-    if working>0 then msg=msg.." "..working.." 株已有弟子收获。" end
-    if failed>0 then msg=msg.." "..failed.." 株的原生收获状态未能确认，本次已跳过。" end
+end
+
+local function newStats()
+    return {done=0,blocked=0,working=0,failed=0,sent=0,left=0,deliveryErrors=0}
+end
+
+local function describe(msg,stats,route)
+    if stats.blocked>0 then msg=msg.." "..stats.blocked.." 株附近无可用空格，腾出地面后可重试。" end
+    if stats.working>0 then msg=msg.." "..stats.working.." 株已有弟子收获。" end
+    if stats.failed>0 then msg=msg.." "..stats.failed.." 株的原生收获状态未能确认，本次已跳过。" end
     if route then
-        msg=msg.." 已直接送往"..route.name.." "..sent.." 个。"
-        if left>0 then msg=msg.." "..left.." 个放不下或仓库不接收，保留在收获处。" end
-        if deliveryErrors>0 then msg=msg.." "..deliveryErrors.." 堆的送达状态未能确认，请核对。" end
+        msg=msg.." 已直接送往"..route.name.." "..stats.sent.." 个。"
+        if stats.left>0 then msg=msg.." "..stats.left.." 个放不下或仓库不接收，保留在收获处。" end
+        if stats.deliveryErrors>0 then msg=msg.." "..stats.deliveryErrors.." 堆的送达状态未能确认，请核对。" end
     end
     return msg
 end
-function harvest:Run(map,area)
-    if busy or not map or map~=mapNow() or not field(area,map) then return end
+
+local function checkGate(gate,map,area)
+    if gate and gate.CanHarvest then return gate:CanHarvest(map,area) end
+    return true
+end
+
+local function run(caption,action)
     busy=true
-    local ok,msg=pcall(function()
-        local gate=GameMain:GetMod("ACSFieldHarvestGate",true)
-        if gate and gate.CanHarvest then
-            local ready,why=gate:CanHarvest(map,area)
-            if not ready then return why or "等整块田成熟后再收获。" end
-        end
-        local route,reason=destinationRoute(map)
-        if reason then return reason end
-        return collect(area,map,route,gate)
-    end)
+    local ok,msg=pcall(action)
     busy=false
     if not ok then
         print("[ACSFieldHarvest] "..tostring(msg))
         msg="收获中断，已完成的作物保留。"
     end
-    world:ShowMsgBox(msg,title)
+    world:ShowMsgBox(msg,caption)
 end
+
+function harvest:Run(map,area)
+    if busy or not map or map~=mapNow() or not field(area,map) then return end
+    run(title,function()
+        local gate=GameMain:GetMod("ACSFieldHarvestGate",true)
+        local ready,why=checkGate(gate,map,area)
+        if not ready then return why or "等整块田成熟后再收获。" end
+        local route,reason=destinationRoute(map)
+        if reason then return reason end
+        local npc,efficiency=worker(map)
+        if not npc then return "当前地图没有可用于结算收成的本门弟子。" end
+        local stats=newStats()
+        collect(area,map,route,gate,npc,harvestFactor(efficiency),stats)
+        return describe("本区域已收获 "..stats.done.." 株。",stats,route)
+    end)
+end
+
+function harvest:RunAll()
+    if busy then return end
+    local windows=GameMain:GetMod("Windows",true)
+    local picker=windows and windows:GetWindow("ModListWindow")
+    if picker and picker.window and picker.window.isShowing then picker:Hide() end
+    local map=homeMap()
+    if not map then world:ShowMsgBox("请先进入门派主地图。",allTitle);return end
+    run(allTitle,function()
+        local fields=allFields(map)
+        if #fields==0 then return "当前地图没有本门农田或药田。" end
+        local route,reason=destinationRoute(map)
+        if reason then return reason end
+        local npc,efficiency=worker(map)
+        if not npc then return "当前地图没有可用于结算收成的本门弟子。" end
+        local gate=GameMain:GetMod("ACSFieldHarvestGate",true)
+        local factor,stats=harvestFactor(efficiency),newStats()
+        local harvested,waiting,faults=0,0,0
+        for _,entry in ipairs(fields) do
+            local area=entry.area
+            local before=stats.done
+            local ok,ready=pcall(function()
+                if not checkGate(gate,map,area) then return false end
+                collect(area,map,route,gate,npc,factor,stats)
+                return true
+            end)
+            if stats.done>before then harvested=harvested+1 end
+            if not ok then
+                faults=faults+1
+                print("[ACSFieldHarvest] "..tostring(ready))
+            elseif not ready then waiting=waiting+1 end
+        end
+        local msg="已收获 "..harvested.." 块田、"..stats.done.." 株作物。"
+        if waiting>0 then msg=msg.." "..waiting.." 块田未达到整田收获条件，已跳过。" end
+        if faults>0 then msg=msg.." "..faults.." 块田未能完整处理，已完成部分保留。" end
+        return describe(msg,stats,route)
+    end)
+end
+
+local function register()
+    local adapter=GameMain:GetMod("Jai_HotkeyAdapter",true)
+    if adapter and adapter~=registered and adapter.register then
+        adapter:register("地图工具",allTitle,function() harvest:RunAll() end)
+        registered=adapter
+    end
+end
+
+function harvest:OnSetHotKey()
+    return {{ID=allHotkey,Name=allTitle,Type="Mod",InitialKey1="",InitialKey2="",IgnoreCombinationkeys=""}}
+end
+function harvest:OnHotKey(id,state)
+    if id==allHotkey and state=="down" then self:RunAll() end
+end
+
 function harvest:OnSave() return {uncertain=uncertain} end
 function harvest:OnLoad(data) uncertain=(data and data.uncertain) or {} end
-function harvest:OnEnter() active=true; nextUpdate=nil end
+function harvest:OnEnter()
+    active=true
+    nextUpdate=nil
+    register()
+end
 local function disposeButtons()
     if button and not button.isDisposed then button:Dispose() end
+    if allButton and not allButton.isDisposed then allButton:Dispose() end
     if destinationButton and not destinationButton.isDisposed then destinationButton:Dispose() end
     if gateButton and not gateButton.isDisposed then gateButton:Dispose() end
     if wallsButton and not wallsButton.isDisposed then wallsButton:Dispose() end
-    button,destinationButton,gateButton,wallsButton,host=nil,nil,nil,nil,nil
+    button,allButton,destinationButton,gateButton,wallsButton,host=nil,nil,nil,nil,nil,nil
 end
 function harvest:OnLeave()
     active,busy,shown,uncertain=false,false,nil,{}
@@ -374,6 +484,7 @@ local function update()
     local ui=game and game.UIInfo
     if not ui or not shown then
         if button and not button.isDisposed then button.visible=false end
+        if allButton and not allButton.isDisposed then allButton.visible=false end
         if destinationButton and not destinationButton.isDisposed then destinationButton.visible=false end
         if gateButton and not gateButton.isDisposed then gateButton.visible=false end
         if wallsButton and not wallsButton.isDisposed then wallsButton.visible=false end
@@ -389,6 +500,10 @@ local function update()
         end)
     end
     place(ui,button,41)
+    if not allButton or allButton.isDisposed then
+        allButton=addButton(ui,"ACSFieldHarvestAll",allTitle,function() harvest:RunAll() end)
+    end
+    place(ui,allButton,46)
     local destination=GameMain:GetMod("ACSFieldHarvestDestination",true)
     if destination and destination.Open then
         if not destinationButton or destinationButton.isDisposed then
@@ -425,7 +540,10 @@ function harvest:OnRender()
         if nextUpdate and now<nextUpdate and now>=nextUpdate-0.2 then return end
         nextUpdate=now+0.2
     end
-    local ok,err=pcall(update)
+    local ok,err=pcall(function()
+        if not registered then register() end
+        update()
+    end)
     if not ok and self.lastError~=tostring(err) then
         self.lastError=tostring(err)
         print("[ACSFieldHarvest] "..self.lastError)

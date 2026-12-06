@@ -24,8 +24,7 @@ function transport:Classify(map, npc)
         and not (npc.Camp == camp.None and npc.OCamp == camp.Enemy)) then return end
     if held(npc) then return end
     if npc.IsLingering then return "dying" end
-    local state = npc.HealthState
-    if not npc.IsDeath and (state == g_emNpcHealthState.Coma or state == g_emNpcHealthState.Downed) then
+    if not npc.IsDeath and (npc:CheckHealthState(g_emNpcHealthState.Coma) or npc:CheckHealthState(g_emNpcHealthState.Downed)) then
         return "unconscious"
     end
 end

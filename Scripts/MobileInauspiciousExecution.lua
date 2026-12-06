@@ -35,7 +35,7 @@ local function roomFor(npc,map,key)
         or npc.Hide or npc.InTomb or npc.IsPuppet or npc.IsZombie or npc.NoDeathDrop or npc.IsPlayerThing
         or npc.IsDeath or npc.IsCorpse or npc.IsLingering or npc.CanDoActionNoMagic or npc.CanDoAction
         or npc.Camp~=g_emFightCamp.Enemy or npc.OCamp~=g_emFightCamp.Enemy
-        or (npc.HealthState~=g_emNpcHealthState.Coma and npc.HealthState~=g_emNpcHealthState.Downed)
+        or not (npc:CheckHealthState(g_emNpcHealthState.Coma) or npc:CheckHealthState(g_emNpcHealthState.Downed))
         or integer(npc.Key)~=key then return end
     local e=CS.XiaWorld
     local flags=e.g_emNpcSpecailFlag
