@@ -38,43 +38,96 @@ local function report(err)
     print("[ACSGearRecovery] "..message)
 end
 
+local function isWeapon(n,item)
+    return item and item.IsValid and item.ThingType==g_emThingType.Item
+        and n:CheckEquipCell(item,false)==CS.XiaWorld.g_emEquipType.Weapon
+end
+
+local function weaponRecovery(n,owner)
+    local mgr=CS.XiaWorld.ThingMgr.Instance
+    for _,record in pairs(pending) do
+        if record.owner==owner and not record.superseded then
+            -- Saves from older versions stored the exact ID without the slot.
+            if record.weapon==nil then record.weapon=isWeapon(n,mgr:FindThingByID(record.item)) or false end
+            if record.weapon then return record end
+        end
+    end
+end
+
+local function playerOrder(cmd)
+    local ok,selected=pcall(function() return cmd.SelectAddCommand end)
+    return ok and selected==true
+end
+
+local function activeCommand(n,record,mgr)
+    local commands=n:CheckCommand(equipCommand,true)
+    local own,count,manual=nil,0,false
+    if commands then
+        for i=0,number(commands.Count)-1 do
+            local cmd=commands[i]
+            if cmd and cmd.m_bValid~=false then
+                count=count+1
+                local target=number(cmd.ItemId)
+                if record.command and target==record.item and record.command==number(cmd.ID) then
+                    own=cmd
+                elseif mgr and target and target>0 and target~=record.item and playerOrder(cmd) then
+                    manual=manual or isWeapon(n,mgr:FindThingByID(target))
+                end
+            end
+        end
+    end
+    return own,count,manual
+end
+
+local function manualEquip(n,id)
+    local orders=n:CheckCommand(equipCommand,true)
+    if orders then
+        for i=0,number(orders.Count)-1 do
+            local order=orders[i]
+            if order and order.m_bValid~=false and number(order.ItemId)==id then
+                return playerOrder(order)
+            end
+        end
+    end
+    -- The native gear selection can equip directly from the bag.
+    if not n.IsSelectByPlayer then return false end
+    local x=CS.XiaWorld
+    local ok,manual=pcall(function()
+        local mode=x.UILogicMgr.Instance:GetCurMode()
+        return mode and mode.Mode==x.g_emUILogicMode.IndividualCommand
+    end)
+    return ok and manual
+end
+
 local function onEquip(_,n,objects)
     if not enabled then return end
     local ok,err=pcall(function()
         local map=currentMap()
         if not map or not resident(n,map) or not objects then return end
         if objects.Length and number(objects.Length)<2 then return end
-        -- The stock unequip event is raised after the bag drops the real item.
-        -- Its second argument is 3. Equipping an item or dropping clothing
-        -- manually while healthy must not produce a recovery entry.
-        if number(objects[1])~=3 or not incapacitated(n) then return end
+        local action=number(objects[1])
+        if action~=1 and action~=3 then return end
         local item=objects[0]
-        if not item or not item.IsValid or item.ThingType~=g_emThingType.Item or not item.AtG
-            or item.map~=map or number(item.EquipByWho)~=0 then return end
-        local id=number(item.ID)
-        local owner=number(n.ID)
-        if not pending[id] or pending[id].owner~=owner then
-            pending[id]={owner=owner,item=id,def=item.def.Name}
+        if not item or not item.IsValid or item.ThingType~=g_emThingType.Item or item.map~=map then return end
+        local id,owner=number(item.ID),number(n.ID)
+        if not id or id<=0 or not owner or owner<=0 then return end
+        if action==1 then
+            local equip=n.Equip
+            if next(pending)==nil or not equip or item==equip.NormalWeapon or incapacitated(n) or not isWeapon(n,item) then return end
+            local record=weaponRecovery(n,owner)
+            if record and id~=record.item and manualEquip(n,id) then record.superseded=true end
+            return
         end
+        -- Unequip is raised after the stock bag drops the real item.
+        if not incapacitated(n) or not item.AtG or number(item.EquipByWho)~=0 then return end
+        local record=pending[id]
+        if record and record.owner==owner and not record.superseded then return end
+        local weapon=isWeapon(n,item) or false
+        -- A second collapse can drop the temporary weapon while recovery is pending.
+        if weapon and weaponRecovery(n,owner) then return end
+        pending[id]={owner=owner,item=id,def=item.def.Name,weapon=weapon}
     end)
     if not ok then report(err) end
-end
-
-local function activeCommand(n,record)
-    local commands=n:CheckCommand(equipCommand,true)
-    local own,count=nil,0
-    if commands then
-        for i=0,number(commands.Count)-1 do
-            local cmd=commands[i]
-            if cmd and cmd.m_bValid~=false then
-                count=count+1
-                if record.command and record.command==number(cmd.ID) and number(cmd.ItemId)==record.item then
-                    own=cmd
-                end
-            end
-        end
-    end
-    return own,count
 end
 
 local function cancel(n,record,cmd,count)
@@ -109,7 +162,7 @@ local function resolve(mgr,map,record)
     if item.map~=map then return cancel(n,record,cmd,count) end
     -- Losing the same piece again must wait for the new recovery, even
     -- when the stock engine has not removed the interrupted command yet.
-    if not enabled then return cancel(n,record,cmd,count) end
+    if not enabled or record.superseded then return cancel(n,record,cmd,count) end
     if incapacitated(n) or not n.CanDoAction then return true end
     local equipped=number(item.EquipByWho)
     if equipped and equipped>0 then
@@ -123,16 +176,24 @@ local function resolve(mgr,map,record)
     local slot=n:CheckEquipCell(item,false)
     local types=CS.XiaWorld.g_emEquipType
     if not slot or slot==types.None then return cancel(n,record,cmd,count) end
-    local existing
-    if equip.GetEquipReal then existing=equip:GetEquipReal(slot)
-    else existing=equip:GetEquip(slot) end
-    if existing and existing~=equip.NormalWeapon then
-        -- A replacement installed by the player wins over a recovery order.
-        return cancel(n,record,cmd,count)
+    record.weapon=slot==types.Weapon
+    if record.weapon then
+        -- Native combat can equip a temporary weapon first. Let native orders
+        -- finish and then recover the original, unless the player chose another.
+        if count>(cmd and 1 or 0) then
+            local _,_,manual=activeCommand(n,record,mgr)
+            if manual then return cancel(n,record,cmd,count) end
+        end
+    else
+        local existing
+        if equip.GetEquipReal then existing=equip:GetEquipReal(slot)
+        else existing=equip:GetEquip(slot) end
+        if existing and existing~=equip.NormalWeapon then return cancel(n,record,cmd,count) end
     end
     if cmd then
         if count>1 or item.ActDisable or item.ActLogicDisable then
-            return cancel(n,record,cmd,count)
+            local remains=cancel(n,record,cmd,count)
+            return record.weapon or remains
         end
         return true
     end
@@ -187,7 +248,8 @@ end
 function mod:OnSave()
     local records={}
     for _,r in pairs(pending) do
-        records[#records+1]={owner=r.owner,item=r.item,def=r.def,command=r.command}
+        records[#records+1]={owner=r.owner,item=r.item,def=r.def,command=r.command,
+            weapon=r.weapon,superseded=r.superseded}
     end
     return {enabled=enabled,records=records}
 end
@@ -199,7 +261,8 @@ function mod:OnLoad(data)
     for _,r in ipairs(data.records) do
         if type(r)=="table" and type(r.owner)=="number" and r.owner>0
             and type(r.item)=="number" and r.item>0 and type(r.def)=="string" then
-            pending[r.item]={owner=r.owner,item=r.item,def=r.def,command=tonumber(r.command)}
+            pending[r.item]={owner=r.owner,item=r.item,def=r.def,command=tonumber(r.command),
+                weapon=r.weapon,superseded=r.superseded==true}
         end
     end
 end
