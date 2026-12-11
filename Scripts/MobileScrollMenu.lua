@@ -574,7 +574,7 @@ local function layoutWindow(v,x,y,w,h)
         end
         layoutPicker(v.picker,pickerX,top,pickerW,bottom)
     end
-    v.stackedActions=page.rowActionWidths~=nil and body<320
+    v.stackedActions=page.rowActionWidths~=nil and body<(page.rowActionStackWidth or 320)
     if v.stackedActions then v.rowHeight=splitPlan and height<260 and 58 or 66 end
     if page.listTitle then
         if not v.listTitle then

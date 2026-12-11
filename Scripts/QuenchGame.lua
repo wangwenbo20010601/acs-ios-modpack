@@ -77,6 +77,53 @@ function game:Levels(npc,id)
     return nil,"无法读取该部位的实际层数。"
 end
 
+local function requiredLevel(label,stage)
+    local ok,values=pcall(function() return label:GetLevelValue() end)
+    if ok and values then
+        if stage<=number(values.Length) then return math.tointeger(number(values[stage-1])) end
+        return
+    end
+    -- Some mobile wrappers expose the XML field but not GetLevelValue.
+    local text=label.Levels
+    if type(text)~="string" then return end
+    local index=0
+    for value in (text..","):gmatch("(.-),") do
+        index=index+1
+        if index==stage then return math.tointeger(tonumber(value)) end
+    end
+end
+
+function game:SecretProfile(npc,id,requestedStage)
+    if type(id)~="string" or id=="" or id=="_SYS_CORE_" then return end
+    local ok,profile=pcall(function()
+        local bp=body(npc)
+        local secret=bp and bp:GetSuperPartData(id)
+        local def=secret and CS.XiaWorld.PracticeMgr.Instance:GetBPSuperPartDef(id)
+        if not def or not def.Levels or not def.Parts then return end
+        local count=math.tointeger(number(def.Levels.Count))
+        local current=math.tointeger(number(secret.Level))
+        if not count or count<1 or not current or current<0 then return end
+        local stage=math.tointeger(number(requestedStage))
+        if not stage or stage<1 or stage>count then stage=math.min(current+1,count) end
+        local name=secret.DisName
+        if type(name)~="string" or name=="" then return end
+        local profile={name=name,stage=stage,parts={}}
+        for i=0,number(def.Parts.Count)-1 do
+            local part=def.Parts[i]
+            local needs={}
+            local labels=part.Labels
+            for j=0,(labels and number(labels.Count) or 0)-1 do
+                local label=labels[j]
+                local needed=requiredLevel(label,stage)
+                if needed and needed>0 then needs[label.Name]=needed end
+            end
+            profile.parts[part.Name]=needs
+        end
+        return profile
+    end)
+    if ok then return profile end
+end
+
 local function stopLoop(q)
     if q and q.loop then q.loop=false end
 end

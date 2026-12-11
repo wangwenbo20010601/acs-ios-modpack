@@ -2,6 +2,8 @@ local mod=GameMain:GetMod("ACSModifierPractice")
 local wanted,originals=nil,{}
 local rollClass,summaryClass,active,nextCheck=nil,nil,false,0
 local control,summary,quickClose
+local quickSettle,accelerated=true,nil
+local resultSpeed,resultLimit=16,12
 local function x() return CS.XiaWorld end
 local function num(v) return type(v)=="number" and v or Lib.ToNumber(v) end
 local function data() return GameMain:GetMod("ACSModifierData",true) end
@@ -170,7 +172,15 @@ end
 local function dispose(b)
     if b then pcall(function() if b.parent then b:RemoveFromParent() end;b:Dispose() end) end
 end
+local function releaseResultSpeed()
+    local saved=accelerated
+    accelerated=nil
+    if saved then pcall(function()
+        if saved.clock.timeScale==resultSpeed then saved.clock.timeScale=1 end
+    end) end
+end
 local function clearSummary()
+    releaseResultSpeed()
     if not summary then return end
     local old=summary
     summary=nil
@@ -254,6 +264,47 @@ local function summaryIdentity(w)
     if ok then return npc,part end
 end
 
+local function resultClock(s)
+    local ok,clock,now=pcall(function()
+        local w=s.window
+        if not (active and w.isShowing and w.isTop==true and w.pause==true and w.contentPane==s.pane) then return end
+        if not s.npc or s.npc~=w.me or type(s.part)~="string" or s.part~=w.part then return end
+        local finish=child(s.pane,"n86")
+        if not finish or finish.enabled~=false or x().MainManager.Instance.Runing~=false then return end
+        local time=CS.UnityEngine.Time
+        if time and type(time.realtimeSinceStartup)=="number" then return time,time.realtimeSinceStartup end
+    end)
+    if ok then return clock,now end
+end
+
+local function paceResult(s)
+    local clock,now=resultClock(s)
+    local wantedSpeed=clock and not s.speedOverridden and (quickSettle or s.fast)
+    if accelerated then
+        if accelerated.owner==s and accelerated.clock==clock and clock.timeScale~=resultSpeed then
+            s.speedOverridden=true
+            wantedSpeed=false
+        end
+        if accelerated.owner==s and wantedSpeed and accelerated.clock==clock and now<s.fastUntil then return end
+        releaseResultSpeed()
+    end
+    if not wantedSpeed or clock.timeScale~=1 then return end
+    s.fastUntil=s.fastUntil or now+resultLimit
+    if now>=s.fastUntil then return end
+    -- The game's own paused result coroutine owns awards. Shorten only its
+    -- scaled waits while this result is topmost; never terminate the coroutine.
+    accelerated={owner=s,clock=clock}
+    clock.timeScale=resultSpeed
+end
+
+local function updateResultSpeed(s)
+    local ok=pcall(paceResult,s)
+    if not ok then
+        s.speedOverridden=true
+        releaseResultSpeed()
+    end
+end
+
 local function updateSummary()
     local w=resultWindow()
     local pane=w and w.isShowing and w.contentPane
@@ -265,7 +316,7 @@ local function updateSummary()
     local nativeClose=child(pane,"n86")
     local ready=nativeClose and nativeClose.enabled==true
     if not summary then
-        local button=nativeButton("ACSQuenchCloseResult","结算后关闭","等待游戏结算完成后关闭")
+        local button=nativeButton("ACSQuenchCloseResult","结算后关闭","先完成原版淬体结算")
         local grip=nativeButton("ACSQuenchDragResult","拖动","按住拖动结算窗口")
         local current={window=w,pane=pane,button=button,grip=grip,dragArea=w.dragArea,npc=npc,part=part}
         button.onClick:Add(function()
@@ -273,9 +324,14 @@ local function updateSummary()
             local actor,bodyPart=summaryIdentity(w)
             if current.npc~=actor or current.part~=bodyPart then return end
             local finish=child(pane,"n86")
-            current.closeAfter=(finish and finish.enabled==true) or not closeRequested(current)
+            if finish and finish.enabled==false and not quickSettle and not current.fast
+                and not current.speedOverridden and not closeRequested(current) and resultClock(current) then
+                current.fast=true
+            else
+                current.closeAfter=(finish and finish.enabled==true) or not closeRequested(current)
+            end
             local ok,why=pcall(updateSummary)
-            if not ok then print("[淬体结算] "..tostring(why)) end
+            if not ok then releaseResultSpeed();print("[淬体结算] "..tostring(why)) end
         end)
         pane:AddChild(button)
         pane:AddChild(grip)
@@ -283,7 +339,11 @@ local function updateSummary()
         w.dragArea=grip
     end
     local requested=closeRequested(summary)
-    summary.button.title=ready and "快速关闭" or (requested and "等待结算 · 取消" or "结算后关闭")
+    if ready then summary.fastUntil,summary.speedOverridden,summary.fast=nil,nil,nil end
+    updateResultSpeed(summary)
+    local canPrompt=not quickSettle and not summary.fast and not summary.speedOverridden and resultClock(summary)
+    summary.button.title=ready and "快速关闭"
+        or (requested and "等待结算 · 取消" or (canPrompt and "快速结算" or "结算后关闭"))
     local width,height=146,38
     local x0,y0=12,pane.height-height-8
     if nativeClose and nativeClose.x and nativeClose.y then
@@ -302,7 +362,11 @@ local function updateSummary()
     end
 end
 function mod:OnRender()
-    if not active or not (CS and CS.FairyGUI and CS.FairyGUI.UIPackage) then return end
+    if not active or not (CS and CS.FairyGUI and CS.FairyGUI.UIPackage) then
+        releaseResultSpeed()
+        return
+    end
+    if accelerated then updateResultSpeed(accelerated.owner) end
     local clock=CS.UnityEngine and CS.UnityEngine.Time
     local now=clock and clock.realtimeSinceStartup
     if type(now)=="number" then
@@ -310,12 +374,14 @@ function mod:OnRender()
         nextCheck=now+0.5
     end
     pcall(attachRefresh)
-    pcall(updateSummary)
+    local ok=pcall(updateSummary)
+    if not ok then releaseResultSpeed() end
 end
-function mod:OnSave() return {candidateCount=wanted,quickClose=quickClose==true} end
+function mod:OnSave() return {candidateCount=wanted,quickClose=quickClose==true,quickSettle=quickSettle} end
 function mod:OnLoad(save)
     restore();detach()
     quickClose=type(save)=="table" and save.quickClose==true
+    quickSettle=type(save)~="table" or save.quickSettle~=false
     wanted=type(save)=="table" and tonumber(save.candidateCount) or nil
     if wanted and (wanted~=math.floor(wanted) or wanted<2 or wanted>32) then wanted=nil end
 end
@@ -323,7 +389,7 @@ function mod:OnEnter()
     active=true;nextCheck=0
     if wanted then local ok,err=pcall(self.SetCount,self,wanted);if not ok then message(err) end end
 end
-function mod:OnLeave() active=false;restore();detach();wanted,quickClose=nil,false end
+function mod:OnLeave() active=false;restore();detach();wanted,quickClose,quickSettle=nil,false,true end
 local function care(ui,anchor,home)
     local rows={}
     for _,r in ipairs(data():People(ui.map)) do
@@ -341,6 +407,13 @@ function mod:Open(anchor)
                 ui.input("候选总数（含基础卡，填 0 恢复原版）",wanted or 0,function(raw)
                     local n=integer(raw,0,32);if n==0 then mod:SetCount(nil) else mod:SetCount(n) end;home()
                 end)
+            end},{"淬体快速结算 · "..(quickSettle and "已开" or "已关"),function()
+                quickSettle=not quickSettle
+                if not quickSettle then
+                    if summary then summary.fast=false end
+                    releaseResultSpeed()
+                end
+                home()
             end},{"结算后自动关闭 · "..(quickClose and "已开" or "已关"),function() quickClose=not quickClose;home() end},
             {"招募、来访与轮回者",function() mod:RecruitUI(ui,home) end},{"返回上级",ui.back}
         })

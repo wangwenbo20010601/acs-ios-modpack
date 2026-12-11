@@ -152,13 +152,15 @@ function mod:SetEnabled(npc,partId,enabled)
     return true
 end
 
-function mod:Open(npc,partId)
+function mod:Open(npc,partId,secretId,secretStage)
     if not eligible(npc) then say("请先选择本门体修弟子。"); return false end
     if unreadable ~= nil then say("计划存档无法识别，已保留原数据。"); return false end
     local parts,reason=partsFor(npc)
     if not parts then say(reason); return false end
+    local engine=service("ACSQuenchGame")
+    local profile=secretId and engine.SecretProfile and engine:SecretProfile(npc,secretId,secretStage)
     local editor=service("ACSQuenchEditor")
-    local ok,opened=pcall(function() return editor and editor:ShowFor(npc,parts,partId) end)
+    local ok,opened=pcall(function() return editor and editor:ShowFor(npc,parts,partId,profile) end)
     if not ok then print("[淬体计划] "..tostring(opened)) end
     if not ok or not opened then say("此版本暂时无法打开淬体计划触屏窗口。"); return false end
     return true
@@ -308,10 +310,21 @@ local function viewedQuenching(w,pane)
     end
     -- A native row can still be present during a character switch. Never use its
     -- selected part with a different character's window.
-    if owner and npc~=owner and personId(npc)~=personId(owner) then part=nil end
+    if owner and npc~=owner and personId(npc)~=personId(owner) then return npc end
     if mode==1 then part=nil end
     local id=field(field(part,"def"),"Name")
-    return npc,type(id)=="string" and id or nil
+    local secrets=nativeChild(pane,"n211")
+    local secretId=field(w,"SelectSuperPart") or rowPart(secrets,field(secrets,"selectedIndex"))
+    if not secretId and xlua and xlua.private_accessible then
+        pcall(xlua.private_accessible,CS.Wnd_BodyPractice)
+        secretId=field(w,"SelectSuperPart")
+    end
+    if type(secretId)~="string" or secretId=="_SYS_CORE_" then secretId=nil end
+    local levels=secretId and nativeChild(pane,"n264")
+    local index=field(levels,"selectedIndex")
+    local count=field(levels,"numChildren")
+    local stage=type(count)=="number" and integer(index,0,count-1) and index+1 or nil
+    return npc,type(id)=="string" and id or nil,secretId,stage
 end
 
 local function drawSettingsButton()
@@ -326,12 +339,12 @@ local function drawSettingsButton()
         local function openSettings(context)
             if button~=b or not w.isShowing or w.contentPane~=pane or b.parent~=pane then return end
             if context then context:StopPropagation() end
-            local npc,partId=viewedQuenching(w,pane)
+            local npc,partId,secretId,secretStage=viewedQuenching(w,pane)
             if not npc then
                 say("暂时读不到当前淬体页的弟子。可以点一下部位，或从弟子右侧打开「自动淬体」。")
                 return
             end
-            mod:Open(npc,partId)
+            mod:Open(npc,partId,secretId,secretStage)
         end
         local ok,reason=pcall(function()
             b.onClick:Add(openSettings)
