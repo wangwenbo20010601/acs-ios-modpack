@@ -320,8 +320,11 @@ local function step(npc,id,targets,settings)
     if q then
         if q.part~=id then return result("blocked","任务部位不符。") end
         local method=CS.XiaWorld.PracticeMgr.Instance:GetBodyQuenchingMethodDef(q.method)
-        if not regular(method) or q.yishan then
-            return result("blocked","特殊淬炼请按原版操作。")
+        if not method then return result("blocked","无法读取当前淬炼方法，请手动处理本轮。") end
+        -- Ordinary tasks set yishan once their chance check has run. A real
+        -- flash uses a separate SYS_yishan method and native roll window.
+        if not regular(method) then
+            return result("waiting","当前为特殊淬炼，等待原版结算。")
         end
     end
     if complete(targets,values) then

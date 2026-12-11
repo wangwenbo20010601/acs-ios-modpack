@@ -377,8 +377,21 @@ end
 function mod:OnLoad(data)
     resetTransient()
     state,unreadable=fresh(),nil
-    if data~=nil then
-        if validSave(data) then state=clone(data);state.notices=state.notices or {} else unreadable=clone(data) end
+    if data==nil then return end
+    if not validSave(data) then
+        unreadable=clone(data)
+        return
+    end
+    state=clone(data)
+    state.notices=state.notices or {}
+    for _,parts in pairs(state.people) do
+        for _,plan in pairs(parts) do
+            if plan.status=="blocked" and plan.message=="特殊淬炼请按原版操作。" then
+                -- The old check disabled ordinary plans before selection.
+                -- The runtime still leaves actual special batches to the game.
+                plan.enabled,plan.status,plan.message=true,"ready",nil
+            end
+        end
     end
 end
 function mod:NeedSyncData() return true end
