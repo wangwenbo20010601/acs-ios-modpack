@@ -381,6 +381,7 @@ local function filter(v,offset,focusId)
     v.matches=matches
     v.generation=v.generation+1
     v.empty.text=needle=="" and v.page.empty or "没有匹配的条目"
+    v.empty.singleLine=not v.empty.text:find("\n",1,true)
     v.empty.visible=#matches==0 and not (v.dock and v.page.picker)
     if v.clear then v.clear.grayed=q=="" end
     if offset==nil and focusId~=nil then
@@ -437,15 +438,21 @@ local function layoutPicker(v,x,y,w,h)
     end
     v.title.text=page.title
     font(v.title,v.large and 24 or 17)
-    place(v.title,4,0,math.max(1,w-closeW-actionW-9),header)
     local top=header+4
     local searchable=page.searchable~=false
+    local inlineSearch=v.inlineSearch and searchable and closeW==0 and actionW==0 and w>=118
+    local titleWidth=math.max(1,w-closeW-actionW-9)
+    if inlineSearch then titleWidth=math.min(78,math.floor(w*0.36)) end
+    place(v.title,4,0,titleWidth,header)
     v.searchBar.visible=searchable
     if searchable then
-        place(v.searchBar,0,top,w,input)
-        place(v.search,7,0,math.max(1,w-14),input)
+        local searchX=inlineSearch and (titleWidth+7) or 0
+        local searchWidth=math.max(1,w-searchX)
+        local searchHeight=inlineSearch and header or input
+        place(v.searchBar,searchX,inlineSearch and 0 or top,searchWidth,searchHeight)
+        place(v.search,7,0,math.max(1,searchWidth-14),searchHeight)
         if v.large then font(v.search,23) end
-        top=top+input+4
+        if not inlineSearch then top=top+input+4 end
     end
     local body=math.max(1,h-top)
     place(v.content,0,top,w,body)
@@ -477,7 +484,7 @@ end
 
 local layoutFooter
 
-local function footerMetrics(footer,width,lineHeight,buttonHeight,compact)
+local function footerMetrics(footer,width,lineHeight,buttonHeight,compact,inline)
     if not footer then return 0,0,0 end
     local detail=footer.detail or ""
     local detailHeight=0
@@ -486,6 +493,9 @@ local function footerMetrics(footer,width,lineHeight,buttonHeight,compact)
         detailHeight=lineHeight*math.min(compact and 1 or 2,lines)
     end
     local titleHeight=footer.input and math.max(lineHeight,buttonHeight) or lineHeight
+    if inline then
+        return math.max(titleHeight,buttonHeight)+4,0,math.max(titleHeight,buttonHeight)
+    end
     return titleHeight+detailHeight+2+#(footer.groups or {})*(buttonHeight+gap),detailHeight,titleHeight
 end
 
@@ -504,9 +514,9 @@ local function layoutWindow(v,x,y,w,h)
     font(v.title,large and 32 or v.titleSize)
     if v.xButton then place(v.xButton,width-54,4,45,40) end
     v.win:SetXY(x+math.floor((w-width)/2),y+math.floor((h-height)/2))
-    local left,top=16,splitPlan and 34 or math.min(large and 56 or 59, math.floor(height/6))
+    local left,top=16,splitPlan and 32 or math.min(large and 56 or 59, math.floor(height/6))
     local controls=page.actions or {}
-    local toolbarH=splitPlan and (height<350 and 28 or 34)
+    local toolbarH=splitPlan and (height<350 and 28 or 38)
         or math.max(26,math.min(large and 49 or 38, math.floor(height/8)))
     local controlFont=splitPlan and 17 or (large and 24 or nil)
     -- Return/search occupy the first row. Extra actions use their own strip.
@@ -540,9 +550,11 @@ local function layoutWindow(v,x,y,w,h)
             top=top+noticeHeight+3
         end
     end
-    local footerButtonH=splitPlan and math.min(30,toolbarH) or math.min(34,toolbarH)
+    local footerButtonH=splitPlan and (height>=390 and 42 or 31) or math.min(34,toolbarH)
     local footerLineH=splitPlan and height<350 and 16 or 20
-    local footerH,detailH,footerTitleH=footerMetrics(page.footer,body,footerLineH,footerButtonH,height<350)
+    local inlineFooter=splitPlan and height<305 and body>=280 and #(page.footer.groups or {})==1
+        and not page.footer.detail
+    local footerH,detailH,footerTitleH=footerMetrics(page.footer,body,footerLineH,footerButtonH,height<350,inlineFooter)
     local footerTop=height-10-footerH
     local bottom=math.max(1,footerTop-top-5)
     place(v.background,left-4,top-2,body+8,bottom+4)
@@ -554,7 +566,8 @@ local function layoutWindow(v,x,y,w,h)
         body=math.max(1,body-pickerW-gutter)
         v.picker.large,v.picker.rowHeight=large,v.rowHeight
         v.picker.compact=splitPlan and height<350
-        if v.picker.compact then v.picker.rowHeight=36 end
+        v.picker.inlineSearch=splitPlan and height<315
+        if v.picker.compact then v.picker.rowHeight=40 end
         local pickerX=left+body+gutter
         if page.picker.side=="left" then
             pickerX,mainX=left,left+pickerW+gutter
@@ -562,7 +575,7 @@ local function layoutWindow(v,x,y,w,h)
         layoutPicker(v.picker,pickerX,top,pickerW,bottom)
     end
     v.stackedActions=page.rowActionWidths~=nil and body<320
-    if v.stackedActions then v.rowHeight=66 end
+    if v.stackedActions then v.rowHeight=splitPlan and height<260 and 58 or 66 end
     if page.listTitle then
         if not v.listTitle then
             v.listTitle=label("ACSScrollListTitle",18,CS.UnityEngine.Color.black)
@@ -579,11 +592,11 @@ local function layoutWindow(v,x,y,w,h)
     place(v.content,mainX,top,body,bottom)
     place(v.empty,mainX,top,body,math.min(bottom,v.rowHeight))
     if page.footer or v.footerButtons then
-        layoutFooter(v,left,footerTop,width-2*left,footerTitleH,detailH,footerButtonH)
+        layoutFooter(v,left,footerTop,width-2*left,footerTitleH,detailH,footerButtonH,inlineFooter)
     end
 end
 
-layoutFooter=function(v,left,top,width,lineHeight,detailHeight,buttonHeight)
+layoutFooter=function(v,left,top,width,lineHeight,detailHeight,buttonHeight,inline)
     local footer=v.page.footer
     v.footerActions={}
     if not v.footerButtons and footer then
@@ -601,8 +614,9 @@ layoutFooter=function(v,left,top,width,lineHeight,detailHeight,buttonHeight)
         for _,btn in ipairs(v.footerButtons) do btn.visible=false end
         return
     end
-    v.footerTitle.visible,v.footerDetail.visible=true,detailHeight>0
+    v.footerTitle.visible,v.footerDetail.visible=not (inline and footer.input),detailHeight>0
     v.footerTitle.text,v.footerDetail.text=footer.title or "",footer.detail or ""
+    local labelWidth=inline and math.min(155,math.floor(width*0.30)) or width
     local inputWidth=0
     if footer.input then
         if not v.footerBar then
@@ -619,24 +633,28 @@ layoutFooter=function(v,left,top,width,lineHeight,detailHeight,buttonHeight)
                 end
             end)
         end
-        inputWidth=math.min(156,math.floor(width/3))
+        inputWidth=inline and labelWidth or math.min(156,math.floor(width/3))
         v.settingFooterInput=true
         v.footerInput.promptText=footer.input.placeholder or ""
         if v.footerInput.text~=footer.input.text then v.footerInput.text=footer.input.text or "" end
         v.settingFooterInput=false
         v.footerBar.visible=true
-        place(v.footerBar,left+width-inputWidth,top,inputWidth,lineHeight)
+        local inputX=inline and left or left+width-inputWidth
+        place(v.footerBar,inputX,top,inputWidth,lineHeight)
         place(v.footerInput,7,0,math.max(1,inputWidth-14),lineHeight)
     elseif v.footerBar then
         v.footerBar.visible=false
     end
-    place(v.footerTitle,left,top,math.max(1,width-(inputWidth>0 and inputWidth+8 or 0)),lineHeight)
-    font(v.footerTitle,18,true)
+    place(v.footerTitle,left,top,math.max(1,labelWidth-(not inline and inputWidth>0 and inputWidth+8 or 0)),lineHeight)
+    font(v.footerTitle,inline and 16 or 18,true)
     if detailHeight>0 then place(v.footerDetail,left,top+lineHeight,width,detailHeight) end
+    local groupX=inline and left+labelWidth+gap or left
+    local groupY=inline and top or top+lineHeight+detailHeight+2
+    local groupWidth=inline and width-labelWidth-gap or width
     local index=0
     local groups=footer.groups or {}
     for row,group in ipairs(groups) do
-        local cw=math.max(1,math.floor((width-math.max(0,#group-1)*gap)/math.max(1,#group)))
+        local cw=math.max(1,math.floor((groupWidth-math.max(0,#group-1)*gap)/math.max(1,#group)))
         for col,action in ipairs(group) do
             index=index+1
             v.footerActions[index]=action
@@ -653,7 +671,9 @@ layoutFooter=function(v,left,top,width,lineHeight,detailHeight,buttonHeight)
                 v.footerButtons[index]=btn
             end
             btn.title,btn.visible,btn.grayed=action.label,true,action.enabled==false
-            menuButton(btn,left+(col-1)*(cw+gap),top+lineHeight+detailHeight+2+(row-1)*(buttonHeight+gap),cw,buttonHeight,17)
+            menuButton(btn,groupX+(col-1)*(cw+gap),groupY+(row-1)*(buttonHeight+gap),cw,buttonHeight,17)
+            local label=btn:GetTextField()
+            if label then font(label,17,action.primary==true) end
         end
     end
     for i=index+1,#v.footerButtons do v.footerButtons[i].visible=false end

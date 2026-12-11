@@ -23,10 +23,16 @@ end
 
 local function partInfo(p)
     local d=p and p.def
-    if not d or type(d.Name)~="string" or d.Name=="" or number(d.CantPractice)~=0 then return end
-    local kind=tostring(d.Kind)
-    if kind=="Virtual" or kind=="Meridian" then return end
-    return {id=d.Name,partName=d.Name,name=d.DisplayName or d.Name,kind=kind,baseCache=d.BPQLabelBaseCache}
+    if not d or type(d.Name)~="string" or d.Name=="" then return end
+    local cantPractice=number(d.CantPractice)
+    if not cantPractice or cantPractice>0 then return end
+    local catalog=GameMain:GetMod("ACSQuenchCatalog",true)
+    local kind=catalog and catalog:PartKind(d.Name,d.Kind)
+    if not kind then return end
+    local name=d.DisplayName
+    if type(name)~="string" or name=="" then name=d.Name end
+    -- The native resolver treats an unset live cache as the standard BaseCache.
+    return {id=d.Name,partName=d.Name,name=name,kind=kind,baseCache=d.BPQLabelBaseCache or ""}
 end
 
 local function parts(npc)

@@ -489,14 +489,57 @@ local pools = {
     },
 }
 
-local function resolvePart(id, kind, baseCache)
+-- Public XiaWorld.g_emBodyPartKind ordinals, also returned by lightweight bridges.
+local kindByNumber = {[0]="Virtual", "Bone", "Organ", "Flesh", "Meridian", "Any"}
+local trainableKind = {Bone=true, Organ=true, Flesh=true}
+
+local function parseKind(text)
+    local token = text:match("^XiaWorld%.g_emBodyPartKind[%.:%s]+([%a%d]+)$") or text
+    return kindByNumber[tonumber(token)] or token
+end
+
+local function enumName(value)
+    local kind = type(value)
+    if kind == "number" then return kindByNumber[value] end
+    if kind == "string" then return parseKind(value) end
+    if kind ~= "userdata" and kind ~= "table" then return end
+
+    local ok, number = pcall(function() return value + 0 end)
+    if ok and type(number) == "number" then return kindByNumber[number] end
+    local name
+    ok, name = pcall(function()
+        local native = CS and CS.XiaWorld and CS.XiaWorld.g_emBodyPartKind
+        if native then
+            for _, name in pairs(kindByNumber) do
+                if value == native[name] then return name end
+            end
+        end
+    end)
+    if ok and name then return name end
+    local rendered
+    ok, rendered = pcall(tostring, value)
+    if ok then return parseKind(rendered) end
+end
+
+function catalog:PartKind(id, value)
+    local known = bodyParts[id]
+    local kind
+    if value == nil then
+        kind = known and known[1]
+    else
+        kind = enumName(value)
+    end
+    if trainableKind[kind] then return kind end
+end
+
+local function resolvePart(id, value, baseCache)
+    local kind = catalog:PartKind(id, value)
+    if not kind then return end
     local reference = bodyParts[id]
-    if not kind and reference then kind = reference[1] end
     if baseCache == nil then baseCache = reference and reference[2] or "BaseCache" end
     if baseCache == "" then baseCache = "BaseCache" end
     local rules = baseLabels[baseCache]
-    local basic = rules and (rules[kind] or rules.Any)
-    return kind, basic
+    return kind, rules and (rules[kind] or rules.Any)
 end
 
 function catalog:Get(id)

@@ -81,16 +81,88 @@ local function removeEscape()
     escape = nil
 end
 
-local function showEscape(window)
+local function viewport(root)
+    local width,height = root.width,root.height
+    local screen = CS.UnityEngine.Screen
+    if screen and screen.width>0 and screen.height>0 then
+        local area = screen.safeArea
+        if area and area.width>0 and area.height>0 then
+            local sx,sy = width/screen.width,height/screen.height
+            return area.x*sx,(screen.height-area.y-area.height)*sy,area.width*sx,area.height*sy
+        end
+    end
+    return 0,0,width,height
+end
+
+local function normalClose(window)
+    if window.closeButton then return window.closeButton end
+    local pane = window.contentPane
+    local frame = pane and pane.GetChild and pane:GetChild("frame")
+    if frame and frame.GetChild then
+        return frame:GetChild("n5") or frame:GetChild("closeButton")
+    end
+end
+
+local function overlaps(x,y,w,h,area,space)
+    return x<area.x+area.width+space and x+w>area.x-space
+        and y<area.y+area.height+space and y+h>area.y-space
+end
+
+local function escapePosition(root,window,button)
+    local rect = CS.UnityEngine.Rect
+    local frame = window:TransformRect(rect(0,0,window.width,window.height),root)
+    local buttonBox = window:TransformRect(rect(0,0,button.width,button.height),root)
+    local w,h = buttonBox.width,buttonBox.height
+    local x,y,width,height = viewport(root)
+    if w<=0 or h<=0 or w+8>width or h+8>height then return end
+    local ok,cross = pcall(normalClose,window)
+    local crossBox
+    if ok and cross and cross.visible~=false then
+        local read,bounds = pcall(function()
+            return cross:TransformRect(rect(0,0,cross.width,cross.height),root)
+        end)
+        if read then crossBox=bounds end
+    end
+    crossBox = crossBox or {x=frame.x+frame.width-54,y=frame.y,width=54,height=44}
+    local left,right = frame.x+8,frame.x+frame.width-w-8
+    local near,far = left,right
+    if crossBox.x+crossBox.width/2<frame.x+frame.width/2 then near,far=right,left end
+    local header = frame.y+1
+    -- First fit a separate strip, then use the opposite end of the header.
+    local candidates = {
+        {near,frame.y-h-6,true},
+        {near,frame.y+frame.height+6,true},
+        {frame.x-w-6,header,true},
+        {frame.x+frame.width+6,header,true},
+        {near,header},
+        {far,header},
+        {near,frame.y+frame.height-h-4},
+        {far,frame.y+frame.height-h-4}
+    }
+    for _,candidate in ipairs(candidates) do
+        local px = math.max(x+4,math.min(candidate[1],x+width-w-4))
+        local py = math.max(y+4,math.min(candidate[2],y+height-h-4))
+        if not overlaps(px,py,w,h,crossBox,6)
+            and (not candidate[3] or not overlaps(px,py,w,h,frame,4)) then
+            local localPoint = root:TransformRect(rect(px,py,0,0),window)
+            return localPoint.x,localPoint.y
+        end
+    end
+end
+
+local function showEscape(root,window)
     if escape and (escape.window~=window or escape.button.isDisposed) then removeEscape() end
     if not window then return end
     if not escape then
         local gui = CS.FairyGUI
         local button = gui.UIPackage.CreateObject("InGame","WndBnt3").asButton
         button.name,button.title,button.tooltips = "ACSWindowEscape","强制关闭","也可双击窗口外空白处"
-        button:SetSize(86,32)
-        local text = button.GetTextField and button:GetTextField()
-        if text and gui.AutoSizeType then text.autoSize = gui.AutoSizeType.Shrink end
+        button.visible=false
+        button:SetSize(88,32)
+        local field = button.GetTextField and button:GetTextField()
+        if field and gui.AutoSizeType then
+            field.autoSize,field.singleLine = gui.AutoSizeType.Shrink,true
+        end
         button.onClick:Add(function()
             local _,active = top()
             if active==window then close(window) end
@@ -98,11 +170,13 @@ local function showEscape(window)
         window:AddChild(button)
         escape = {window=window,button=button}
     end
-    local x,y = math.max(2,window.width-118),window.y>=34 and -33 or 6
-    if x~=escape.x or y~=escape.y then
+    local ok,x,y = pcall(escapePosition,root,window,escape.button)
+    local visible=ok and x~=nil
+    if visible and (x~=escape.x or y~=escape.y) then
         escape.button:SetXY(x,y)
         escape.x,escape.y = x,y
     end
+    if escape.button.visible~=visible then escape.button.visible=visible end
 end
 
 local function unbind()
@@ -131,8 +205,8 @@ end
 
 function dismiss:OnRender()
     pcall(bind)
-    local _,window = top()
-    pcall(showEscape,window)
+    local root,window = top()
+    pcall(showEscape,root,window)
 end
 
 function dismiss:OnLeave()

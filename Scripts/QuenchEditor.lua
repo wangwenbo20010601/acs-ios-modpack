@@ -11,14 +11,22 @@ local function refreshProgress(s,draft)
     draft.levels=ok and type(levels)=="table" and levels or nil
 end
 
+local function refreshCatalogue(draft)
+    local part=draft.part
+    local ok,rows=pcall(function()
+        return service("ACSQuenchCatalog"):List(part.partName or part.id,part.kind,part.baseCache)
+    end)
+    draft.catalogue=ok and type(rows)=="table" and rows or {}
+end
+
 local function selectPart(s,part)
     local draft=s.drafts[part.id]
     if not draft then
         local saved=service("ACSQuenchPlan"):GetPlan(s.npc.ID,part.id)
-        local catalogue=service("ACSQuenchCatalog"):List(part.partName or part.id,part.kind,part.baseCache)
-        draft={part=part,saved=saved,targets=saved and saved.targets or {},catalogue=catalogue}
+        draft={part=part,saved=saved,targets=saved and saved.targets or {}}
         s.drafts[part.id]=draft
     end
+    refreshCatalogue(draft)
     refreshProgress(s,draft)
     s.draft,s.pickPart,s.edit=draft,false,nil
 end
@@ -161,7 +169,8 @@ render=function(s)
                 tooltip="当前 "..tostring(level or "—").." 层 · 上限 "..item.max.." 层"}
         end
     end
-    local picker={side="left",fraction=0.38,rows=pickerRows,title=picking and "切换部位" or "词条库",
+    local picker={side="left",fraction=0.38,rows=pickerRows,title=picking and "选择部位" or "词条库",
+        empty=picking and "没有可设置的部位" or "未能读取这个部位的词条库",
         searchPrompt=picking and "搜索部位" or "搜索词条",query=position and position.query,offset=position and position.offset,
         choose=function(row,q,y)
             dispatch(function()
@@ -172,41 +181,66 @@ render=function(s)
                 end
             end,true)(q,y)
         end}
+    local catalogueReady=d and #d.catalogue>0
     local status="全局重抽上限 "..s.rerolls.." 次"
-    local footer={title=status,detail="保存后，在原版淬体页选择精华并开始。",groups={{
+    local saveAction=action("保存设置",function() save(s,d) end,catalogueReady==true)
+    saveAction.primary=true
+    local controls={
         action("重抽 −",function() s.rerolls=math.max(0,s.rerolls-1) end,s.rerolls>0),
-        action("重抽 +",function() s.rerolls=math.min(3,s.rerolls+1) end,s.rerolls<3),
-        action("保存设置",function() save(s,d) end,d~=nil),
-        action("停用此部位",function()
+        action("重抽 +",function() s.rerolls=math.min(3,s.rerolls+1) end,s.rerolls<3)
+    }
+    if d and d.saved and d.saved.enabled then
+        controls[#controls+1]=action("停用此部位",function()
             if plan:SetEnabled(s.npc,d.part.id,false) then
                 d.saved=plan:GetPlan(s.npc.ID,d.part.id)
-                s.note="已停用此部位。已保存的词条目标仍可继续编辑。"
+                s.note="已停用此部位。"
             else s.note="此部位未能停用。" end
-        end,d~=nil and d.saved~=nil and d.saved.enabled)
-    }}}
+        end)
+    end
+    if d and not catalogueReady and not picking then
+        local retry=action("重新读取",function()
+            d.cataloguePosition=nil
+            refreshCatalogue(d)
+            s.note=#d.catalogue>0 and "词条库已加载。点词条加入目标。" or "此部位仍未读到词条。请试试其他部位。"
+        end)
+        retry.primary=true
+        controls[#controls+1]=retry
+    elseif d then
+        controls[#controls+1]=saveAction
+    end
+    local footer={title=status,groups={controls}}
     if s.edit then
         local edit=s.edit
-        footer.detail=edit.name.." · 目标层数 1–"..edit.max
+        footer.title=edit.name.." · 1–"..edit.max.." 层"
         footer.input={text=edit.text,placeholder="目标层数",change=function(text)
             if active() and s.edit==edit then edit.text=text end
         end}
-        table.insert(footer.groups,1,{
-            action("应用层数",function() applyLevel(s,false) end),
+        saveAction.primary=false
+        local apply=action("应用层数",function() applyLevel(s,false) end)
+        apply.primary=true
+        footer.groups={{
+            action("取消编辑",function() s.edit=nil end),
             action("满层",function() applyLevel(s,true) end),
-            action("取消编辑",function() s.edit=nil end)})
+            saveAction,apply
+        }}
     end
     local name=tostring(s.npc.Name or s.npc.ID)
     local partName=d and displayPart(d.part)
     local focus=d and d.focusId
     if d then d.focusId=nil end
     local ok,why=service("ACSMobileScrollMenu"):Show(s,{
-        title="淬体设置 · "..name,wide=true,pause=false,rows=rows,active=active,
-        listTitle=partName and "计划目标 · "..partName or "计划目标",
-        empty=d and "点左侧词条添加目标" or "先从左侧选择部位",
+        title="自动淬体计划 · "..name,wide=true,pause=false,rows=rows,active=active,
+        listTitle=partName and "目标词条 · "..partName or "目标词条",
+        empty=d and (catalogueReady and "暂无目标\n点左侧词条即可添加" or "此部位暂无可编辑的目标")
+            or "先选择一个身体部位",
         offset=not focus and d and d.targetY or nil,focusId=focus,
         rowActions=true,rowActionSlots=4,rowActionWidths={66,32,32,48},picker=picker,footer=footer,
-        notice=s.note or (d and d.saved and d.saved.message)
-            or ((d and d.dirty or s.rerolls~=plan:Rerolls()) and "有未保存的设置。" or nil),
+        notice=s.note or (s.edit and ("输入最终层数 1–"..s.edit.max.."，再点应用或保存。"))
+            or (d and d.saved and d.saved.message)
+            or (picking and "点部位查看词条和目标。")
+            or (not catalogueReady and "词条暂不可用，可重新读取或更换部位。")
+            or ((d.dirty or s.rerolls~=plan:Rerolls()) and "有未保存的设置。")
+            or "点词条加目标。保存后回原版开始淬体。",
         actions={action(picking and d and "回到词条库" or partName and ("部位 · "..partName) or "选择部位",
             function() if d then s.pickPart=not s.pickPart end end,d~=nil)},
         close=function() if active() then editor:Close() end end
@@ -227,6 +261,7 @@ function editor:ShowFor(npc,parts,partId)
     for _,part in ipairs(parts) do
         if part.id==partId then selectPart(s,part);break end
     end
+    if partId and not s.draft then s.note="当前部位不可设置，请从左侧更换部位。" end
     return render(s)
 end
 
