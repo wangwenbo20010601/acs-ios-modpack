@@ -142,6 +142,7 @@ local function showSummary(id,map,summary,choices,fn)
     end
     w:Show()
     render()
+    if GameMain.ACSTrackWindow then GameMain.ACSTrackWindow(w.window,function() w:Hide() end) end
 end
 
 local function stats(existing,blocked,gates)

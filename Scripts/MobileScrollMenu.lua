@@ -23,6 +23,7 @@ end
 
 local function close(v)
     if current == v then current = nil end
+    if v.win and GameMain.ACSUntrackWindow then GameMain.ACSUntrackWindow(v.win) end
     if v.clock then
         local clock = v.clock
         v.clock = nil
@@ -580,6 +581,7 @@ local function build(v)
     v.note=pane:GetChild("n34").asTextField
     style(v.note)
     v.noteSize=v.note.textFormat.size or 18
+    if GameMain.ACSTrackWindow then GameMain.ACSTrackWindow(v.win,function() close(v) end) end
 end
 
 function menu:Show(owner,page)

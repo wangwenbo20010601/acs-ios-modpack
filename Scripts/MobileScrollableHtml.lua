@@ -2,6 +2,9 @@
 local scroll = GameMain:GetMod("ACSScrollableHtml")
 
 function scroll:Layout(window,x,y,width,height)
+    if GameMain.ACSTrackWindow then
+        GameMain.ACSTrackWindow(window.window,function() window:Hide() end)
+    end
     local pane = window.window.contentPane
     local viewport = pane.GetChild and pane:GetChild("ACSScrollableHtml")
     local field = pane.m_html or (viewport and viewport:GetChild("html")) or (pane.GetChild and pane:GetChild("html"))

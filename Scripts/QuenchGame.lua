@@ -1,8 +1,19 @@
--- Use the native, already-open result window and leave settlement to the game.
 local game = GameMain:GetMod("ACSQuenchGame")
 local rounds, badSave, windowType = {}, nil, nil
+local pending, busy = {}, {}
 
 local function result(status, message) return {status=status, message=message} end
+local function number(value)
+    if type(value)=="number" then return value end
+    if value==nil then return nil end
+    return tonumber(value) or (Lib and Lib.ToNumber and Lib.ToNumber(value))
+end
+local function copy(t)
+    if type(t)~="table" then return t end
+    local out={}
+    for k,v in pairs(t) do out[k]=copy(v) end
+    return out
+end
 local function body(npc)
     if not npc or npc.IsPlayerThing ~= true then return end
     local properties = npc.PropertyMgr
@@ -12,7 +23,7 @@ end
 
 local function partInfo(p)
     local d=p and p.def
-    if not d or type(d.Name)~="string" or d.Name=="" or d.CantPractice~=0 then return end
+    if not d or type(d.Name)~="string" or d.Name=="" or number(d.CantPractice)~=0 then return end
     local kind=tostring(d.Kind)
     if kind=="Virtual" or kind=="Meridian" then return end
     return {id=d.Name,partName=d.Name,name=d.DisplayName or d.Name,kind=kind,baseCache=d.BPQLabelBaseCache}
@@ -28,7 +39,7 @@ local function parts(npc)
         local data=partInfo(p)
         if data then found[#found+1]=data end
         local children=p.Child
-        if children then for i=0,children.Count-1 do visit(children[i]) end end
+        if children then for i=0,number(children.Count)-1 do visit(children[i]) end end
     end
     visit(anatomy.BodyRoot)
     return found
@@ -39,9 +50,9 @@ local function levels(bp,id)
     local data=bp:GetQuenchingData(id)
     local labels=data and data.ls
     if labels then
-        for i=0,labels.Count-1 do
+        for i=0,number(labels.Count)-1 do
             local key=labels[i].n
-            values[key]=bp:GetPartLabelLevel(id,key)
+            values[key]=number(bp:GetPartLabelLevel(id,key)) or 0
         end
     end
     return values
@@ -99,14 +110,14 @@ local function planError(catalog,bp,part,targets,values,possible,basic)
     end
     local needed=0
     for _ in pairs(slots) do needed=needed+1 end
-    if needed>bp:GetPartMaxLabelCount(part.id) then return "该部位的词条槽位不足。" end
+    if needed>number(bp:GetPartMaxLabelCount(part.id)) then return "该部位的词条槽位不足。" end
 end
 
 local function complete(targets,values,card,basic)
     for _,t in ipairs(targets) do
         local count=values[t.id] or 0
-        if card and card.Label==t.id then count=count+card.Lv end
-        if basic and basic.Label==t.id then count=count+basic.Lv end
+        if card and card.Label==t.id then count=count+number(card.Lv) end
+        if basic and basic.Label==t.id then count=count+number(basic.Lv) end
         if count<t.level then return false end
     end
     return true
@@ -117,12 +128,13 @@ local function choose(targets,values,cards,bp,id)
     for _,t in ipairs(targets) do
         if (values[t.id] or 0)<t.level then
             local best
-            for i=0,cards.Count-1 do
+            for i=0,number(cards.Count)-1 do
                 local c=cards[i]
-                if c.Label==t.id and c.Lv>0 and (not best or c.Lv>best.Lv) then best=c end
+                local lv=number(c.Lv)
+                if c.Label==t.id and lv and lv>0 and (not best or lv>number(best.Lv)) then best=c end
             end
             if best then
-                if bp:CheckAddLabel(id,best.Label)==0 then return best end
+                if number(bp:CheckAddLabel(id,best.Label))==0 then return best end
                 manual=true
             end
         end
@@ -137,7 +149,139 @@ local function getWindow()
         if xlua and xlua.private_accessible then pcall(xlua.private_accessible,cls) end
         windowType=cls
     end
-    return cls.Instance
+    if cls.HasInstance~=false then return cls.Instance end
+end
+
+local function regular(method)
+    local flag=method and method.SpecialFlag
+    return method and number(method.CantLoop)==0
+        and (not flag or flag=="" or flag:sub(1,10)=="NEEDCACHE_")
+end
+local function nextSeed(seed)
+    return (seed+1000000000+104729)%1999999999-1000000000
+end
+local function resultPopupShowing()
+    local cls=CS.Wnd_BodyRollShow
+    local window=cls and cls.HasInstance~=false and cls.Instance
+    return window and window.isShowing
+end
+local function historyEntry(bp,id)
+    local map=bp.DidQueching
+    if not map or not map:ContainsKey(id) then return end
+    local rows=map[id]
+    if rows and number(rows.Count)>0 then return rows,map end
+end
+local function historySeeds(original,count)
+    local state=assert(math.tointeger(original),"待结算批次没有原版种子")
+    local seeds={}
+    for i=1,count do
+        if original~=0 then
+            -- GRandom's seed update and rotate, isolated from the game's global streams.
+            state=(state*1103515245+12345)&0xffffffff
+            state=((state<<16)|(state>>16))&0xffffffff
+            seeds[i]=math.min(999999998,math.floor(state/4294967295*1999999998)-999999999)
+        else seeds[i]=math.random(-999999999,999999998) end
+    end
+    return seeds
+end
+local function prepareReceipt(mgr,npc,bp,id,targets,basic,batch,method,settings)
+    local seed=batch.seeds[batch.index]
+    local values=levels(bp,id)
+    local finished=complete(targets,values)
+    local retries=finished and 0 or math.max(0,math.min(3,math.floor(settings.rerolls or 0)))
+    local desiredBasic=#targets==1 and targets[1].id==basic and not finished
+    local flag=method.SpecialFlag or ""
+    local must=batch.index==#batch.seeds and flag:sub(1,10)=="NEEDCACHE_" and flag:sub(11) or nil
+    local card,first,count
+    for attempt=0,retries do
+        local cards=mgr:GetRandomQuenchingLabelList(npc,seed,id,batch.item,batch.method,1+number(method.LabelMoreCount),must)
+        count=cards and number(cards.Count) or 0
+        assert(count>0,"游戏未生成已付费批次的候选")
+        first=cards[0]
+        assert(first.Label==basic and number(first.Lv)>0,"基础卡与原版部位不一致")
+        card=choose(targets,values,cards,bp,id)
+        if count==1 and not desiredBasic then break end
+        if card and (not desiredBasic or number(card.Lv)>=8) then break end
+        seed=nextSeed(seed)
+    end
+    card=card or first
+    assert(number(bp:CheckAddLabel(id,card.Label))==0,"候选词条需要原版手动确认")
+    local bonus={id=first.Label,level=number(first.Lv)}
+    if count==1 then bonus.level=bonus.level+1;return {rewards={bonus}} end
+    return {rewards={{id=card.Label,level=number(card.Lv)},bonus}}
+end
+local function applyReceipt(npc,bp,id,receipt)
+    for _,reward in ipairs(receipt.rewards) do
+        if not reward.done then
+            local level=assert(number(bp:GetPartLabelLevel(id,reward.id)),"无法读取原版词条实际层数")
+            if reward.before==nil then reward.before=level end
+            if level==reward.before then bp:AddLabel(id,reward.id,reward.level,false) end
+            reward.done=true
+        end
+    end
+    if receipt.practiceDone then return end
+    local practice=npc.PropertyMgr.Practice
+    local stage,neck=assert(number(practice.StageValue),"无法读取原版修为"),practice.TouchNeck
+    if not receipt.practiceStarted then
+        receipt.practiceStarted,receipt.stage,receipt.neck=true,stage,neck
+    end
+    if stage==receipt.stage and neck==receipt.neck then
+        local count=number(bp:GetPartQuenchingCount(id))
+        practice:AddPractice(10+count*count,true)
+    end
+    receipt.practiceDone=true
+end
+local function settleHistory(npc,bp,part,targets,settings,key,q)
+    local id=part.id
+    local batch=pending[key]
+    local rows,map
+    if not batch then
+        rows,map=historyEntry(bp,id)
+        if not rows then return end
+    end
+    local window=getWindow()
+    if resultPopupShowing() or (window and window.isShowing) then return end
+    local catalog=GameMain:GetMod("ACSQuenchCatalog",true)
+    local basic=catalog:BaseId(id,part.kind,part.baseCache)
+    local mgr=CS.XiaWorld.PracticeMgr.Instance
+    local ok,why=pcall(function()
+        if not batch then
+            local first=rows[0]
+            local method=mgr:GetBodyQuenchingMethodDef(first.m)
+            local count=regular(method) and number(method.RollCount) or nil
+            assert(count and count>=1 and count<=32 and (first.i==nil or type(first.i)=="string"),"有特殊或未知的原版待选批次")
+            local possible=catalog:Reachable(id,part.kind,part.baseCache,first.m,first.i)
+            local invalid=planError(catalog,bp,part,targets,levels(bp,id),possible,basic)
+            assert(not invalid,invalid)
+            batch={method=first.m,item=first.i,seeds=historySeeds(number(first.s),count),index=1,attempts=0}
+            batch.receipt=prepareReceipt(mgr,npc,bp,id,targets,basic,batch,method,settings)
+            -- Generate the first receipt before transferring the paid entry.
+            -- No game API which can award a label runs while both copies exist.
+            rows:RemoveAt(0)
+            pending[key]=batch
+            if number(rows.Count)==0 then map:Remove(id) end
+        end
+        local method=mgr:GetBodyQuenchingMethodDef(batch.method)
+        assert(regular(method),"本轮原版淬体方法变更")
+        if not batch.receipt then
+            batch.receipt=prepareReceipt(mgr,npc,bp,id,targets,basic,batch,method,settings)
+        end
+        applyReceipt(npc,bp,id,batch.receipt)
+        batch.index,batch.receipt,batch.attempts=batch.index+1,nil,0
+        if batch.index>#batch.seeds then pending[key]=nil end
+    end)
+    if not ok then
+        stopLoop(q)
+        local saved=pending[key]
+        if saved then
+            saved.attempts=saved.attempts+1
+            if saved.attempts<3 then return result("recovering","保留已付费结果，正在恢复结算。") end
+        end
+        print("[淬体计划] "..tostring(why))
+        return result("blocked","后台淬体已暂停。已付费结果仍保留，可重新启用本部位继续处理。")
+    end
+    if complete(targets,levels(bp,id)) then stopLoop(q) end
+    return result("picked","已结算一张后台候选，剩余已付费结果继续处理。")
 end
 
 -- The game may settle a filtered draw inside ShowData without displaying it.
@@ -145,7 +289,7 @@ end
 -- inspect intermediate levels. Restore the player's loop only on the same
 -- still-pending task if this call returned control before the batch closed.
 local function resumePendingLoop(bp,id,q,wasLoop,targets)
-    if wasLoop and bp:GetDoingQuenching(id)==q and q.seeds and q.seeds.Count>0
+    if wasLoop and bp:GetDoingQuenching(id)==q and q.seeds and number(q.seeds.Count)>0
        and not complete(targets,levels(bp,id)) then
         q.loop=true
     end
@@ -160,17 +304,25 @@ local function step(npc,id,targets,settings)
     end
     local q=bp:GetDoingQuenching(id)
     local values=levels(bp,id)
-    local key=tostring(npc.ID)..":"..id
+    local key=tostring(number(npc.ID))..":"..id
+    local background=settleHistory(npc,bp,part,targets,settings,key,q)
+    if background then return background end
+    local archived=historyEntry(bp,id)
+    if pending[key] or (archived and (not q or not q.seeds or number(q.seeds.Count)==0)) then
+        return result("waiting","等待当前原版淬体窗口退出。")
+    end
     if q then
         if q.part~=id then return result("blocked","任务部位不符。") end
         local method=CS.XiaWorld.PracticeMgr.Instance:GetBodyQuenchingMethodDef(q.method)
-        if not method or q.yishan or method.CantLoop~=0 or method.SpecialFlag=="REBUILD" or method.SpecialFlag=="RESET" or method.SpecialFlag=="YISHAN" then
+        if not regular(method) or q.yishan then
             return result("blocked","特殊淬炼请按原版操作。")
         end
     end
     if complete(targets,values) then
         stopLoop(q)
-        return result("done","目标已达标，该部位不再续开下一轮。")
+        if not q or (q.seeds and number(q.seeds.Count)==0) then
+            return result("done","目标已达标，该部位不再续开下一轮。")
+        end
     end
     if not q then return result("waiting","请用原版界面开始此部位的普通淬炼。") end
     local catalog=GameMain:GetMod("ACSQuenchCatalog",true)
@@ -198,23 +350,24 @@ local function step(npc,id,targets,settings)
         return result("waiting","等待选卡窗口位于最上层。")
     end
     local seeds,cards=q.seeds,window.Labels
-    if not seeds or seeds.Count<1 or not cards or cards.Count<2 or type(window.OnOK)~="function" then
+    local count=seeds and number(seeds.Count)
+    if not count or count<1 or not cards or number(cards.Count)<2 or type(window.OnOK)~="function" then
         stopLoop(q)
         return result("blocked","无法核对本轮选卡，请手动选择。")
     end
     local original=cards[0]
-    if original.Label~=basic or type(original.Lv)~="number" or original.Lv<1 then
+    if original.Label~=basic or not number(original.Lv) or number(original.Lv)<1 then
         stopLoop(q)
         return result("blocked","本轮首张卡与部位百炼不符，请手动选择。")
     end
-    local head=seeds[0]
+    local head=number(seeds[0])
     if type(head)~="number" then
         stopLoop(q)
         return result("blocked","无法确认当前已付费轮次。")
     end
     local record=rounds[key]
-    if not record or record.seed~=head or record.count~=seeds.Count or record.method~=q.method or record.item~=(q.item or "") then
-        record={seed=head,count=seeds.Count,method=q.method,item=q.item or "",used=0}
+    if not record or record.seed~=head or record.count~=count or record.method~=q.method or record.item~=(q.item or "") then
+        record={seed=head,count=count,method=q.method,item=q.item or "",used=0}
         rounds[key]=record
     end
     if record.locked then return result("blocked","本轮已交由游戏处理，请在原生窗口确认。") end
@@ -223,27 +376,27 @@ local function step(npc,id,targets,settings)
         stopLoop(q)
         return result("blocked","本轮的目标需要游戏确认，已停止续炼，请手动选卡。")
     end
-    local weakBasic=choice and #targets==1 and targets[1].id==basic and choice.Lv<8
-    local allowed=math.max(0,math.min(3,math.floor(settings.rerolls or 0)))
+    local weakBasic=choice and #targets==1 and targets[1].id==basic and number(choice.Lv)<8
+    local allowed=complete(targets,values) and 0 or math.max(0,math.min(3,math.floor(settings.rerolls or 0)))
     if (not choice or weakBasic) and record.used<allowed and type(window.ShowData)=="function" then
         -- Rebuild the same paid round. Never add/remove seeds or grant labels.
         -- A fixed next seed means reloading cannot obtain an extra set of candidates.
-        local nextSeed=(head+1000000000+104729)%1999999999-1000000000
+        local seed=nextSeed(head)
         record.used=record.used+1
         record.locked=true
         local wasLoop=q.loop
         stopLoop(q)
         local ok=pcall(function()
-            seeds[0]=nextSeed
-            assert(seeds[0]==nextSeed)
-            record.seed=nextSeed
+            seeds[0]=seed
+            assert(number(seeds[0])==seed)
+            record.seed=seed
             window:ShowData()
         end)
         if not ok then
             stopLoop(q)
             return result("blocked","原生刷新未能确认，已停止续炼。请手动处理本轮。")
         end
-        if q.seeds==seeds and seeds.Count==record.count and seeds[0]==nextSeed and window.isShowing and window.QData==q and window.Labels==cards then
+        if q.seeds==seeds and number(seeds.Count)==record.count and number(seeds[0])==seed and window.isShowing and window.QData==q and window.Labels==cards then
             stopLoop(q)
             return result("blocked","原生窗口未更新候选，已停止续炼。请手动处理本轮。")
         end
@@ -254,14 +407,14 @@ local function step(npc,id,targets,settings)
     choice=choice or original
     -- OnOK validates the chosen card only. A capped *bonus* base card does
     -- not make a different, otherwise eligible target require confirmation.
-    if bp:CheckAddLabel(id,choice.Label)~=0 then
+    if number(bp:CheckAddLabel(id,choice.Label))~=0 then
         stopLoop(q)
         return result("blocked","该选择需要游戏确认，已停止续炼，请手动处理本轮。")
     end
     -- OnOK consumes one seed and also awards card zero. Prevent the native
     -- end-of-batch repeat from charging another round when this pick finishes.
     local finishing=complete(targets,values,choice,original)
-    local guard=q.loop and (finishing or seeds.Count>1)
+    local guard=q.loop and (finishing or count>1)
     if guard then stopLoop(q) end
     record.locked=true
     local ok=pcall(window.OnOK,window,choice,nil)
@@ -271,9 +424,9 @@ local function step(npc,id,targets,settings)
     end
     if complete(targets,levels(bp,id)) then
         stopLoop(bp:GetDoingQuenching(id))
-        return result("done","实际词条层数已达标，该部位不再续炼。")
+        if number(seeds.Count)==0 and not archived then return result("done","实际词条层数已达标，该部位不再续炼。") end
     end
-    if window.isShowing and window.QData==q and seeds.Count==record.count and seeds[0]==head then
+    if window.isShowing and window.QData==q and number(seeds.Count)==record.count and number(seeds[0])==head then
         stopLoop(q)
         return result("blocked","原生窗口尚未消费本轮，请手动确认。")
     end
@@ -282,23 +435,35 @@ local function step(npc,id,targets,settings)
 end
 
 function game:Step(npc,id,targets,settings)
+    local key=tostring(number(npc and npc.ID))..":"..id
+    if busy[key] then return result("waiting","结算仍在进行。") end
+    busy[key]=true
     local ok,value=pcall(step,npc,id,targets,settings)
+    busy[key]=nil
     if ok then return value end
     return result("unsupported","此版本未提供所需的淬体接口，请改用原版选卡。")
 end
 
 function game:Reset() windowType=nil end
+function game:Retry(npc,id)
+    local batch=pending[tostring(number(npc.ID))..":"..id]
+    if batch then batch.attempts=0 end
+end
+function game:CanRecover(npcId,id)
+    local batch=pending[tostring(number(npcId))..":"..id]
+    return batch and batch.attempts<3
+end
 function game:OnSave()
     if badSave~=nil then return badSave end
     local data={}
     for key,r in pairs(rounds) do
         data[key]={seed=r.seed,count=r.count,method=r.method,item=r.item,used=r.used,locked=r.locked}
     end
-    return {version=1,rounds=data}
+    return {version=1,rounds=data,pending=copy(pending)}
 end
 function game:OnLoad(data)
     self:Reset()
-    rounds,badSave={},nil
+    rounds,badSave,pending,busy={},nil,{},{}
     if data==nil then return end
     if type(data)=="table" and data.version==1 and type(data.rounds)=="table" then
         for key,r in pairs(data.rounds) do
@@ -307,6 +472,32 @@ function game:OnLoad(data)
                 return
             end
             rounds[key]={seed=r.seed,count=r.count,method=r.method,item=r.item,used=r.used,locked=r.locked}
+        end
+        if data.pending~=nil and type(data.pending)~="table" then rounds,badSave={},data;return end
+        for key,batch in pairs(data.pending or {}) do
+            if type(key)~="string" or type(batch)~="table" or type(batch.method)~="string"
+                or type(batch.seeds)~="table" or #batch.seeds<1 or #batch.seeds>32
+                or type(batch.index)~="number" or batch.index%1~=0 or batch.index<1 or batch.index>#batch.seeds
+                or (batch.item~=nil and type(batch.item)~="string") then
+                rounds,pending,badSave={},{},data;return
+            end
+            for _,seed in ipairs(batch.seeds) do
+                if type(seed)~="number" or seed%1~=0 or seed< -999999999 or seed>999999998 then
+                    rounds,pending,badSave={},{},data;return
+                end
+            end
+            local receipt=batch.receipt
+            if receipt and (type(receipt)~="table" or type(receipt.rewards)~="table" or #receipt.rewards<1 or #receipt.rewards>2) then
+                rounds,pending,badSave={},{},data;return
+            end
+            for _,reward in ipairs(receipt and receipt.rewards or {}) do
+                if type(reward)~="table" or type(reward.id)~="string" or type(reward.level)~="number"
+                    or reward.level%1~=0 or reward.level<1 then
+                    rounds,pending,badSave={},{},data;return
+                end
+            end
+            pending[key]=copy(batch)
+            pending[key].attempts=0
         end
     else
         badSave=data

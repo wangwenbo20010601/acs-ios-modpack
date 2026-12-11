@@ -207,6 +207,7 @@ local function detach()
     local v = view
     view = nil
     if not v then return end
+    if GameMain.ACSUntrackWindow then GameMain.ACSUntrackWindow(v.window) end
     local list = v.list
     if v.showing and not list.isDisposed then readScroll(v) end
     commitScroll(v)
@@ -266,6 +267,17 @@ local function attach(v)
     end
 end
 
+local function track(v)
+    if GameMain.ACSTrackWindow then
+        GameMain.ACSTrackWindow(v.window,function()
+            readScroll(v)
+            commitScroll(v)
+            v.returnTicket = nil
+            v.holder:Hide()
+        end)
+    end
+end
+
 local function poll()
     local windows = GameMain:GetMod("Windows", true)
     local adapter = GameMain:GetMod("Jai_HotkeyAdapter", true)
@@ -283,9 +295,10 @@ local function poll()
         view = {window=w, pane=pane, list=list, holder=holder, adapter=adapter, original={}, sections={}, byName={},
                 baseX=w.scaleX or 1, baseY=w.scaleY or 1, showing=true}
         attach(view)
+        track(view)
     else
         local reopened = not view.showing
-        if reopened then view.returnTicket = nil end
+        if reopened then view.returnTicket = nil;track(view) end
         view.showing = true
         refresh(view, reopened)
     end

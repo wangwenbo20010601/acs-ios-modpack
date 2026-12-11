@@ -97,7 +97,7 @@ render=function()
             end)
         end
         line(table.concat(choices,"　"))
-        line("保存后在原版开始淬体。出现结果时，点开选卡窗口自动选择。")
+        line("保存后在原版选择精华并开始淬体。已付费的普通淬体可自动结算，持续淬体开关沿用原版。")
     elseif s.mode=="rerolls" then
         window:SetTitle("每次选词条的重抽上限")
         line("本存档所有计划共用，随当前计划一起保存。")
@@ -189,7 +189,7 @@ local function bind(w)
     end
 end
 
-function editor:ShowFor(npc,parts)
+function editor:ShowFor(npc,parts,partId)
     local simple=service("SimpleWindow")
     if not simple or not simple.CreateWindow then return false end
     if not window then
@@ -210,8 +210,14 @@ function editor:ShowFor(npc,parts)
     end
     session={npc=npc,parts=parts,revision=0}
     partsPage(session)
+    for _,part in ipairs(parts) do
+        if part.id==partId then editPart(session,part);break end
+    end
     window:Show()
     render()
+    if GameMain.ACSTrackWindow and window.window then
+        GameMain.ACSTrackWindow(window.window,function() self:Close() end)
+    end
     return true
 end
 function editor:Close()

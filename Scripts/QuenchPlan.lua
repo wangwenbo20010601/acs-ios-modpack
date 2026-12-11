@@ -7,8 +7,9 @@ local function removeAction(thing, ...)
 end
 
 local mod = GameMain:GetMod("ACSQuenchPlan")
-local function fresh() return {version = 1, people = {}, rerolls = 3} end
+local function fresh() return {version = 1, people = {}, rerolls = 3, notices = {}} end
 local state, unreadable, elapsed, lastTick = fresh(), nil, 0, nil
+local button,buttonPane,practiceClass
 
 local function clone(value)
     if type(value) ~= "table" then return value end
@@ -34,6 +35,10 @@ end
 local function validSave(data)
     if type(data) ~= "table" or data.version ~= 1 or type(data.people) ~= "table"
         or not integer(data.rerolls,0,3) then return false end
+    if data.notices~=nil and type(data.notices)~="table" then return false end
+    for id,value in pairs(data.notices or {}) do
+        if type(id)~="string" or value~=true then return false end
+    end
     for id,parts in pairs(data.people) do
         if type(id) ~= "string" or not id:match("^%d+$") or type(parts) ~= "table" then return false end
         for key,plan in pairs(parts) do
@@ -60,8 +65,13 @@ local function validSave(data)
 end
 
 local function service(name) return GameMain:GetMod(name, true) end
+local function numberId(id)
+    if id==nil then return end
+    return tonumber(id) or (Lib and Lib.ToNumber and Lib.ToNumber(id))
+end
+local function personId(n) return numberId(n and n.ID) end
 local function eligible(n)
-    return n and n.IsValid and not n.IsDeath and n.Camp == g_emFightCamp.Player and tonumber(n.ID) ~= nil
+    return n and n.IsValid and not n.IsDeath and n.Camp == g_emFightCamp.Player and personId(n)~=nil
 end
 local function partsFor(n)
     local engine = service("ACSQuenchGame")
@@ -75,7 +85,7 @@ local function say(text)
 end
 
 function mod:GetPlan(npcId,partId)
-    local parts = state.people[tostring(npcId)]
+    local parts = state.people[tostring(numberId(npcId))]
     return clone(parts and parts[partId])
 end
 function mod:Rerolls() return state.rerolls end
@@ -106,7 +116,7 @@ function mod:Configure(npc,partId,targets,rerolls)
             groups[item.group]=item.name
         end
     end
-    local id=tostring(npc.ID)
+    local id=tostring(personId(npc))
     local saved=state.people[id] or {}
     if #targets == 0 then
         saved[partId]=nil
@@ -114,13 +124,16 @@ function mod:Configure(npc,partId,targets,rerolls)
         saved[partId]={targets=clone(targets), enabled=true, status="ready"}
     end
     state.people[id]=next(saved) and saved or nil
+    state.notices[id]=nil
     state.rerolls=rerolls
+    local engine=service("ACSQuenchGame")
+    if engine and engine.Retry then engine:Retry(npc,partId) end
     return true
 end
 
 function mod:SetEnabled(npc,partId,enabled)
     if unreadable ~= nil or not eligible(npc) or type(enabled) ~= "boolean" then return false end
-    local parts=state.people[tostring(npc.ID)]
+    local parts=state.people[tostring(personId(npc))]
     local plan=parts and parts[partId]
     if not plan then return false end
     if enabled then return self:Configure(npc,partId,plan.targets,state.rerolls) end
@@ -128,13 +141,13 @@ function mod:SetEnabled(npc,partId,enabled)
     return true
 end
 
-function mod:Open(npc)
+function mod:Open(npc,partId)
     if not eligible(npc) then return false end
     if unreadable ~= nil then say("计划存档无法识别，已保留原数据。"); return false end
     local parts,reason=partsFor(npc)
     if not parts then say(reason); return false end
     local editor=service("ACSQuenchEditor")
-    local ok,opened=pcall(function() return editor:ShowFor(npc,parts) end)
+    local ok,opened=pcall(function() return editor:ShowFor(npc,parts,partId) end)
     if not ok or not opened then say("此版本暂时无法打开淬体计划触屏窗口。"); return false end
     return true
 end
@@ -142,10 +155,16 @@ end
 local function decorate(_,npc)
     if not eligible(npc) then return end
     removeAction(npc, "淬体计划")
+    removeAction(npc, "自动淬体")
     local body=npc.PropertyMgr and npc.PropertyMgr.Practice and npc.PropertyMgr.Practice.BodyPracticeData
     if not body then return end
-    addAction(npc, "淬体计划","res/Sprs/ui/icon_hand","GameMain:GetMod('ACSQuenchPlan'):Open(bind)",
-        "按部位安排词条、优先级和目标层数。",nil)
+    if GameMain.ACSAddAction then
+        GameMain.ACSAddAction(npc,"自动淬体","res/Sprs/ui/icon_hand","GameMain:GetMod('ACSQuenchPlan'):Open(bind)",
+            "按部位保存目标、优先级与层数。")
+    else
+        addAction(npc, "自动淬体","res/Sprs/ui/icon_hand","GameMain:GetMod('ACSQuenchPlan'):Open(bind)",
+            "按部位保存目标、优先级与层数。",nil)
+    end
 end
 
 function mod:OnEnter()
@@ -154,7 +173,9 @@ end
 
 local function npcById(id)
     local person=CS.XiaWorld.ThingMgr.Instance:FindThingByID(tonumber(id))
-    if eligible(person) and tostring(person.ID)==id then return person end
+    local world=CS.XiaWorld.World and CS.XiaWorld.World.Instance
+    if eligible(person) and tostring(personId(person))==id
+        and (not world or not world.map or (person.map==world.map and person.AtG)) then return person end
 end
 
 local function stepPart(engine,npc,partId,plan)
@@ -177,24 +198,42 @@ end
 local function advance()
     local engine=service("ACSQuenchGame")
     if not engine or not engine.Step then return end
+    local function runnable(id,partId,plan)
+        return plan.enabled or (plan.status=="blocked" and engine.CanRecover and engine:CanRecover(id,partId))
+    end
     for id,parts in pairs(state.people) do
         local any=false
-        for _,plan in pairs(parts) do if plan.enabled then any=true;break end end
-        if any then
+        for partId,plan in pairs(parts) do if runnable(id,partId,plan) then any=true;break end end
+        if any or state.notices[id] then
             local ok,npc=pcall(npcById,id)
             if ok and npc then
                 local finished=false
                 for partId,plan in pairs(parts) do
-                    if plan.enabled and stepPart(engine,npc,partId,plan) then finished=true end
+                    if runnable(id,partId,plan) then
+                        plan.enabled=true
+                        if stepPart(engine,npc,partId,plan) then finished=true end
+                    end
                 end
-                if finished then
+                if finished or state.notices[id] then
+                    finished=true
                     for _,plan in pairs(parts) do
                         if plan.enabled or plan.status=="blocked" then finished=false; break end
                     end
                 end
                 if finished then
-                    pcall(function() CS.XiaWorld.MainManager.Instance:Pause(false) end)
-                    say(tostring(npc.Name or npc.ID).." 的淬体计划已达标。")
+                    local idle=true
+                    local body=npc.PropertyMgr and npc.PropertyMgr.Practice and npc.PropertyMgr.Practice.BodyPracticeData
+                    if body and body.DoQuenchingMap then
+                        local count=body.DoQuenchingMap.Count
+                        idle=(type(count)=="number" and count or Lib.ToNumber(count))==0
+                    end
+                    state.notices[id]=not idle and true or nil
+                    if idle then
+                        pcall(function() CS.XiaWorld.MainManager.Instance:Pause(false) end)
+                        say(tostring(npc.Name or npc.ID).." 的淬体计划已达标。")
+                    end
+                elseif state.notices[id] then
+                    state.notices[id]=nil
                 end
             end
         end
@@ -218,10 +257,55 @@ local function poll(dt)
     advance()
 end
 function mod:OnStep(dt) poll(dt) end
-function mod:OnRender() poll(nil) end
+local function removeButton()
+    if button then pcall(function() button:RemoveFromParent();button:Dispose() end) end
+    button,buttonPane=nil,nil
+end
+local function nativeWindow()
+    local cls=CS.Wnd_BodyPractice
+    if cls and cls.HasInstance~=false then
+        if practiceClass~=cls then
+            if xlua and xlua.private_accessible then pcall(xlua.private_accessible,cls) end
+            practiceClass=cls
+        end
+        return cls.Instance
+    end
+end
+local function drawSettingsButton()
+    local w=nativeWindow()
+    local pane=w and w.isShowing and w.contentPane
+    if button and (not pane or buttonPane~=pane or button.parent~=pane) then removeButton() end
+    if not pane then return end
+    local start=pane.m_n172 or pane:GetChild("n172")
+    if not button and start then
+        local b=CS.FairyGUI.UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton
+        b.name,b.text="ACSBodyAutoPlan","自动淬体设置"
+        b:SetSize(128,38)
+        pane:AddChild(b)
+        button,buttonPane=b,pane
+        b.onClick:Add(function()
+            local current=nativeWindow()
+            if current~=w or not w.isShowing or button~=b then return end
+            local part=w.SelectPart
+            mod:Open(w.npc,part and part.def and part.def.Name)
+        end)
+    end
+    if button then
+        button.visible=start and start.visible~=false and w.SelectPart~=nil
+        if button.visible then
+            button:SetXY(math.max(0,math.min(start.x,pane.width-button.width)),
+                math.max(0,math.min(start.y+start.height+4,pane.height-button.height-4)))
+        end
+    end
+end
+function mod:OnRender()
+    pcall(drawSettingsButton)
+    poll(nil)
+end
 
 local function resetTransient()
     elapsed,lastTick=0,nil
+    removeButton()
     local editor=service("ACSQuenchEditor")
     if editor and editor.Close then pcall(editor.Close,editor) end
     local engine=service("ACSQuenchGame")
@@ -235,7 +319,7 @@ function mod:OnLoad(data)
     resetTransient()
     state,unreadable=fresh(),nil
     if data~=nil then
-        if validSave(data) then state=clone(data) else unreadable=clone(data) end
+        if validSave(data) then state=clone(data);state.notices=state.notices or {} else unreadable=clone(data) end
     end
 end
 function mod:NeedSyncData() return true end

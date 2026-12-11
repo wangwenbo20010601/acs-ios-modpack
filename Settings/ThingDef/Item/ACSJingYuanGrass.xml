@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ThingDefs><List>
+    <ThingDef Type="Item" Name="Item_JingYuancao" Parent="DrugBase">
+        <ThingName>精元草</ThingName>
+        <Desc>可直接服用以补充精元。由药田收获，也可在制药桌用灵仙草和清心草加工。</Desc>
+        <TexPath>res/Sprs/object/object_lingxiancao01</TexPath>
+        <MaxStack>500</MaxStack>
+        <MaxHitPoints>500</MaxHitPoints>
+        <Rate>5</Rate>
+        <Beauty>2</Beauty>
+        <ElementKind>Mu</ElementKind>
+        <Tags><Tag Name="Tame" Level="12"/><Tag Name="TameLing" Level="1"/></Tags>
+        <Flammability><Flammability>0.4</Flammability><FlameSpawnChance>0</FlameSpawnChance></Flammability>
+        <Light><Value>15</Value><Failing>0.8</Failing><FailRadius>0</FailRadius><Radius>1</Radius><Color>62F8FFFF</Color></Light>
+        <Item Lable="Drug">
+            <FabaoSuffix>花,蕊</FabaoSuffix>
+            <PhysicalLables><li>Soft1</li><li>Light1</li></PhysicalLables>
+            <Food><EatDirectable>1</EatDirectable><Nutrition>30</Nutrition><PracticeNutrition>30</PracticeNutrition></Food>
+            <BeMade>
+                <WorkToMake>50</WorkToMake>
+                <Quality>0</Quality>
+                <CostItems>
+                    <Item name="Item_MagicHerb" count="25"/>
+                    <Item name="Item_Mint" count="25"/>
+                </CostItems>
+            </BeMade>
+            <BeMaterial><FlammabilityWhenBeMain>0.4</FlammabilityWhenBeMain><BeautyWhenBeMain>2</BeautyWhenBeMain><ElementPowerWhenBeMain>3</ElementPowerWhenBeMain></BeMaterial>
+            <Rot><RotSpeed>0.003</RotSpeed><DaysToRotStart>0</DaysToRotStart><TempMin>0</TempMin><LingMax>0</LingMax></Rot>
+        </Item>
+    </ThingDef>
+</List></ThingDefs>

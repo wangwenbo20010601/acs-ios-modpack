@@ -214,6 +214,7 @@ def collect_character_scope(language, native, scope, properties):
                 rows.append(note)
             description = original.rstrip() + "\n\n【实际影响】\n" + "\n".join(rows)
             change = field_entry(original, description)
+            change["label"] = single_field(definition, "DisplayName")
             if localized.get(name) and localized[name].strip() != original.strip():
                 localized_entry = field_entry(localized[name], description)
                 change["localizedLength"] = localized_entry["originalLength"]
@@ -250,6 +251,8 @@ def render(catalog):
                         f' localizedLength = {change["localizedLength"]},'
                         f' localizedChecksum = {change["localizedChecksum"]},'
                     )
+                if change.get("label"):
+                    localized += f' label = {lua_string(change["label"])},'
                 lines.append(
                     f"            {field} = {{ originalLength = {length}, originalChecksum = {checksum},"
                     f"{localized} refined = {refined} }},"

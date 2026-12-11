@@ -4,6 +4,7 @@ local current
 local function dispose(view)
     if not view then return end
     if current == view then current = nil end
+    if view.window and GameMain.ACSUntrackWindow then GameMain.ACSUntrackWindow(view.window) end
     if view.clock then
         local clock = view.clock
         view.clock = nil
@@ -111,6 +112,7 @@ local function build(view)
     local gui = CS.FairyGUI
     local win = gui.Window()
     view.window = win
+    if GameMain.ACSTrackWindow then GameMain.ACSTrackWindow(win,function() dispose(view) end) end
     local pane = assert(gui.UIPackage.CreateObject("InGame","WindowSelectCommon").asCom)
     win.contentPane, win.modal = pane, true
     for i=0,pane.numChildren-1 do

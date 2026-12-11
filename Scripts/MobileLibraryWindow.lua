@@ -11,6 +11,8 @@ local function field(w,name,...)
 end
 
 local function refresh(v)
+    local fast = GameMain:GetMod("ACSFastLibrary", true)
+    if fast and fast.RefreshNative and fast:RefreshNative(v.win) then return end
     -- The mobile package exposes the same native search button that runs
     -- CheckEsoLise. Dispatch it directly so IL2CPP never needs BindingFlags.
     v.search.onClick:Call()

@@ -120,6 +120,12 @@ local function reset(v, mode)
         v.previous, v.scroll = v.body.text, v.body.scrollPane.posY
     end
     v.mode = mode
+    if GameMain.ACSTrackWindow then
+        GameMain.ACSTrackWindow(v.window,function()
+            v.returnToMenu = nil
+            v.window:HideImmediately()
+        end)
+    end
     v.revision = v.revision + 1
     align(v)
     list.visible, v.sections.visible, v.menu.visible = true, true, false
@@ -166,6 +172,7 @@ end
 
 local function original(v)
     if v.mode then
+        if GameMain.ACSUntrackWindow then GameMain.ACSUntrackWindow(v.window) end
         v.revision = v.revision + 1
         v.list.visible, v.sections.visible, v.menu.visible = false, false, true
         local saved = v.originalField
@@ -458,6 +465,7 @@ end
 local function detach(notify)
     local v = view
     if not v then return end
+    if GameMain.ACSUntrackWindow then GameMain.ACSUntrackWindow(v.window) end
     view = nil
     if not v.pane.isDisposed then
         if not v.menu.isDisposed and not v.body.isDisposed then original(v) end

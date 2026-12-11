@@ -1,6 +1,7 @@
 local mod=GameMain:GetMod("ACSModifierPractice")
 local wanted,originals=nil,{}
-local rollClass,panel,button,active,nextCheck=nil,nil,nil,false,0
+local rollClass,summaryClass,active,nextCheck=nil,nil,false,0
+local control,summary,quickClose
 local function x() return CS.XiaWorld end
 local function num(v) return type(v)=="number" and v or Lib.ToNumber(v) end
 local function data() return GameMain:GetMod("ACSModifierData",true) end
@@ -102,13 +103,34 @@ local function window()
     end
     return cls.Instance
 end
-function mod:Round()
+local function resultWindow()
+    local cls=CS and CS.Wnd_BodyRollShow
+    if cls and cls.HasInstance~=false then
+        if summaryClass~=cls then
+            if xlua and xlua.private_accessible then pcall(xlua.private_accessible,cls) end
+            summaryClass=cls
+        end
+        return cls.Instance
+    end
+end
+local function currentRound()
     local w=window()
-    assert(w and w.isShowing and w.justData==false and w.im~=true,"请先打开手动结算的淬体选卡窗口")
+    if not w or not w.isShowing then return end
     local n,q=w.npc,w.QData
-    assert(data():Current(mapNow(),n) and q and body(n):GetDoingQuenching(q.part)==q,"没有找到当前人物的淬体轮次")
-    assert(q.seeds and num(q.seeds.Count)>0 and w.Labels and num(w.Labels.Count)>0,"手机没有提供本轮候选数据")
-    return {w=w,q=q,n=n,cards=w.Labels,seed=num(q.seeds[0]),count=num(q.seeds.Count)}
+    local practice=q and data():Current(mapNow(),n) and body(n)
+    if not practice then return end
+    if w.justData==false then
+        if practice:GetDoingQuenching(q.part)~=q then return end
+    elseif w.justData==true then
+        local results=resultWindow()
+        if not results or not results.isShowing or results.me~=n or results.part~=q.part then return end
+    else return end
+    local seeds,count=q.seeds,q.seeds and num(q.seeds.Count)
+    if not count or count<1 or not w.Labels or num(w.Labels.Count)<1 then return end
+    return {w=w,q=q,n=n,cards=w.Labels,seeds=seeds,seed=num(seeds[0]),count=count}
+end
+function mod:Round()
+    return assert(currentRound(),"当前没有可刷新的淬体候选")
 end
 local function sameRound(r)
     local v=mod:Round()
@@ -118,14 +140,16 @@ function mod:Refresh(r)
     sameRound(r)
     assert(type(r.w.ShowData)=="function","此版本没有开放原生选卡刷新")
     local nextSeed=(r.seed+1000000000+104729)%1999999999-1000000000
-    r.q.seeds[0]=nextSeed
+    r.seeds[0]=nextSeed
     local ok,err=pcall(function()
         r.w:ShowData()
-        assert(r.w.QData==r.q and r.w.Labels~=r.cards and num(r.q.seeds.Count)==r.count and num(r.q.seeds[0])==nextSeed,"游戏没有重建本轮候选")
+        -- A one-card or filtered draw can settle synchronously in ShowData.
+        if num(r.seeds.Count)<r.count then return end
+        assert(r.w.QData==r.q and r.w.Labels~=r.cards and num(r.seeds.Count)==r.count and num(r.seeds[0])==nextSeed,"游戏没有重建本轮候选")
     end)
     if not ok then
-        if r.w.QData==r.q and num(r.q.seeds.Count)==r.count and num(r.q.seeds[0])==nextSeed then
-            r.q.seeds[0]=r.seed;pcall(r.w.ShowData,r.w)
+        if r.w.QData==r.q and num(r.seeds.Count)==r.count and num(r.seeds[0])==nextSeed then
+            r.seeds[0]=r.seed
         end
         error(err)
     end
@@ -143,39 +167,74 @@ function mod:Choose(r,index)
     end
     r.w:OnOK(card,slot)
 end
-local function roundUI(parentSession,parent)
-    local r=mod:Round()
-    local ui=parentSession or session(r.n)
-    local function reopen() roundUI(parentSession,parent) end
-    local options={}
-    items(r.cards,function(c,i)
-        local d=x().PracticeMgr.Instance:GetBodyQuenchingLabelDef(c.Label)
-        options[#options+1]={id=i,label=(i==0 and "基础 · " or "")..(d and d.DisplayName or c.Label).." +"..num(c.Lv)}
+local function dispose(b)
+    if b then pcall(function() b:RemoveFromParent();b:Dispose() end) end
+end
+local function clearSummary()
+    if not summary then return end
+    local old=summary
+    summary=nil
+    pcall(function()
+        if old.grip and old.window.dragArea==old.grip then old.window.dragArea=old.dragArea end
     end)
-    ui.pick("当前淬体候选 · "..#options.." 张",{
-        {"刷新本轮候选",function() mod:Refresh(r);reopen() end},
-        {"选择词条",function()
-            ui.browse("选择本轮词条",options,function(row) mod:Choose(r,row.id) end,reopen)
-        end},{"返回上级",parent or function() end}
-    })
+    dispose(old.grip);dispose(old.button)
 end
 local function detach()
-    if button then pcall(function() button:RemoveFromParent();button:Dispose() end) end
-    button,panel=nil,nil
+    if control then dispose(control.button);control=nil end
+    clearSummary()
 end
-local function attach()
-    local w=window()
-    if not w or not w.isShowing then if button then detach() end;return end
-    local pane=w.contentPane
-    if not pane or (panel==pane and button and button.parent==pane) then return end
-    detach()
+local function nativeButton(pane,name,label,x0,y0,width)
     local b=CS.FairyGUI.UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton
-    b.text="淬体选项"
-    b.name="ACSModifierLabelTools"
-    b:SetSize(116,40);b:SetXY(12,pane.height-48)
-    b.onClick:Add(function() local ok,err=pcall(roundUI);if not ok then message(err) end end)
+    b.name,b.text=name,label
+    b:SetSize(width,40);b:SetXY(x0,y0)
     pane:AddChild(b)
-    button,panel=b,pane
+    return b
+end
+local function attachRefresh()
+    local r=currentRound()
+    local pane=r and r.w.contentPane
+    if control and (not pane or control.pane~=pane or control.button.parent~=pane) then
+        dispose(control.button);control=nil
+    end
+    if not pane or control or type(r.w.ShowData)~="function" then return end
+    local b=nativeButton(pane,"ACSModifierLabelTools","刷新本轮",12,pane.height-48,116)
+    control={pane=pane,button=b}
+    b.onClick:Add(function()
+        local ok,why=pcall(function()
+            local latest=currentRound()
+            if latest and latest.w.contentPane==pane then mod:Refresh(latest) end
+        end)
+        if not ok then print("[淬体刷新] "..tostring(why)) end
+    end)
+end
+local function updateSummary()
+    local w=resultWindow()
+    local pane=w and w.isShowing and w.contentPane
+    if summary and (not pane or summary.pane~=pane or summary.window~=w or summary.button.parent~=pane) then
+        clearSummary()
+    end
+    if not pane then return end
+    if not summary then
+        local button=nativeButton(pane,"ACSQuenchCloseResult","结算后关闭",12,pane.height-48,126)
+        local grip=nativeButton(pane,"ACSQuenchDragResult","拖动结算窗",12,7,126)
+        local current={window=w,pane=pane,button=button,grip=grip,dragArea=w.dragArea}
+        summary=current
+        w.dragArea=grip
+        button.onClick:Add(function()
+            if summary==current and w.isShowing then
+                current.close=true
+                button.text="结算后自动关闭"
+                pcall(updateSummary)
+            end
+        end)
+    end
+    -- The stock coroutine can already have removed a paid batch from native
+    -- history. Wait for its original close control to be enabled again.
+    local nativeClose=pane.m_n86 or pane:GetChild("n86")
+    if (summary.close or quickClose) and nativeClose and nativeClose.enabled==true and w.isTop~=false then
+        if type(w.HideImmediately)=="function" then w:HideImmediately() else w:Hide() end
+        clearSummary()
+    end
 end
 function mod:OnRender()
     if not active or not (CS and CS.FairyGUI and CS.FairyGUI.UIPackage) then return end
@@ -185,11 +244,13 @@ function mod:OnRender()
         if now<nextCheck and now>=nextCheck-0.5 then return end
         nextCheck=now+0.5
     end
-    pcall(attach)
+    pcall(attachRefresh)
+    pcall(updateSummary)
 end
-function mod:OnSave() return {candidateCount=wanted} end
+function mod:OnSave() return {candidateCount=wanted,quickClose=quickClose==true} end
 function mod:OnLoad(save)
     restore();detach()
+    quickClose=type(save)=="table" and save.quickClose==true
     wanted=type(save)=="table" and tonumber(save.candidateCount) or nil
     if wanted and (wanted~=math.floor(wanted) or wanted<2 or wanted>32) then wanted=nil end
 end
@@ -197,7 +258,7 @@ function mod:OnEnter()
     active=true;nextCheck=0
     if wanted then local ok,err=pcall(self.SetCount,self,wanted);if not ok then message(err) end end
 end
-function mod:OnLeave() active=false;restore();detach();wanted=nil end
+function mod:OnLeave() active=false;restore();detach();wanted,quickClose=nil,false end
 local function care(ui,anchor,home)
     local rows={}
     for _,r in ipairs(data():People(ui.map)) do
@@ -215,7 +276,7 @@ function mod:Open(anchor)
                 ui.input("候选总数（含基础卡，填 0 恢复原版）",wanted or 0,function(raw)
                     local n=integer(raw,0,32);if n==0 then mod:SetCount(nil) else mod:SetCount(n) end;home()
                 end)
-            end},{"当前淬体候选",function() roundUI(ui,home) end},
+            end},{"结算后自动关闭 · "..(quickClose and "已开" or "已关"),function() quickClose=not quickClose;home() end},
             {"招募、来访与轮回者",function() mod:RecruitUI(ui,home) end},{"返回上级",ui.back}
         })
     end

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ThingDefs><List>
+    <ThingDef Type="Plant" Name="Sk_jingyuancao" Parent="PlantBase">
+        <ThingName>精元草</ThingName>
+        <TexPath>res/Sprs/scene_TemperateForest_plant/scene_lingxiancao01a</TexPath>
+        <Desc>可在药田栽培的药草。适宜地温为 -30 至 40 度，需要至少 50 点灵气和足够肥力。收获物可补充精元。</Desc>
+        <SelectAble>1</SelectAble>
+        <VisualAble>1</VisualAble>
+        <MaxStack>1</MaxStack>
+        <Rate>6</Rate>
+        <Beauty>7</Beauty>
+        <UseHitPoints>0</UseHitPoints>
+        <MaxHitPoints>100</MaxHitPoints>
+        <Plant>
+            <WildClusterSizeRangemin>0</WildClusterSizeRangemin>
+            <WildClusterSizeRangemax>0</WildClusterSizeRangemax>
+            <WildClusterRadius>0</WildClusterRadius>
+            <RipedTexPath>res/Sprs/scene_TemperateForest_plant/scene_lingxiancao01b</RipedTexPath>
+            <VisualSizeMin>0.2</VisualSizeMin>
+            <VisualSizeMax>1</VisualSizeMax>
+            <SowWork>60</SowWork>
+            <SowRenderTags>plant</SowRenderTags>
+            <LifespanFraction>6000</LifespanFraction>
+            <GrowDays>20</GrowDays>
+            <HarvestDays>17</HarvestDays>
+            <RestBegin>19</RestBegin>
+            <RestEnd>4</RestEnd>
+            <WitherAble>0</WitherAble>
+            <TempMin>-30</TempMin>
+            <TempMax>40</TempMax>
+            <LingMin>50</LingMin>
+            <LingMax>400</LingMax>
+            <FertilityMin>1</FertilityMin>
+            <FertilityMax>2</FertilityMax>
+            <GrowGlowMin>0</GrowGlowMin>
+            <GrowGlowMax>80</GrowGlowMax>
+        </Plant>
+        <Harvest>
+            <HarvestWork>100</HarvestWork>
+            <DropWork>50</DropWork>
+            <HarvestValueMin>1</HarvestValueMin>
+            <HarvestFailable>1</HarvestFailable>
+            <HarvestTag><li>Harvest</li></HarvestTag>
+            <HarvestItems><li><ThingDef>Item_JingYuancao</ThingDef><Count>1</Count></li></HarvestItems>
+        </Harvest>
+        <Element><Kind>Mu</Kind><Value>2</Value><Radius>2</Radius><Failing>0.7</Failing><FailRadius>1</FailRadius></Element>
+        <Ling><Attenuation>0.03</Attenuation><Absorption>0.5</Absorption><Accommodate>3</Accommodate></Ling>
+        <Light><Value>15</Value><Failing>0.8</Failing><FailRadius>0</FailRadius><Radius>1</Radius><Color>FFFFFFFF</Color></Light>
+    </ThingDef>
+</List></ThingDefs>
