@@ -21,6 +21,16 @@ local function active(v)
     return owns(v) and (not page.active or page.active())
 end
 
+local function disposed(v)
+    return not v.pane or v.pane.isDisposed or (v.win and v.win.isDisposed)
+end
+
+local function showing(v)
+    if disposed(v) then return false end
+    if v.dock then return v.pane.parent==CS.FairyGUI.GRoot.inst end
+    return v.win and v.win.isShowing
+end
+
 local function close(v)
     if current == v then current = nil end
     if v.win and GameMain.ACSUntrackWindow then GameMain.ACSUntrackWindow(v.win) end
@@ -33,11 +43,17 @@ local function close(v)
     if v.win and not v.win.isDisposed then
         if v.win.isShowing then v.win:Hide() end
         v.win:Dispose()
+    elseif v.dock and v.pane and not v.pane.isDisposed then
+        v.pane:Dispose()
     end
 end
 
 function menu:Close(owner)
     if current and current.owner == owner then close(current) end
+end
+
+function menu:IsOpen(owner)
+    return current~=nil and current.owner==owner and showing(current)
 end
 
 function menu:Position(owner, usePicker)
@@ -55,7 +71,11 @@ local function invoke(v, fn, ...)
 end
 
 local function canTap(v)
-    return active(v) and v.win.isShowing and CS.FairyGUI.GRoot.inst:GetTopWindow()==v.win
+    local host=v.parent or v
+    if not active(v) or not showing(host) then return false end
+    local root=CS.FairyGUI.GRoot.inst
+    if host.dock then return not root.hasModalWindow and not root.hasAnyPopup end
+    return root:GetTopWindow()==host.win
 end
 
 local function tap(v,button,action)
@@ -351,7 +371,7 @@ local function filter(v,offset,focusId)
     end
     v.matches=matches
     v.generation=v.generation+1
-    v.empty.visible=#matches==0
+    v.empty.visible=#matches==0 and not (v.dock and v.page.picker)
     if v.clear then v.clear.grayed=q=="" end
     if offset==nil and focusId~=nil then
         for i,row in ipairs(matches) do
@@ -404,7 +424,30 @@ local function layoutPicker(v,x,y,w,h)
     place(v.empty,0,top,w,math.min(body,v.rowHeight))
 end
 
-local function layout(v,x,y,w,h)
+local function layoutCommands(v,left,top,width,height,size,columns)
+    local controls=v.page.actions or {}
+    local cw=math.max(1,math.floor((width-(columns-1)*gap)/columns))
+    for i,action in ipairs(controls) do
+        local btn=v.commands[i]
+        if not btn then
+            btn=make("WndBnt3").asButton
+            v.pane:AddChild(btn)
+            local index=i
+            tap(v,btn,function()
+                local slot=v.page.actions and v.page.actions[index]
+                if slot and slot.enabled~=false then invoke(v,slot.run,v.query,v.scroller.posY) end
+            end)
+            v.commands[i]=btn
+        end
+        btn.title,btn.visible=action.label,true
+        btn.grayed=action.enabled==false
+        menuButton(btn,left+((i-1)%columns)*(cw+gap),top+math.floor((i-1)/columns)*(height+5),cw,height,size)
+    end
+    for i=#controls+1,#v.commands do v.commands[i].visible=false end
+    return top+math.ceil(#controls/columns)*(height+5)
+end
+
+local function layoutWindow(v,x,y,w,h)
     local page=v.page
     v.x,v.y,v.w,v.h=x,y,w,h
     local large=page.large==true
@@ -420,7 +463,6 @@ local function layout(v,x,y,w,h)
     v.win:SetXY(x+math.floor((w-width)/2),y+math.floor((h-height)/2))
     local left,top=16,math.min(large and 56 or 59, math.floor(height/6))
     local controls=page.actions or {}
-    local hasCommands=#controls>0
     local toolbarH=math.max(26,math.min(large and 49 or 38, math.floor(height/8)))
     local controlFont=large and 24 or nil
     -- Return/search occupy the first row. Extra actions use their own strip.
@@ -438,27 +480,7 @@ local function layout(v,x,y,w,h)
         menuButton(v.clear,start+bw+6,top,cw,toolbarH,controlFont)
     end
     if page.back or page.searchable then top=top+toolbarH+5 end
-    if hasCommands then
-        local cw=math.max(1,math.floor((width-2*left-(#controls-1)*gap)/#controls))
-        for i,action in ipairs(controls) do
-            local btn=v.commands[i]
-            if not btn then
-                btn=make("WndBnt3").asButton
-                v.pane:AddChild(btn)
-                local index=i
-                tap(v,btn,function()
-                    if v.page.actions and v.page.actions[index] then
-                        invoke(v,v.page.actions[index].run,v.query,v.scroller.posY)
-                    end
-                end)
-                v.commands[i]=btn
-            end
-            btn.title,btn.visible=action.label,true
-            menuButton(btn,left+(i-1)*(cw+gap),top,cw,toolbarH,controlFont)
-        end
-        top=top+toolbarH+5
-    end
-    for i=#controls+1,#v.commands do v.commands[i].visible=false end
+    top=layoutCommands(v,left,top,width-2*left,toolbarH,controlFont,math.max(1,#controls))
     v.note.visible=page.notice~=nil and page.notice~=""
     if v.note.visible then
         v.note.text=page.notice
@@ -480,6 +502,110 @@ local function layout(v,x,y,w,h)
     end
     place(v.content,left,top,body,bottom)
     place(v.empty,left,top,body,math.min(bottom,v.rowHeight))
+end
+
+local function layoutFooter(v,left,top,width,lineHeight,detailHeight,buttonHeight)
+    local footer=v.page.footer
+    v.footerActions={}
+    if not footer then
+        v.footerTitle.visible,v.footerDetail.visible=false,false
+        for _,btn in ipairs(v.footerButtons) do btn.visible=false end
+        return
+    end
+    v.footerTitle.visible,v.footerDetail.visible=true,detailHeight>0
+    v.footerTitle.text,v.footerDetail.text=footer.title or "",footer.detail or ""
+    place(v.footerTitle,left,top,width,lineHeight)
+    if detailHeight>0 then place(v.footerDetail,left,top+lineHeight,width,detailHeight) end
+    local index=0
+    local groups=footer.groups or {}
+    for row,group in ipairs(groups) do
+        local cw=math.max(1,math.floor((width-math.max(0,#group-1)*gap)/math.max(1,#group)))
+        for col,action in ipairs(group) do
+            index=index+1
+            v.footerActions[index]=action
+            local btn=v.footerButtons[index]
+            if not btn then
+                btn=make("WndBnt3").asButton
+                btn.name="ACSScrollFooter"..index
+                v.pane:AddChild(btn)
+                local i=index
+                tap(v,btn,function()
+                    local slot=v.footerActions[i]
+                    if slot and slot.enabled~=false then invoke(v,slot.run,v.query,v.scroller.posY) end
+                end)
+                v.footerButtons[index]=btn
+            end
+            btn.title,btn.visible,btn.grayed=action.label,true,action.enabled==false
+            menuButton(btn,left+(col-1)*(cw+gap),top+lineHeight+detailHeight+2+(row-1)*(buttonHeight+gap),cw,buttonHeight,17)
+        end
+    end
+    for i=index+1,#v.footerButtons do v.footerButtons[i].visible=false end
+end
+
+local function layoutDock(v,x,y,w,h)
+    local page=v.page
+    v.x,v.y,v.w,v.h=x,y,w,h
+    local width=math.max(1,math.floor(math.min(438,w*(w<600 and .50 or .43))-8))
+    local height=math.max(1,h-12)
+    place(v.pane,x+w-width-6,y+6,width,height)
+    place(v.frame,0,0,width,height)
+    local tight,compact=height<345,height<270
+    local left,header=8,compact and 27 or (tight and 32 or 36)
+    local body=math.max(1,width-2*left)
+    local buttonHeight=compact and 22 or (tight and 26 or 32)
+    local closeWidth=math.min(30,math.floor(width/5))
+    local backWidth=page.back and math.min(78,math.floor(width/3)) or 0
+    v.large,v.rowHeight=false,compact and 34 or (tight and 40 or 46)
+    font(v.title,width>=285 and 22 or 18)
+    place(v.title,left+backWidth,2,math.max(1,body-backWidth-closeWidth),header-2)
+    if v.xButton then place(v.xButton,width-closeWidth-3,2,closeWidth,header-4) end
+    v.back.visible=page.back~=nil
+    if page.back then menuButton(v.back,left,2,backWidth,header-4,16) end
+    v.searchBar.visible,v.clear.visible=page.searchable==true,page.searchable==true
+    local top=header+2
+    if page.searchable then
+        local clearWidth=math.min(53,math.floor(body/4))
+        local inputWidth=math.max(1,body-clearWidth-5)
+        place(v.searchBar,left,top,inputWidth,buttonHeight)
+        place(v.search,6,0,math.max(1,inputWidth-12),buttonHeight)
+        menuButton(v.clear,left+inputWidth+5,top,clearWidth,buttonHeight,15)
+        top=top+buttonHeight+5
+    end
+    local columns=width<255 and 2 or 4
+    if tight then columns=4 end
+    top=layoutCommands(v,left,top,body,buttonHeight,width<255 and 16 or 17,columns)
+    local lineHeight=compact and 14 or (tight and 16 or 20)
+    local footerHeight,detailHeight=0,0
+    if page.footer then
+        local detail=page.footer.detail or ""
+        if detail~="" then
+            local lines=math.ceil((utf8.len(detail) or #detail)*15/math.max(1,body-4))
+            detailHeight=lineHeight*math.min(compact and 1 or 2,lines)
+        end
+        footerHeight=lineHeight+detailHeight+2+#(page.footer.groups or {})*(buttonHeight+gap)
+    end
+    local noticeHeight=(page.footer or (page.notice and page.notice~="")) and lineHeight or 0
+    local footerTop=height-7-footerHeight-noticeHeight
+    local bottom=math.max(1,footerTop-top-5)
+    place(v.background,left-3,top-2,body+6,bottom+4)
+    place(v.content,left,top,body,bottom)
+    place(v.empty,left,top,body,math.min(bottom,v.rowHeight))
+    v.content.visible=not page.picker
+    if page.picker then
+        v.picker.large,v.picker.rowHeight=false,v.rowHeight
+        layoutPicker(v.picker,left,top,body,bottom)
+    end
+    layoutFooter(v,left,footerTop,body,lineHeight,detailHeight,buttonHeight)
+    v.note.visible=page.notice~=nil and page.notice~=""
+    if v.note.visible then
+        v.note.text=page.notice
+        font(v.note,16)
+        place(v.note,left,footerTop+footerHeight,body,lineHeight)
+    end
+end
+
+local function layout(v,x,y,w,h)
+    if v.dock then layoutDock(v,x,y,w,h) else layoutWindow(v,x,y,w,h) end
 end
 
 local function buildScroller(v)
@@ -533,10 +659,15 @@ end
 
 local function build(v)
     local gui=CS.FairyGUI
-    v.win=gui.Window()
     local pane=make("WindowSelectCommon").asCom
-    v.pane,v.win.contentPane=pane,pane
-    v.win.modal=true
+    v.pane=pane
+    if v.dock then
+        pane.name,pane.opaque="ACSScrollDock",true
+    else
+        v.win=gui.Window()
+        v.win.contentPane=pane
+        v.win.modal=true
+    end
     for i=0,pane.numChildren-1 do
         local c=pane:GetChildAt(i)
         -- These three stock controls belong to the authored n40 GGroup.
@@ -581,17 +712,26 @@ local function build(v)
     v.note=pane:GetChild("n34").asTextField
     style(v.note)
     v.noteSize=v.note.textFormat.size or 18
-    if GameMain.ACSTrackWindow then GameMain.ACSTrackWindow(v.win,function() close(v) end) end
+    if v.dock then
+        v.footerButtons={}
+        v.footerTitle=label("ACSScrollFooterTitle",18,CS.UnityEngine.Color.black)
+        v.footerDetail=label("ACSScrollFooterDetail",15,CS.UnityEngine.Color.black)
+        v.footerDetail.singleLine=false
+        pane:AddChild(v.footerTitle)
+        pane:AddChild(v.footerDetail)
+    elseif GameMain.ACSTrackWindow then
+        GameMain.ACSTrackWindow(v.win,function() close(v) end)
+    end
 end
 
 function menu:Show(owner,page)
     assert(owner and page and page.rows and (page.choose or page.rowActions),"缺少滚动菜单内容")
     local v=current
-    if v and (v.owner~=owner or v.win.isDisposed or not v.win.isShowing
+    if v and (v.owner~=owner or not showing(v) or v.dock~=(page.dock==true)
         or (v.page.rowActions==true)~=(page.rowActions==true)) then close(v);v=nil end
     local ok,err=pcall(function()
         if not v then
-            v={owner=owner,slots={},commands={},paths={},generation=0}
+            v={owner=owner,dock=page.dock==true,slots={},commands={},paths={},generation=0}
             current=v
             v.page=page
             build(v)
@@ -615,14 +755,16 @@ function menu:Show(owner,page)
             v.picker.pane.visible=false
         end
         layout(v,bounds())
-        if not v.win.isShowing then v.win:Show() end
+        if not showing(v) then
+            if v.dock then CS.FairyGUI.GRoot.inst:AddChild(v.pane) else v.win:Show() end
+        end
         filter(v,page.offset,page.focusId)
         if page.picker then filter(v.picker,page.picker.offset) end
         if page.pause==false and v.clock then
             local clock=v.clock
             v.clock=nil
             clock:Play(0,true)
-        elseif page.pause~=false and not v.clock then
+        elseif not v.dock and page.pause~=false and not v.clock then
             local manager=CS.XiaWorld.MainManager
             local clock=manager and manager.Instance
             if clock then
@@ -638,8 +780,8 @@ end
 function menu:OnRender()
     local v=current
     if not v then return end
-    if not active(v) or v.win.isDisposed then close(v);return end
-    if not v.win.isShowing then requestClose(v);return end
+    if not active(v) or disposed(v) then close(v);return end
+    if not showing(v) then requestClose(v);return end
     local x,y,w,h=bounds()
     local picker=v.page.picker and v.picker
     if x~=v.x or y~=v.y or w~=v.w or h~=v.h then

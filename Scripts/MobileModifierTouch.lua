@@ -25,7 +25,7 @@ end
 -- Remember the filtered list and its pixel offset in this editing session.
 -- Switching menus reuses the window. Native prompts close it explicitly;
 -- map actions and other terminal commands release it within the same tap.
-local function display(s,title,rows,activate,back,query,offset,notice,searchable)
+local function display(s,title,rows,activate,back,query,offset,notice,searchable,commands)
     local heading,detail=title:match("^([^\n]*)\n(.*)$")
     heading=heading or title
     local saved=s.locations[heading] or {}
@@ -35,7 +35,7 @@ local function display(s,title,rows,activate,back,query,offset,notice,searchable
     local function select(run,row,q,y)
         if not consume(s,g) then return end
         s.locations[heading]={query=q,offset=y}
-        s.repaint=function() display(s,title,rows,activate,back,q,y,notice,searchable) end
+        s.repaint=function() display(s,title,rows,activate,back,q,y,notice,searchable,commands) end
         if not run then scroll():Close(s);return end
         local ok,err=pcall(run,row,q,y,s.repaint)
         if s.gen==g+1 then
@@ -46,9 +46,13 @@ local function display(s,title,rows,activate,back,query,offset,notice,searchable
     local function leave(q,y)
         select(back and function() back() end,nil,q,y)
     end
-    s.repaint=function() display(s,title,rows,activate,back,query,offset,notice,searchable) end
+    s.repaint=function() display(s,title,rows,activate,back,query,offset,notice,searchable,commands) end
+    local actions={}
+    for i,command in ipairs(commands or {}) do
+        actions[i]={label=command.label,run=function(q,y) select(command.run,nil,q,y) end}
+    end
     local shown,why=scroll():Show(s,{title=heading,notice=notice or detail,rows=rows,
-        query=query,offset=offset,searchable=searchable,active=function() return live(s) and s.gen==g end,
+        query=query,offset=offset,searchable=searchable,actions=actions,active=function() return live(s) and s.gen==g end,
         choose=function(row,q,y) select(activate,row,q,y) end,back=back and leave,close=leave})
     if not shown then say(why or "无法打开修改器菜单") end
 end
@@ -86,15 +90,14 @@ local function backHome(s)
     state=nil
     if s.returnTo then s.returnTo() else GameMain:GetMod("ACSCheatMenu"):Resume(s.anchor) end
 end
-local function weather(s,note)
-    local function back() weather(s) end
-    pick(s,"天气"..(note and "\n"..note or ""),{
-        {"选择天气",function()
-            browse(s,"选择天气",api():WeatherList(),function(r) weather(s,api():Weather(s.map,r.id)) end,back)
-        end},
-        {"结束当前天气",function() weather(s,api():Weather(s.map,nil)) end},
-        {"返回上级",function() backHome(s) end}
-    })
+local function weather(s,note,query,offset)
+    local function change(id,q,y)
+        weather(s,api():Weather(s.map,id),q,y)
+    end
+    display(s,"天气",api():WeatherList(),function(row,q,y) change(row.id,q,y) end,
+        function() backHome(s) end,query,offset,note,true,{
+            {label="结束当前天气",run=function(_,q,y) change(nil,q,y) end}
+        })
 end
 local npcHome,people
 local kinds={base="五维与身体机能",practice="寿元与修行",skill="技能等级",skillLove="技能喜好",skillAdd="技能加值一",skillAdd2="技能加值二",
@@ -131,18 +134,18 @@ end
 local statusNames={mood="心情",feature="特性",exp="经历",buff="状态效果"}
 local function status(s,kind,remove,q,p,note)
     local who=target(s)
-    local function back() npcHome(s) end
+    remove=remove==true
     local title=who:GetName().." · "..statusNames[kind]
-    if remove==nil then
-        pick(s,title,{{"添加",function() status(s,kind,false) end},
-            {"移除已有",function() status(s,kind,true) end},{"返回上级",back}})
-        return
+    local function toggle(label,mode)
+        return {label=(remove==mode and "✓ " or "")..label,run=function()
+            if remove~=mode then status(s,kind,mode) else s.repaint() end
+        end}
     end
     local entries=api():StatusList(who,kind,remove)
-    browse(s,title.." · "..(remove and "移除" or "添加"),entries,function(row,query,page)
+    display(s,title.." · "..(remove and "移除" or "添加"),entries,function(row,query,offset)
         local msg=api():Status(target(s),kind,remove,row)
-        status(s,kind,remove,query,page,msg)
-    end,function() status(s,kind) end,q,p,note)
+        status(s,kind,remove,query,offset,msg)
+    end,function() npcHome(s) end,q,p,note,true,{toggle("添加",false),toggle("移除已有",true)})
 end
 local function quick(s,notice)
     local who=target(s)

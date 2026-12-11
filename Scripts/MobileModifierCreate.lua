@@ -1,4 +1,6 @@
 local create=GameMain:GetMod("ACSModifierCreate")
+local form,render
+local function menu() return GameMain:GetMod("ACSMobileScrollMenu") end
 local function x() return CS.XiaWorld end
 local function num(v)
     if v~=nil then return type(v)=="number" and v or Lib.ToNumber(v) end
@@ -174,7 +176,7 @@ local function startPicker(task)
     task.logic,task.mode=logic,mode
     local function available(map,key)
         return create.pending==task and ownsPicker(task) and not task.key and active(task.session)
-            and map==task.session.map and clearTile(map,key)
+            and menu():IsOpen(task.session) and map==task.session.map and clearTile(map,key)
     end
     task.request={Self=task,KC="Walkable|InLight",HeadMsg="点一格可见空地放置「"..task.label.."」，点返回取消",
         Check=function(_,map,k) return available(map,num(k)) end,
@@ -187,56 +189,181 @@ local function startPicker(task)
     if not ok then print("[ACSModifierCreate] "..tostring(why)) end
     return ok and ownsPicker(task)
 end
-local function browse(s,kind,title,notice,query,page)
-    s.browse(title..(notice and ("\n"..notice) or ""),create:List(kind),function(row,q,p)
-        local function place(value)
-            create.pending={session=s,kind=kind,id=row.id,label=row.label,value=value,
-                resume=function(note) if active(s) then browse(s,kind,title,note,q,p) end end}
-        end
-        if kind=="artifact" or kind=="relic" then
-            s.input(row.label.." · 成品品阶（1～12）",9,function(raw) place(readOptions(kind,raw)) end)
-        elseif kind=="spell" then
-            s.input(row.label.." · 符箓品质（1～100%）",100,function(raw) place(readOptions(kind,raw)) end)
-        else place() end
-    end,function() create:Open(s.anchor) end,query,page)
+local function remember(s,q,y)
+    if q==nil then q,y=menu():Position(s) end
+    if q~=nil then s.positions[s.kind]={query=q,offset=y or 0} end
 end
+
+local function closeForm(s,returnToModifier)
+    if form~=s then return end
+    form=nil
+    clearPending()
+    menu():Close(s)
+    if returnToModifier then s.back() else s.close() end
+end
+
+local function arm(s,row,q,y)
+    remember(s,q,y)
+    clearPending()
+    s.selected,s.note=row,nil
+    create.pending={session=s,kind=s.kind,id=row.id,label=row.label,value=s.values[s.kind]}
+    render(s)
+end
+
+local function setQuality(s,value,q,y)
+    remember(s,q,y)
+    s.values[s.kind]=value
+    local task=create.pending
+    if task and task.session==s then task.value=value end
+    s.note=nil
+    render(s)
+end
+
+render=function(s)
+    if form~=s or not active(s) then return end
+    local view={}
+    s.view=view
+    local function current() return form==s and s.view==view and active(s) end
+    local function ready()
+        return current() and not (create.pending and create.pending.key)
+    end
+    local kind=s.kind
+    if not s.catalog[kind] then
+        local ok,rows=pcall(create.List,create,kind)
+        if ok then s.catalog[kind]=rows else s.note=tostring(rows):gsub("^.-:%d+:%s*","") end
+    end
+    local cursor=s.positions[kind] or {}
+    local quality=s.values[kind]
+    local controls={}
+    local selected=s.selected
+    local task=create.pending
+    if task and task.session==s then
+        controls[1]={label="取消放置",run=function(q,y)
+            if not ready() then return end
+            remember(s,q,y)
+            clearPending()
+            s.note="已取消放置"
+            render(s)
+        end}
+    elseif selected then
+        controls[1]={label="再次放置",run=function(q,y) if ready() then arm(s,selected,q,y) end end}
+    end
+    local detail
+    local steps
+    if quality then
+        local isSpell=kind=="spell"
+        local limit=isSpell and 100 or 12
+        detail=isSpell and ("符箓品质 "..quality.."%") or ("成品品阶 "..quality)
+        controls[#controls+1]={label=isSpell and "输入品质" or "输入品阶",run=function(q,y)
+            if not ready() then return end
+            local title=isSpell and "符箓品质（1～100%）" or "成品品阶（1～12）"
+            CS.Wnd_Message.Show(tostring(quality),2,function(text)
+                if not ready() or text==nil then return end
+                local ok,value=pcall(readOptions,kind,text)
+                if ok then setQuality(s,value,q,y)
+                else
+                    remember(s,q,y)
+                    s.note=tostring(value):gsub("^.-:%d+:%s*","")
+                    render(s)
+                end
+            end,true,title,1,0,"")
+        end}
+        local amounts=isSpell and {-10,-1,1,10} or {-1,1}
+        steps={}
+        for i,step in ipairs(amounts) do
+            steps[i]={label=string.format("%+d",step),
+                enabled=step<0 and quality>1 or step>0 and quality<limit,
+                run=function(q,y)
+                    if ready() then setQuality(s,math.max(1,math.min(limit,quality+step)),q,y) end
+                end}
+        end
+    end
+    local groups=#controls>0 and {controls} or {}
+    if steps then groups[#groups+1]=steps end
+    if task and task.session==s then
+        detail="点地图空地放置"..(detail and " · "..detail or "")
+    end
+    local picker
+    if s.categoriesOpen then
+        local rows={}
+        for i,cat in ipairs(categories) do rows[i]={id=cat[1],label=cat[2],selected=cat[1]==kind} end
+        picker={title="特殊物品分类",rows=rows,searchable=false,
+            choose=function(row)
+                if not ready() or not s.categoriesOpen then return end
+                remember(s)
+                s.categoriesOpen=false
+                if kind~=row.id then
+                    clearPending()
+                    s.kind,s.selected,s.note=row.id,nil,nil
+                end
+                render(s)
+            end,
+            close=function()
+                if not current() then return end
+                remember(s)
+                s.categoriesOpen=false
+                render(s)
+            end}
+    end
+    local title
+    for _,cat in ipairs(categories) do if cat[1]==kind then title=cat[2];break end end
+    local shown,why=menu():Show(s,{title="制作特殊物品",dock=true,pause=false,searchable=true,rows=s.catalog[kind] or {},
+        query=cursor.query,offset=cursor.offset,searchPrompt="搜索名称或编号",picker=picker,
+        actions={{label="分类 · "..title,run=function(q,y)
+            if not ready() then return end
+            remember(s,q,y)
+            if not s.categoriesOpen and create.pending then clearPending() end
+            s.categoriesOpen=not s.categoriesOpen
+            render(s)
+        end}},
+        notice=s.note,
+        footer={title=selected and selected.label or "点选条目，再点地图空地",detail=detail,groups=groups},
+        active=current,
+        choose=function(row,q,y) if ready() and not s.categoriesOpen then arm(s,row,q,y) end end,
+        back=function() if current() then closeForm(s,true) end end,
+        close=function() if current() then closeForm(s,false) end end})
+    if not shown then
+        closeForm(s,false)
+        world:ShowMsgBox(why or "无法打开制作特殊物品", "修改器")
+    end
+end
+
 function create:OnRender()
+    if form and (not active(form) or not menu():IsOpen(form)) then closeForm(form,false);return end
     local task=self.pending
     if not task then return end
-    if not active(task.session) then clearPending();return end
+    local s=task.session
     if not task.native then
-        -- The selection click and the native number prompt finish dismissing
-        -- through FairyGUI. Enter the map picker after those windows leave.
+        -- Let modal layers and popups finish closing before the map takes input.
         local root=CS.FairyGUI.GRoot.inst
         if root.hasModalWindow or root.hasAnyPopup then return end
-        if not startPicker(task) then
-            clearPending()
-            task.resume("未能打开地图选格，请结束其他选点操作后重试。")
+        if startPicker(task) then return end
+        clearPending()
+        s.note="未能打开地图选格，请结束其他选点操作后重试。"
+    else
+        if ownsPicker(task) then return end
+        self.pending=nil
+        -- The native mode clears its live handle after Apply returns.
+        if not task.logic.pLogicMode and task.key then
+            local ok,result=pcall(self.Place,self,s.map,task.key,task.kind,task.id,task.value)
+            s.note=ok and "已放置「"..task.label.."」" or tostring(result):gsub("^.-:%d+:%s*","")
+        else
+            s.note="已取消放置"
         end
-        return
     end
-    if ownsPicker(task) then return end
-    self.pending=nil
-    -- TableCtrl can retain tbInfo after returning to Select. pLogicMode
-    -- tracks the live native mode and is cleared by the game's LeaveMode.
-    if task.logic.pLogicMode then return end
-    local note
-    if task.key then
-        local ok,result=pcall(self.Place,self,task.session.map,task.key,task.kind,task.id,task.value)
-        note=ok and "已放置「"..task.label.."」" or tostring(result):gsub("^.-:%d+:%s*","")
-    end
-    task.resume(note)
+    remember(s)
+    render(s)
 end
-function create:OnLeave() clearPending() end
+
+function create:OnLeave()
+    if form then closeForm(form,false) end
+end
+
 function create:Open(anchor)
-    clearPending()
+    if form then closeForm(form,false) end
     local s=GameMain:GetMod("ACSModifierTouch"):Session(anchor)
-    s.anchor=anchor
-    local rows={}
-    for _,cat in ipairs(categories) do
-        local k,name=cat[1],cat[2]
-        rows[#rows+1]={name,function() browse(s,k,name) end}
-    end
-    rows[#rows+1]={"返回上级",s.back}
-    s.pick("生成特殊物品",rows)
+    s.kind,s.positions,s.catalog=categories[1][1],{},{}
+    s.values={spell=100,artifact=9,relic=9}
+    form=s
+    render(s)
 end

@@ -10,7 +10,7 @@ local menu = GameMain:GetMod("ACSCheatMenu")
 local title = "修改器"
 local windowKey = "ACS_TouchCheatWindow"
 local window, session, pick, revision = nil, nil, nil, 0
-local render, suspended, placement
+local render, suspended
 
 local function service(name) return GameMain:GetMod(name, true) end
 local function mapNow() local world=CS.XiaWorld.World.Instance;return world and world.map end
@@ -23,7 +23,7 @@ local function arm(s) s.readyAt=now()+0.30 end
 local function ready(s) return not s.readyAt or now()>=s.readyAt end
 local function go(s, page)
     s.page, s.note = page, nil
-    if page=="quantity" or page=="person" then arm(s) end
+    if page=="person" then arm(s) end
 end
 local function isCurrent(s)
     return session==s and s.map==mapNow()
@@ -50,7 +50,6 @@ end
 local function produce(s, item, count, anchor)
     local ok,done,msg=pcall(function() return service("ACSCheatItems"):Spawn(item.id,count,anchor) end)
     s.note=ok and (msg or (done and "物品已添加。" or "物品未添加。")) or "添加中断，请先核对地图上的物品数量。"
-    s.page="itemResult"
 end
 local function freeTile(map,key)
     if type(key)~="number" then
@@ -67,7 +66,7 @@ local function freeTile(map,key)
 end
 
 local function ownsPicker(task)
-    return task and task.started and task.logic.pLogicMode and task.mode.tbInfo==task.request
+    return task and task.handle and task.logic.pLogicMode==task.handle and task.mode.tbInfo==task.request
 end
 
 local function leavePicker()
@@ -81,31 +80,12 @@ local function leavePicker()
     return true
 end
 
-local function clearPlacement()
-    local panel=placement
-    placement=nil
-    if panel and not panel.isDisposed then panel:Dispose() end
+local function cancelPlacement(s)
+    if leavePicker() then return true end
+    s.note="请点游戏右侧的返回箭头结束选点。"
+    return false
 end
 
-local function leavePlacement(s,page)
-    if not leavePicker() then
-        s.note="请点游戏右侧返回箭头退出选点。"
-        return false
-    end
-    go(s,page)
-    return true
-end
-
-local function isPlacement(s)
-    return s.page=="pickTile" or s.page=="tileResult"
-end
-
--- The catalogue is reachable through search, favourites, and several category
--- pages. Keep the actual list the player was reading, including its filter and scroll offset.
-local function keepCatalogue(s)
-    s.trail[#s.trail+1]={page=s.page,rows=s.rows,heading=s.heading,inStars=s.inStars,
-        itemView=s.itemView,categoryView=s.categoryView,goldenView=s.goldenView}
-end
 local function closeMenu(s)
     if not s or s~=session then return end
     session=nil
@@ -113,7 +93,7 @@ local function closeMenu(s)
     local lists=service("ACSMobileScrollMenu")
     if lists then lists:Close(s) end
     leavePicker()
-    clearPlacement()
+    pick=nil
     if not window.window.isDisposed and window.window.isShowing then window:Hide() end
 end
 
@@ -124,17 +104,11 @@ local function backOne(s)
         s.returnTo=nil
         closeMenu(s)
         if ret then ret() end
-    elseif page=="items" or page=="categories" or page=="golden" then
-        local parent=table.remove(s.trail)
-        go(s,parent and parent.page or "home")
-        if parent then
-            s.rows,s.heading,s.inStars=parent.rows,parent.heading,parent.inStars
-            s.itemView,s.categoryView,s.goldenView=parent.itemView,parent.categoryView,parent.goldenView
+    elseif page=="items" then
+        if cancelPlacement(s) then
+            s.categoryPicker=nil
+            go(s,"home")
         end
-    elseif isPlacement(s) then
-        leavePlacement(s,"quantity")
-    elseif page=="itemResult" then
-        go(s,"quantity")
     elseif page=="worldRows" and s.worldParents then
         s.worldRows,s.worldView,s.worldParents=s.worldParents,s.worldParentView,nil
         go(s,"worldRows")
@@ -142,24 +116,26 @@ local function backOne(s)
         s.worldEntry,s.worldFlagParent=s.worldFlagParent,nil
         go(s,"worldEdit")
     else
-        local parent={quantity="items",person="people",personResult="people",
+        local parent={person="people",personResult="people",
             worldRows="worldSections",worldEdit="worldRows"}
         go(s,parent[page] or "home")
     end
 end
 local function chooseTile(s)
-    pick={map=s.map,item=s.item,count=s.count,state=s}
-    go(s,"pickTile")
+    if not s.item then return end
+    if not pick then pick={map=s.map,state=s} end
+    arm(pick)
+    s.note=nil
 end
 
 local function enterPicker(task)
     local root=CS.FairyGUI.GRoot.inst
-    if root.hasModalWindow or root.hasAnyPopup then return false end
+    if root.hasModalWindow or root.hasAnyPopup then return nil end
     local logic=service("_LogicMode")
     local mode=logic and logic:GetMode("TableCtrl")
     if not mode or logic.pLogicMode then return false end
     task.logic,task.mode=logic,mode
-    task.readyAt=now()+0.30
+    arm(task)
     task.request={
         Self=task,KC="Walkable|InLight",HeadMsg="点地图上要放置物品的可通行空地",
         Check=function(t,m,k)
@@ -167,54 +143,149 @@ local function enterPicker(task)
                 and ready(t) and freeTile(m,k)~=nil
         end,
         Apply=function(t,m,k)
-            -- The native click returns from Apply before tearing down TableCtrl.
             if pick==t and not t.key and m==t.map and isCurrent(t.state) and ready(t) then
-                t.key=freeTile(m,k)
+                local key=freeTile(m,k)
+                if key then
+                    -- Capture the choice now. Native TableCtrl exits after Apply returns.
+                    t.item,t.count,t.key=t.state.item,t.state.count,key
+                end
             end
         end
     }
-    local ok=pcall(function()
-        world:EnterUILuaMode("TableCtrl",task.request)
-    end)
-    task.started=not not logic.pLogicMode and mode.tbInfo==task.request
-    return ok and task.started
+    local ok=pcall(function() world:EnterUILuaMode("TableCtrl",task.request) end)
+    if logic.pLogicMode and mode.tbInfo==task.request then task.handle=logic.pLogicMode end
+    return ok and task.handle~=nil
 end
 
--- GRoot uses FairyGUI units. Unity reports the iPhone safe area in screen pixels.
-local function windowBounds(root,forPlacement)
-    local x,y,w,h=0,0,root.width,root.height
-    if forPlacement then
-        local screen=CS.UnityEngine.Screen
-        if screen and screen.width and screen.height and screen.width>0 and screen.height>0 then
-            local area=screen.safeArea
-            if area and area.width>0 and area.height>0 then
-                x=area.x*w/screen.width
-                y=(screen.height-area.y-area.height)*h/screen.height
-                w,h=area.width*w/screen.width,area.height*h/screen.height
-            end
+local function itemPosition(s,q,y)
+    if q~=nil and y~=nil then s.itemViews[s.category or ""]={query=q,offset=y} end
+end
+
+local function keepItemPosition(s)
+    local lists=service("ACSMobileScrollMenu")
+    if lists and lists.Position then
+        itemPosition(s,lists:Position(s))
+        if s.categoryPicker then
+            local q,y=lists:Position(s,true)
+            s.categoryPositions[s.categoryPicker]={query=q,offset=y}
         end
     end
-    local width,height=w-12,h-12
-    if forPlacement then
-        width=math.floor(math.min(234,w*0.43))
-        height=128
-        return math.floor(x+w-width-12),math.floor(y+math.max(0,(h-height)*0.4)),width,height
-    end
-    width,height=math.min(width,620),math.min(height,440)
-    return math.floor(x+(w-width)/2),math.floor(y+(h-height)/2),math.floor(width),math.floor(height)
 end
 
-local function hideForLayout(w,s)
-    if not w.window.isShowing then return end
-    s.hidingForLayout=true
-    w:Hide()
-    s.hidingForLayout=nil
+local function showItemDock(s,generation)
+    local items=service("ACSCheatItems")
+    local lists=service("ACSMobileScrollMenu")
+    local function active() return isCurrent(s) and revision==generation end
+    local function dispatch(fn,fromPicker)
+        return function(q,y)
+            if not active() or pick and pick.key then return end
+            if fromPicker then
+                s.categoryPositions[s.categoryPicker]={query=q,offset=y}
+            else
+                itemPosition(s,q,y)
+            end
+            revision=revision+1
+            local ok=pcall(fn)
+            if not ok then s.note="未能执行，请核对物品或游戏状态。" end
+            if isCurrent(s) then render() end
+        end
+    end
+    local function category(name)
+        if not cancelPlacement(s) then return end
+        s.category,s.categoryPicker,s.note=name,nil,nil
+    end
+    local function picker(mode)
+        if not cancelPlacement(s) then return end
+        s.categoryPicker=s.categoryPicker~=mode and mode or nil
+        s.note=nil
+    end
+    local function action(label,run,enabled)
+        return {label=label,run=dispatch(run),enabled=enabled}
+    end
+    local rows,reason=items:List(s.category)
+    local catalogue={}
+    for i,item in ipairs(rows) do
+        catalogue[i]={id=item.id,label=(items:IsStarred(item.id) and "★ " or "")..item.name,
+            item=item,selected=s.item and s.item.id==item.id}
+    end
+    local remembered=s.itemViews[s.category or ""] or {}
+    local selected=s.item
+    local note=s.note or reason
+    if not note then
+        if pick then note="点地图上的可通行空地放置"
+        elseif #catalogue==0 then note="这个分类暂时没有物品。"
+        elseif not selected then note="点选物品后，可直接在地图上放置。" end
+    end
+    local panel={
+        dock=true,title="添加物品",rows=catalogue,searchable=true,grid=true,pause=false,
+        query=remembered.query,offset=remembered.offset,notice=note,active=active,
+        actions={action("全部物品",function() category(nil) end),
+            action(s.category and s.category~="星标收藏" and s.category or "选择分类",function() picker("categories") end),
+            action("星标收藏",function() category("星标收藏") end),
+            action("结丹专用",function() picker("golden") end)},
+        back=dispatch(function() backOne(s) end),
+        close=function() if active() then closeMenu(s) end end,
+        choose=function(row,q,y)
+            dispatch(function()
+                if not s.item or s.item.id~=row.item.id then s.count=1 end
+                s.item=row.item
+                chooseTile(s)
+            end)(q,y)
+        end,
+        iconDef=function(row) return items:Definition(row.id) end
+    }
+    if s.categoryPicker then
+        local mode=s.categoryPicker
+        local choices=mode=="golden" and items:GoldenSections() or items:Categories()
+        local pickerRows={}
+        for i,name in ipairs(choices) do pickerRows[i]={id=name,label=name,selected=name==s.category} end
+        local position=s.categoryPositions[mode] or {}
+        panel.picker={title=mode=="golden" and "结丹专用" or "物品分类",searchPrompt="搜索分类",
+            rows=pickerRows,query=position.query,offset=position.offset,
+            close=dispatch(function() s.categoryPicker=nil end,true),
+            choose=function(row,q,y) dispatch(function() category(row.id) end,true)(q,y) end}
+    end
+    if selected then
+        local function count(value)
+            s.count,s.note=value,nil
+            if pick then arm(pick) end
+        end
+        local details={}
+        if selected.dlc then details[#details+1]="DLC · "..selected.dlc end
+        if selected.hint then details[#details+1]=selected.hint end
+        panel.footer={title=selected.name.." ×"..s.count,detail=table.concat(details,"　"),groups={
+            {action("1",function() count(1) end),action("10",function() count(10) end),action("100",function() count(100) end),
+                action("自定数量",function()
+                    input(s,"输入数量 1–999",tostring(s.count),function(txt)
+                        if s.item~=selected then return end
+                        local n=txt:match("^%d+$") and tonumber(txt)
+                        if n and n>=1 and n<=999 then count(n) else s.note="请输入 1 至 999 的整数。" end
+                    end)
+                end)},
+            {action(s.anchor and "放在弟子附近" or "放在出生点附近",function()
+                if cancelPlacement(s) then produce(s,selected,s.count,s.anchor) end
+            end),
+                action(pick and "取消选点" or "点地图放置",function()
+                    if pick then if cancelPlacement(s) then s.note=nil end else chooseTile(s) end
+                end),
+                action(items:IsStarred(selected.id) and "★ 取消星标" or "☆ 加入星标",function()
+                    local _,message=items:ToggleStar(selected.id)
+                    s.note=message
+                end)}
+        }}
+    end
+    s.showingList=true
+    if window.window.isShowing then window:Hide() end
+    local ok,message
+    if lists then ok,message=lists:Show(s,panel) end
+    if not ok then closeMenu(s);notify(message or "请更新修改器的滚动菜单组件。") end
 end
 
 local function fitWindow(w,s)
     local root=CS.FairyGUI.GRoot.inst
     s.rootWidth,s.rootHeight=root.width,root.height
-    local x,y,width,height=windowBounds(root,false)
+    local width,height=math.min(root.width-12,620),math.min(root.height-12,440)
+    local x,y=math.floor((root.width-width)/2),math.floor((root.height-height)/2)
     if s.width~=width or s.height~=height or s.x~=x or s.y~=y then
         w:SetSize(width,height)
         local pane=w.window.contentPane
@@ -228,82 +299,11 @@ local function fitWindow(w,s)
     end
 end
 
-local function showPlacement(s)
-    local gui=CS.FairyGUI
-    local root=gui.GRoot.inst
-    local generation=revision
-    local picking=s.page=="pickTile"
-    local x,y,width,height=windowBounds(root,true)
-    s.rootWidth,s.rootHeight=root.width,root.height
-    local ok=pcall(function()
-        -- A plain component keeps the game window and map input active while selecting a tile.
-        local panel=gui.GComponent()
-        placement=panel
-        panel.name,panel.opaque="ACSCheatPlacement",false
-        panel:SetXY(x,y)
-        panel:SetSize(width,height)
-        local function label(name,value,top,lineHeight,size)
-            local field=gui.GTextField()
-            field.name,field.touchable=name,false
-            field.autoSize=gui.AutoSizeType.Shrink
-            field.align,field.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
-            local format=field.textFormat
-            format.size,format.color=size,CS.UnityEngine.Color.white
-            field.textFormat=format
-            field.stroke,field.strokeColor=1,CS.UnityEngine.Color.black
-            field:SetXY(0,top)
-            field:SetSize(width,lineHeight)
-            field.text=value or ""
-            panel:AddChild(field)
-        end
-        label("ACSPlacementTitle",s.item.name.." ×"..s.count,0,25,21)
-        label("ACSPlacementStatus",s.note or (picking and "点地图上的空地"),25,27,17)
-        local function button(caption,column,row,action)
-            local button=gui.UIPackage.CreateObject("InGame","ItemTextOnly_help").asButton
-            local buttonWidth=math.floor((width-4)/2)
-            panel:AddChild(button)
-            button.name,button.title=caption,caption
-            button:SetXY(column*(buttonWidth+4),52+row*38)
-            button:SetSize(buttonWidth,36)
-            local field=button:GetTextField()
-            field.autoSize,field.singleLine=gui.AutoSizeType.Shrink,true
-            field.align,field.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
-            field:SetXY(2,0)
-            field:SetSize(buttonWidth-4,36)
-            button.onClick:Add(function()
-                if placement~=panel or not isCurrent(s) or revision~=generation then return end
-                revision=revision+1
-                if not pcall(action) then s.note="此版本未能执行这项操作，请核对游戏状态。" end
-                if isCurrent(s) then render() end
-            end)
-        end
-        if picking then
-            button("取消放置",0,0,function() leavePlacement(s,"quantity") end)
-        else
-            button("再放一堆",0,0,function() if ready(s) then chooseTile(s) end end)
-        end
-        button("选择其他物品",1,0,function() leavePlacement(s,"items") end)
-        button("返回上级",0,1,function() backOne(s) end)
-        button("返回修改器",1,1,function()
-            if leavePlacement(s,"home") then s.trail={} end
-        end)
-        root:AddChild(panel)
-    end)
-    if not ok then clearPlacement() end
-    return ok
-end
-
 render=function()
     local s=session
     if not s or not window then return end
     revision=revision+1
-    clearPlacement()
-    if isPlacement(s) then
-        hideForLayout(window,s)
-        if pick and not pick.started then return end
-        if showPlacement(s) or s.page=="pickTile" then return end
-        s.page="itemResult"
-    end
+    if s.page=="items" then return showItemDock(s,revision) end
     local actions,lines={},{}
     s.actions=actions
     local function token(callback)
@@ -342,33 +342,15 @@ render=function()
             active=active,actions=buttons,back=function(q,y) dispatch(function() backOne(s) end,q,y) end,
             close=function() if active() then closeMenu(s) end end,
             choose=function(row,q,y) dispatch(function() selectRow(row.source) end,q,y) end}
-        if s.page=="items" then
-            spec.iconDef=function(row)
-                local items=service("ACSCheatItems")
-                return items:Definition(row.id)
-            end
-        end
         s.showingList=true
         if window.window.isShowing then window:Hide() end
         local ok,reason
         if lists then ok,reason=lists:Show(s,spec) end
         if not ok then closeMenu(s);notify(reason or "请更新修改器的滚动菜单组件。") end
     end
-    local function openCategory(page)
-        keepCatalogue(s)
-        go(s,page)
-        if page=="categories" then s.categoryView=nil else s.goldenView=nil end
-    end
-    local function itemList(category)
-        if s.page~="items" or s.heading~=(category or "全部物品") then keepCatalogue(s) end
-        s.rows=service("ACSCheatItems"):List(category)
-        s.itemView=nil
-        s.heading,s.inStars=category or "全部物品",category=="星标收藏"
-        go(s,"items")
-    end
     if s.page=="home" then
         local shortcuts={
-            {"添加物品",function() itemList(nil) end},
+            {"添加物品",function() go(s,"items") end},
             {"人物救治与复活",function() go(s,"people") end}
         }
         local function external(label,modName,section)
@@ -450,59 +432,6 @@ render=function()
             end))
         end
         row(up)
-    elseif s.page=="categories" then
-        heading="物品分类"
-        local categories={"全部物品","星标收藏","结丹专用"}
-        for _,category in ipairs(service("ACSCheatItems"):Categories()) do categories[#categories+1]=category end
-        return list(categories,"categoryView",tostring,function(name)
-            if name=="结丹专用" then openCategory("golden")
-            elseif name=="全部物品" then itemList(nil) else itemList(name) end
-        end,{{"搜索全部物品",function() itemList(nil) end}})
-    elseif s.page=="golden" then
-        heading="结丹专用"
-        local sections=service("ACSCheatItems"):GoldenSections()
-        return list(sections,"goldenView",tostring,function(name) itemList(name) end,{
-            {"全部物品",function() itemList(nil) end},{"选择分类",function() openCategory("categories") end}})
-    elseif s.page=="items" then
-        heading=s.heading
-        local items=service("ACSCheatItems")
-        local reason
-        if s.inStars then s.rows,reason=items:List("星标收藏") end
-        return list(s.rows,"itemView",function(v) return items:IsStarred(v.id) and ("★ "..v.name) or v.name end,
-            function(v) s.item,s.count=v,1;go(s,"quantity") end,{
-                {"选择分类",function() openCategory("categories") end},
-                {"星标收藏",function() itemList("星标收藏") end},
-                {"结丹专用",function() openCategory("golden") end}
-            },reason or (s.inStars and "还没有收藏。选中物品后，点「☆ 加入星标」。" or "没有匹配的物品。"))
-    elseif s.page=="quantity" then
-        heading=s.item.name
-        local items=service("ACSCheatItems")
-        row("数量　"..s.count.."　　 "..link(items:IsStarred(s.item.id) and "★ 取消星标" or "☆ 加入星标",function()
-            local _,message=items:ToggleStar(s.item.id)
-            s.note=message
-            arm(s)
-        end))
-        if s.item.dlc then row(escape("DLC　"..s.item.dlc)) end
-        if s.item.hint then row(escape(s.item.hint)) end
-        local presets={}
-        for _,v in ipairs({1,10,100}) do
-            presets[#presets+1]=link(tostring(v),function() s.count=v; s.note=nil; arm(s) end)
-        end
-        presets[#presets+1]=link("自定数量",function()
-            input(s,"输入数量 1–999",tostring(s.count),function(txt)
-                local n=txt:match("^%d+$") and tonumber(txt)
-                if n and n>=1 and n<=999 then s.count,s.note=n,nil; arm(s) else s.note="请输入 1 至 999 的整数。" end
-            end)
-        end)
-        row(table.concat(presets,"　　 "))
-        row(link(s.anchor and "放在弟子附近" or "放在出生点附近",function()
-            if ready(s) then produce(s,s.item,s.count,s.anchor) end
-        end))
-        row(link("点地图放置",function() if ready(s) then chooseTile(s) end end))
-        row(up)
-    elseif s.page=="itemResult" then
-        heading=s.item.name
-        row(up.."　　 "..link("选择其他物品",function() go(s,"items") end))
     elseif s.page=="people" then
         heading="人物救治与复活"
         local rows,reason=service("ACSCheatRevive"):List()
@@ -549,7 +478,7 @@ render=function()
     window:SetTitle(heading)
     local entity=s.page=="worldEdit" and s.worldEntry.name
         or (s.page=="person" or s.page=="personResult") and s.person.id
-        or s.item and s.item.id or ""
+        or ""
     service("ACSScrollableHtml"):Render(window,"<font size='19'>"..table.concat(lines,"<br>").."</font>",
         s,s.page..":"..tostring(entity))
 end
@@ -580,7 +509,7 @@ local function setupWindow()
         if isCurrent(s) then render() end
     end
     function w:OnHide()
-        if session and not session.showingList and not session.hidingForLayout then closeMenu(session) end
+        if session and not session.showingList then closeMenu(session) end
     end
     return w
 end
@@ -594,7 +523,7 @@ local function open(anchor, returnTo, resume)
         if connector and connector.window and connector.window.isShowing then connector:Hide() end
         if session then closeMenu(session) end
         window=setupWindow()
-        session=resume or {map=map,anchor=anchor,page="home",trail={},returnTo=returnTo}
+        session=resume or {map=map,anchor=anchor,page="home",itemViews={},categoryPositions={},returnTo=returnTo}
         render()
     end)
     if not ok then notify("未能打开修改器，请确认已进入门派地图。") end
@@ -634,26 +563,31 @@ function menu:OnRender()
     local s=session
     if not s then return end
     if not isCurrent(s) then closeMenu(s);return end
+    if s.page=="items" then
+        local lists=service("ACSMobileScrollMenu")
+        if lists and lists.IsOpen and not lists:IsOpen(s) then closeMenu(s);return end
+    end
     local task=pick
-    if task and not task.started then
+    if task and not task.handle then
         if window.window.isShowing then return end
-        if not enterPicker(task) and leavePicker() then
-            go(s,"quantity")
-            s.note="未能打开地图选格。可结束其他选点操作后重试。"
+        local opened=enterPicker(task)
+        if opened==false then
+            keepItemPosition(s)
+            cancelPlacement(s)
+            s.note="未能打开地图选格。请结束其他选点操作后重试。"
+            render()
         end
-        render()
-    elseif task and (not task.logic.pLogicMode or task.mode.tbInfo~=task.request) then
-        leavePicker()
+    elseif task and not ownsPicker(task) then
+        keepItemPosition(s)
+        pick=nil
         if task.key and not task.logic.pLogicMode then
             if freeTile(task.map,task.key) then
                 produce(s,task.item,task.count,task.key)
             else
                 s.note="该格已被占用，请重新选择空地。"
             end
-            s.page="tileResult"
-            arm(s)
         else
-            go(s,"quantity")
+            s.note="已结束地图选点。"
         end
         render()
     elseif not s.showingList then
