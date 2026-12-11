@@ -417,9 +417,27 @@ local function layoutPicker(v,x,y,w,h)
     local closeW=page.close and math.min(v.large and 90 or 59,math.floor(w*0.35)) or 0
     v.back.visible=page.close~=nil
     if v.back.visible then menuButton(v.back,w-closeW,0,closeW,header,v.large and 22 or 16) end
+    local actionW=0
+    if page.action then
+        if not v.actionButton then
+            local button=compactButton("ACSScrollPickerAction")
+            v.pane:AddChild(button)
+            tap(v,button,function()
+                local action=v.page.action
+                if action and action.enabled~=false then invoke(v,action.run,v.query,v.scroller.posY) end
+            end)
+            v.actionButton=button
+        end
+        actionW=math.min(v.large and 156 or 114,math.floor((w-closeW)*0.58))
+        v.actionButton.title,v.actionButton.visible=page.action.label,true
+        v.actionButton.grayed=page.action.enabled==false
+        menuButton(v.actionButton,w-closeW-actionW-(closeW>0 and gap or 0),0,actionW,header,v.large and 21 or 16)
+    elseif v.actionButton then
+        v.actionButton.visible=false
+    end
     v.title.text=page.title
     font(v.title,v.large and 24 or 17)
-    place(v.title,4,0,math.max(1,w-closeW-7),header)
+    place(v.title,4,0,math.max(1,w-closeW-actionW-9),header)
     local top=header+4
     local searchable=page.searchable~=false
     v.searchBar.visible=searchable

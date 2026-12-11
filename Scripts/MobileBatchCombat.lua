@@ -26,10 +26,48 @@ local function fighter(n, map)
         and not n.IsVistor and not n.IsRent and n.FightBody and n.JobEngine
 end
 
+local function visibleTarget(n, map)
+    if not localNpc(n, map) or n.IsPlayerThing or n.IsAlly or n.IsCorpse or n.Hide or n.InDark then return false end
+    if n.IsLingShou then
+        local mgr = CS.XiaWorld.LingShouMgr
+        local native = mgr and mgr.Instance
+        if native then
+            local ok, registered = pcall(function()
+                if native.runningLs == n then return true end
+                local pets = native.SortedRunningLss
+                return pets and pets:Contains(n)
+            end)
+            if ok and registered then return false end
+        end
+    end
+    return true
+end
+
+local function beastRoot(n)
+    return not n.IsPart and (n.IsLingShou or n.IsBoss)
+end
+
+local function beastCanFight(n)
+    if n.IsVistor or n.IsRent or not n.FightBody or n.IsSelectAble == false then return false end
+    local race = n.Race
+    if race and number(race.NoFight) == 1 then return false end
+    local flags = CS.XiaWorld.g_emNpcSpecailFlag
+    return not (flags and flags.FLAG_GODMODE and n.HasSpecialFlag and n:HasSpecialFlag(flags.FLAG_GODMODE))
+end
+
 local function enemy(n, map)
-    -- Use the game's hostile camp classification. Neutral animals, visitors,
-    -- corpses and carried units belong to other native workflows.
-    return localNpc(n, map) and n.IsEnemyThing and not n.IsCorpse and not n.Hide and not n.InDark
+    return visibleTarget(n, map) and n.IsEnemyThing and (not beastRoot(n) or beastCanFight(n))
+end
+
+local function beastTarget(n, map)
+    return visibleTarget(n, map) and beastRoot(n) and beastCanFight(n)
+end
+
+local function combatTarget(n, map)
+    if not visibleTarget(n, map) then return false end
+    -- Wild bosses may be explicitly targeted before they enter the enemy camp.
+    if beastRoot(n) then return beastCanFight(n) end
+    return n.IsEnemyThing
 end
 
 local function incapacitated(n, map)
@@ -43,6 +81,16 @@ local function find(id)
     return CS.XiaWorld.ThingMgr.Instance:FindThingByID(id)
 end
 
+local function wholeTarget(n, map)
+    if visibleTarget(n, map) and n.IsBoss and n.IsPart then
+        local parentId = number(n.ParentID)
+        local parent = parentId and find(parentId)
+        -- The roster lists the body, while a map tap can select a limb.
+        if beastTarget(parent, map) then return parent end
+    end
+    return n
+end
+
 local function selectable()
     local map = currentMap()
     if not map then return end
@@ -53,11 +101,12 @@ local function selectable()
     local count = list and number(list.Count) or 0
     local actors, targets, seen = {}, {}, {}
     local function add(n)
+        n = wholeTarget(n, map)
         local id = n and number(n.ID)
         if not id or seen[id] then return end
         seen[id] = true
         if fighter(n, map) then actors[#actors + 1] = id
-        elseif enemy(n, map) then targets[#targets + 1] = id end
+        elseif combatTarget(n, map) then targets[#targets + 1] = id end
     end
     if count == 0 then
         add(mode.CurSelectThing)
@@ -229,8 +278,8 @@ local function begin(member, actor, target, id, alreadyFighting, lethal)
         if engine.CurJob then return false, "有弟子正在结束当前工作" end
     end
     local before = engine.CurJob
-    if not fighter(actor, map) or not enemy(target, map) then
-        return false, "弟子或敌人已离开当前战斗", true
+    if not fighter(actor, map) or not combatTarget(target, map) then
+        return false, "弟子或目标已离开当前战斗", true
     end
     local oldRunAway, oldTarget, oldKill = body.RunAway, body.Target, actor.KillNpc
     local oldPolicy = {auto = body.AutoNext, must = body.MustAutoNext}
@@ -283,8 +332,9 @@ local function currentTarget(order, map)
         local target = find(order.current)
         local captured = not order.lethal and (order.knockedOut == order.current or incapacitated(target, map))
         if not captured then
-            if enemy(target, map) then return target end
+            if combatTarget(target, map) then return target end
             if target and target.IsValid and target.map == map and not target.IsDeath and not target.IsCorpse then
+                stopAttack(order, map, order.current)
                 return nil, "当前目标已无法继续攻击，已停止后续安排。"
             end
         else
@@ -297,7 +347,7 @@ local function currentTarget(order, map)
     end
     while order.targets[1] do
         local target = find(order.targets[1])
-        if enemy(target, map) and (order.lethal or not incapacitated(target, map)) then return target end
+        if combatTarget(target, map) and (order.lethal or not incapacitated(target, map)) then return target end
         table.remove(order.targets, 1)
     end
     return nil, order.lethal and "本轮批量击杀已结束。" or "本轮批量击倒已结束。"
@@ -413,12 +463,16 @@ function mod:Queue(actors, targets, lethal)
     if #members == 0 then return false, "请至少选择一名本门弟子。" end
     local ids, seen = {}, {}
     for _, targetId in ipairs(targets) do
-        if enemy(find(targetId), map) and not seen[targetId] then
-            ids[#ids + 1] = targetId
-            seen[targetId] = true
+        local target = wholeTarget(find(targetId), map)
+        if combatTarget(target, map) then
+            local id = number(target.ID)
+            if id and not seen[id] then
+                ids[#ids + 1] = id
+                seen[id] = true
+            end
         end
     end
-    if #ids == 0 then return false, "请至少选择一名当前地图的敌人。" end
+    if #ids == 0 then return false, "请至少选择一个当前地图可攻击的目标。" end
     local order = {members = members, targets = ids, map = map, lethal = lethal == true}
     local ok, note = pcall(tick, order, map, 0)
     if not ok then
@@ -480,8 +534,13 @@ local function menuRows(map, predicate, picked, forActors)
         local name = n:GetName()
         local prefix = i and (forActors and "✓  " or tostring(i) .. ". ") or ""
         local unavailable = forActors and groupFor(id) ~= nil
-        rows[#rows + 1] = {id = id, label = prefix .. name .. (unavailable and " · 执行中" or ""),
-            search = name .. " " .. id, unavailable = unavailable, pickOrder = i, selected = i ~= nil}
+        local kind
+        if not forActors then
+            kind = n.IsLingShou and "灵宠" or n.IsBoss and "神兽" or nil
+        end
+        rows[#rows + 1] = {id = id, label = prefix .. name .. (kind and " · " .. kind or "") .. (unavailable and " · 执行中" or ""),
+            search = name .. " " .. id .. (kind and (" " .. kind .. (kind=="灵宠" and " 宠物" or "")) or ""),
+            unavailable = unavailable, pickOrder = i, selected = i ~= nil}
     end
     return rows
 end
@@ -496,7 +555,11 @@ end
 
 local function editOrder(map, actors, targets)
     local scroll = GameMain:GetMod("ACSMobileScrollMenu")
-    local view = {}
+    local beasts = #targets > 0
+    for _, id in ipairs(targets) do
+        if not beastTarget(find(id), map) then beasts = false; break end
+    end
+    local view = {beasts = beasts, positions = {}}
     session = view
     local function active() return session == view and currentMap() == map end
     local function close()
@@ -505,38 +568,59 @@ local function editOrder(map, actors, targets)
     local function show()
         if not active() then return end
         local query, offset = scroll:Position(mod)
-        local enemyQuery, enemyOffset = scroll:Position(mod, true)
+        if view.shown ~= nil then
+            local q, y = scroll:Position(mod, true)
+            view.positions[view.shown] = {query = q, offset = y}
+        end
+        local position = view.positions[view.beasts] or {}
+        view.shown = view.beasts
+        local selectedMode = view.beasts
+        local targetFilter = selectedMode and beastTarget or enemy
+        local targetRows = menuRows(map, targetFilter, targets, false)
         local actorRows = menuRows(map, fighter, actors, true)
-        local targetRows = menuRows(map, enemy, targets, false)
+        local queueLabel = selectedMode and "目标" or "敌人"
+        for _, id in ipairs(targets) do
+            if not enemy(find(id), map) then queueLabel = "目标"; break end
+        end
+        local shown = {}
+        view.page = shown
+        local function live() return active() and view.page == shown end
         local function submit(lethal)
-            if not active() then return end
+            if not live() then return end
             local queued, result = mod:Queue(actors, targets, lethal)
             if queued then close() else message(result) end
         end
         local ok, why = scroll:Show(mod, {
             title = title, rows = actorRows, searchPrompt = "搜索弟子", searchable = true,
             large = true, wide = true, query = query, offset = offset, active = active, close = close,
-            notice = "弟子 " .. #actors .. " 名 · 敌人 " .. #targets .. " 个 · 按右侧编号依次作战",
+            notice = "弟子 " .. #actors .. " 名 · " .. queueLabel .. " " .. #targets .. " 个 · 按右侧编号依次作战",
             choose = function(row)
-                if active() and fighter(find(row.id), map) and not groupFor(row.id) then
+                if live() and fighter(find(row.id), map) and not groupFor(row.id) then
                     toggle(actors, row.id)
                     show()
                 end
             end,
             picker = {
-                title = "敌人", rows = targetRows, searchPrompt = "搜索敌人", fraction = 0.47,
-                query = enemyQuery, offset = enemyOffset,
+                title = selectedMode and "神兽／灵宠" or "敌人", rows = targetRows,
+                searchPrompt = selectedMode and "搜索神兽或灵宠" or "搜索敌人", fraction = 0.47,
+                query = position.query or "", offset = position.offset or 0,
+                empty = selectedMode and "当前地图没有可攻击的神兽或灵宠" or nil,
+                action = {label = selectedMode and "敌人" or "神兽／灵宠", run = function()
+                    if live() then view.beasts = not selectedMode; show() end
+                end},
                 choose = function(row)
-                    if active() and enemy(find(row.id), map) then
+                    if live() and targetFilter(find(row.id), map) then
                         toggle(targets, row.id)
                         show()
                     end
                 end
             },
             actions = {
-                {label = "全选弟子", run = function() if active() then extend(actors, actorRows); show() end end},
-                {label = "全选敌人", run = function() if active() then extend(targets, targetRows); show() end end},
-                {label = "清空选择", run = function() if active() then actors, targets = {}, {}; show() end end},
+                {label = "全选弟子", run = function() if live() then extend(actors, actorRows); show() end end},
+                {label = selectedMode and "全选神兽灵宠" or "全选敌人", run = function()
+                    if live() then extend(targets, targetRows); show() end
+                end},
+                {label = "清空选择", run = function() if live() then actors, targets = {}, {}; show() end end},
                 {label = "开始击倒", run = function() submit(false) end},
                 {label = "直接击杀", run = function() submit(true) end}
             }
