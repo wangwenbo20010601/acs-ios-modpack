@@ -1,7 +1,9 @@
 local menu = GameMain:GetMod("ACSMobileShortcutMenu")
 local running, view, nextPoll = false, nil, 0
 local prefix = "ACSCommunityIOS.Connector."
-local folded, rememberedY = {}, nil
+local folded, positions = {}, {}
+local preferredMode, preferredTab
+local refresh
 
 local function preference(key, fallback)
     local prefs = CS.UnityEngine.PlayerPrefs
@@ -13,26 +15,38 @@ local function remember(key, value)
     if prefs then prefs.SetInt(prefix..key, value); prefs.Save() end
 end
 
-local function isFolded(name)
-    if folded[name] == nil then folded[name] = preference("Fold."..name, 0) == 1 end
-    return folded[name]
+local function isFolded(group)
+    if folded[group.id] == nil then
+        local old = preference("Fold."..group.name, 0)
+        folded[group.id] = preference("FoldGroup."..group.id,old) == 1
+    end
+    return folded[group.id]
+end
+
+local function position(key)
+    if positions[key] == nil then positions[key] = preference(key,0) end
+    return positions[key]
 end
 
 local function readScroll(v)
-    if v.ready and not v.list.isDisposed then
+    if v.ready and v.scrollKey and not v.list.isDisposed then
         v.lastY = math.max(0, math.floor(v.list.scrollPane.posY + 0.5))
     end
 end
 
 local function commitScroll(v)
-    if v.lastY ~= nil and v.lastY ~= rememberedY then
-        remember("ScrollY", v.lastY)
-        rememberedY = v.lastY
+    if v.scrollKey and v.lastY ~= nil and v.lastY ~= position(v.scrollKey) then
+        remember(v.scrollKey,v.lastY)
+        positions[v.scrollKey] = v.lastY
     end
 end
 
 local function usable(v)
     return view == v and not v.window.isDisposed and v.window.isShowing and v.window.contentPane == v.pane
+end
+
+local function tappable(v)
+    return usable(v) and v.window.isTop~=false
 end
 
 local function styleLabel(label, size)
@@ -56,13 +70,21 @@ local function prepareButton(button, name)
     return label
 end
 
-local function buttonFor(v, section, name)
+local function sizeButton(button,label,width,height)
+    button:SetSize(width,height)
+    label:SetXY(4,0)
+    label:SetSize(math.max(1,width-8),height)
+end
+
+local function buttonFor(v, section, action)
     local button = section.sub:AddItemFromPool()
-    local label = prepareButton(button, name)
+    local label = prepareButton(button, action.label)
+    label.singleLine = false
+    button.tooltips = action.source.." · "..action.name
     button.onClick:Add(function()
-        if not usable(v) or v.byName[section.name] ~= section or isFolded(section.name) then return end
-        local group = v.adapter.data and v.adapter.data:get(section.name)
-        local run = group and group:get(name)
+        if not tappable(v) or v.byName[section.group.id] ~= section or not section.sub.visible then return end
+        local group = v.adapter.data and v.adapter.data:get(action.source)
+        local run = group and group:get(action.name)
         if run then
             v.returnTicket = nil
             readScroll(v)
@@ -71,7 +93,7 @@ local function buttonFor(v, section, name)
             if not ok then world:ShowMsgBox(tostring(err), "快捷键连接器") end
         end
     end)
-    section.buttons[#section.buttons+1] = {name=name, button=button, label=label}
+    section.buttons[#section.buttons+1] = {button=button, label=label}
 end
 
 local function viewportWidth(list)
@@ -82,44 +104,44 @@ local function layout(v)
     local width = math.max(1, viewportWidth(v.list))
     local inset = math.min(16, math.floor(width / 12))
     local inner = math.max(1, width - 2*inset)
-    local gap, height = 6, 38
-    local cols = math.min(3, math.max(1, math.floor((inner+gap)/160)))
+    local gap, height = 6, 44
+    local cols = math.min(3, math.max(1, math.floor((inner+gap)/174)))
     local cell = math.floor((inner-(cols-1)*gap)/cols)
+    local horizontal = v.mode=="horizontal"
+    local heading = horizontal and 10 or 42
     for _,s in ipairs(v.sections) do
-        local closed = isFolded(s.name)
-        s.nameLabel.text = (closed and "▶  " or "▼  ")..s.name
+        local closed = not horizontal and isFolded(s.group)
+        s.nameLabel.text = (closed and "▶  " or "▼  ")..s.group.name.."  "..#s.buttons.." 项"
+        s.nameLabel.visible,s.header.visible = not horizontal,not horizontal
         s.nameLabel:SetXY(inset, 4)
-        s.nameLabel:SetSize(inner, 36)
-        s.header:SetSize(width, 44)
-        s.sub:SetXY(inset, 44)
+        s.nameLabel:SetSize(inner, 34)
+        s.header:SetSize(width, 42)
+        s.sub:SetXY(inset, heading)
         s.sub.columnGap, s.sub.lineGap = gap, gap
         s.sub.autoResizeItem = false
         local lines = math.ceil(#s.buttons/cols)
         local subHeight = lines*height + math.max(0, lines-1)*gap
-        for _,entry in ipairs(s.buttons) do
-            entry.button:SetSize(cell, height)
-            entry.label:SetXY(4, 0)
-            entry.label:SetSize(math.max(1, cell-8), height)
-        end
+        for _,entry in ipairs(s.buttons) do sizeButton(entry.button,entry.label,cell,height) end
         s.sub:SetSize(inner, subHeight)
         s.sub.visible = not closed
         -- The template's bottom-ext relation is evaluated when the sublist resizes.
         -- Give closed groups just the header even when they still contain buttons.
-        s.row:SetSize(width, 44 + (closed and 0 or subHeight+7))
+        s.row:SetSize(width, heading + (closed and 0 or subHeight+8))
     end
     v.width = width
     v.list:EnsureBoundsCorrect()
 end
 
-local function addSection(v, name)
+local function addSection(v, group)
     local row = v.list:AddItemFromPool()
-    local s = {name=name, row=row, buttons={}}
+    local s = {group=group, row=row, buttons={}}
     v.sections[#v.sections+1] = s
-    v.byName[name] = s
+    v.byName[group.id] = s
     s.nameLabel = assert(row:GetChild("name"), "快捷栏目缺少名称")
     s.sub = assert(row:GetChild("list"), "快捷栏目缺少按钮列表")
     s.nameLabel.autoSize = CS.FairyGUI.AutoSizeType.Shrink
     s.nameLabel.singleLine = true
+    if s.sub.scrollPane then s.sub.scrollPane.touchEffect = false end
     -- A skin may include design-time sample children; active rows only contain registrations.
     while s.sub.numChildren > 0 do s.sub:RemoveChildAt(s.sub.numChildren-1, true) end
     local header = CS.FairyGUI.GComponent()
@@ -127,10 +149,10 @@ local function addSection(v, name)
     header.name, header.opaque = "ACSShortcutHeader", true
     row:AddChild(header)
     header.onClick:Add(function()
-        if not usable(v) or v.byName[name] ~= s then return end
+        if not tappable(v) or v.mode~="vertical" or v.byName[group.id] ~= s then return end
         local y = v.list.scrollPane.posY
-        folded[name] = not isFolded(name)
-        remember("Fold."..name, folded[name] and 1 or 0)
+        folded[group.id] = not isFolded(group)
+        remember("FoldGroup."..group.id, folded[group.id] and 1 or 0)
         layout(v)
         v.list.scrollPane:SetPosY(y, false)
         readScroll(v)
@@ -149,41 +171,142 @@ local function clearSections(v)
     v.sections, v.byName = {}, {}
 end
 
-local function matchesRegistry(v)
-    local count = 0
-    if v.adapter.data then
-        for name,actions in v.adapter.data:getOrderedPairs() do
-            count = count+1
-            local s = v.sections[count]
-            if not s or s.name ~= name then return false end
-            local n = 0
-            for action in actions:getOrderedPairs() do
-                n = n+1
-                if not s.buttons[n] or s.buttons[n].name ~= action then return false end
-            end
-            if n ~= #s.buttons then return false end
+local function getGroups(adapter)
+    local model = GameMain:GetMod("ACSShortcutGroups",true)
+    if model and model.Build then return model:Build(adapter) end
+    local groups = {}
+    if not adapter.data then return groups end
+    for name,source in adapter.data:getOrderedPairs() do
+        local group = {id=name,name=name,actions={}}
+        for label in source:getOrderedPairs() do
+            group.actions[#group.actions+1] = {source=name,name=label,label=label}
         end
+        if #group.actions>0 then groups[#groups+1] = group end
     end
-    return count == #v.sections
+    return groups
 end
 
-local function refresh(v, first)
-    local y = (first or not v.ready) and rememberedY or v.list.scrollPane.posY
-    local changed = not matchesRegistry(v)
-    if changed then
-        clearSections(v)
-        if v.adapter.data then
-            for name, actions in v.adapter.data:getOrderedPairs() do
-                local section = addSection(v, name)
-                for action in actions:getOrderedPairs() do buttonFor(v, section, action) end
-            end
+local function sameGroups(before,after)
+    if not before or #before~=#after then return false end
+    for i,group in ipairs(after) do
+        local old = before[i]
+        if old.id~=group.id or old.name~=group.name or #old.actions~=#group.actions then return false end
+        for j,action in ipairs(group.actions) do
+            local base = old.actions[j]
+            if base.source~=action.source or base.name~=action.name or base.label~=action.label then return false end
         end
     end
-    if changed or first or viewportWidth(v.list) ~= v.width then
-        layout(v)
-        if #v.sections > 0 then v.list.scrollPane:SetPosY(y or 0, false) end
+    return true
+end
+
+local function selectTab(id)
+    preferredTab = id
+    local prefs = CS.UnityEngine.PlayerPrefs
+    if prefs and prefs.SetString then
+        prefs.SetString(prefix.."Category",id)
+        prefs.Save()
     end
-    v.ready = #v.sections > 0
+end
+
+local function control(parent,name,title,action)
+    local button = assert(UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton)
+    button.name = name
+    local label = prepareButton(button,title)
+    parent:AddChild(button)
+    button.onClick:Add(action)
+    return {button=button,label=label}
+end
+
+local function caption(control,text,selected)
+    local fmt = control.label.textFormat
+    fmt.bold = selected
+    control.label.textFormat = fmt
+    control.button.title = (selected and "✓ " or "")..text
+end
+
+local function buildTabs(v)
+    local tabs = v.tabs
+    while tabs.numChildren>0 do tabs:GetChildAt(tabs.numChildren-1):Dispose() end
+    v.tabButtons = {}
+    if v.mode~="horizontal" then return end
+    for _,group in ipairs(v.groups) do
+        local id = group.id
+        local tab = control(tabs,"ACSShortcutTab."..id,group.name,function()
+            if not tappable(v) or v.mode~="horizontal" or v.category==id then return end
+            for _,current in ipairs(v.groups) do
+                if current.id==id then
+                    readScroll(v)
+                    commitScroll(v)
+                    selectTab(id)
+                    v.returnTicket=nil
+                    refresh(v,true)
+                    return
+                end
+            end
+        end)
+        caption(tab,group.name.."  "..#group.actions,id==v.category)
+        v.tabButtons[#v.tabButtons+1] = tab
+    end
+end
+
+local function layoutChrome(v)
+    local width = math.max(1,viewportWidth(v.list))
+    local base, gap, modeH, tabH = v.base,6,32,34
+    local modeW = math.max(1,math.min(124,math.floor((width-gap)/2)))
+    caption(v.horizontal,"横向分类",v.mode=="horizontal")
+    caption(v.vertical,"纵向折叠",v.mode=="vertical")
+    for i,control in ipairs({v.horizontal,v.vertical}) do
+        sizeButton(control.button,control.label,modeW,modeH)
+        control.button:SetXY(base.x+(i-1)*(modeW+gap),base.y)
+    end
+    local count = #v.tabButtons
+    local cols = math.min(4,math.max(1,math.floor((width+gap)/120)),math.max(1,count))
+    local cell = math.max(1,math.floor((width-(cols-1)*gap)/cols))
+    for i,tab in ipairs(v.tabButtons) do
+        sizeButton(tab.button,tab.label,cell,tabH)
+        tab.button:SetXY(((i-1)%cols)*(cell+gap),math.floor((i-1)/cols)*(tabH+gap))
+    end
+    local tabRows = math.ceil(count/cols)
+    local tabSpace = tabRows*(tabH+gap)
+    v.tabs:SetXY(base.x,base.y+modeH+gap)
+    v.tabs:SetSize(width,tabSpace)
+    v.tabs.visible = count>0
+    local top = modeH+gap+tabSpace
+    v.list:SetXY(base.x,base.y+top)
+    v.list:SetSize(v.list.width,math.max(40,base.height-top))
+    if v.border then
+        v.border:SetXY(base.borderX,base.borderY+top)
+        v.border:SetSize(math.min(width,base.borderW),math.max(40,base.borderH-top))
+    end
+end
+
+refresh = function(v, first)
+    local groups = getGroups(v.adapter)
+    local category = groups[1] and groups[1].id
+    for _,group in ipairs(groups) do if group.id==preferredTab then category=group.id;break end end
+    local changed = not sameGroups(v.groups,groups) or preferredMode~=v.mode or category~=v.category
+    local key = preferredMode=="horizontal" and "Scroll."..(category or "none") or "ScrollY"
+    local y = position(key)
+    if not first and v.ready and v.scrollKey==key then y=v.list.scrollPane.posY end
+    if changed then
+        readScroll(v)
+        commitScroll(v)
+        clearSections(v)
+        v.mode,v.category,v.groups=preferredMode,category,groups
+        for _,group in ipairs(groups) do
+            if v.mode=="vertical" or group.id==category then
+                local section = addSection(v,group)
+                for _,action in ipairs(group.actions) do buttonFor(v,section,action) end
+            end
+        end
+        buildTabs(v)
+    end
+    if changed or first or viewportWidth(v.list)~=v.width then
+        layoutChrome(v)
+        layout(v)
+        if #v.sections>0 then v.list.scrollPane:SetPosY(y,false) end
+    end
+    v.ready,v.scrollKey,v.lastY = #v.sections>0,key,nil
     readScroll(v)
 end
 
@@ -214,8 +337,18 @@ local function detach()
     if not list.isDisposed then
         if v.onEnd then list.scrollPane.onScrollEnd:Remove(v.onEnd) end
         if v.onHide then list.onRemovedFromStage:Remove(v.onHide) end
+        if v.base then
+            list:SetXY(v.base.x,v.base.y)
+            list:SetSize(v.base.width,v.base.height)
+        end
     end
-    if v.backButton and not v.backButton.isDisposed then v.backButton:Dispose() end
+    if v.border and not v.border.isDisposed then
+        v.border:SetXY(v.base.borderX,v.base.borderY)
+        v.border:SetSize(v.base.borderW,v.base.borderH)
+    end
+    for _,obj in pairs({v.backButton,v.horizontal and v.horizontal.button,v.vertical and v.vertical.button,v.tabs}) do
+        if not obj.isDisposed then obj:Dispose() end
+    end
     clearSections(v)
     for _,row in ipairs(v.original) do
         if not row.isDisposed then
@@ -229,25 +362,43 @@ end
 
 local function attach(v)
     local list = v.list
-    if rememberedY == nil then rememberedY = preference("ScrollY", 0) end
+    if not preferredMode then preferredMode = preference("Layout",1)==0 and "vertical" or "horizontal" end
+    if not preferredTab then
+        local prefs = CS.UnityEngine.PlayerPrefs
+        preferredTab = prefs and prefs.GetString and prefs.GetString(prefix.."Category","") or ""
+    end
+    v.border = v.pane:GetChild("list_border")
+    v.base = {x=list.x,y=list.y,width=list.width,height=list.height}
+    if v.border then
+        v.base.borderX,v.base.borderY = v.border.x,v.border.y
+        v.base.borderW,v.base.borderH = v.border.width,v.border.height
+    end
     -- The frame leaves a fixed band above the scroll viewport. Keep Back in
     -- that band so it stays reachable even at the bottom of a long list.
-    local back = assert(UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton)
-    v.backButton = back
-    back.name = "ACSShortcutBack"
-    local label = prepareButton(back, "返回上级")
-    back:SetSize(108, 38)
-    label:SetXY(4, 0)
-    label:SetSize(100, 38)
-    back:SetXY(list.x, math.max(0, (list.y-back.height)/2))
-    v.pane:AddChild(back)
-    back.onClick:Add(function()
-        if not usable(v) then return end
+    local back = control(v.pane,"ACSShortcutBack","返回上级",function()
+        if not tappable(v) then return end
         readScroll(v)
         commitScroll(v)
         v.returnTicket = nil
         v.holder:Hide()
     end)
+    v.backButton = back.button
+    sizeButton(back.button,back.label,108,38)
+    back.button:SetXY(list.x,math.max(0,(list.y-38)/2))
+    local function setMode(mode)
+        if not tappable(v) or preferredMode==mode then return end
+        readScroll(v)
+        commitScroll(v)
+        v.returnTicket=nil
+        preferredMode=mode
+        remember("Layout",mode=="horizontal" and 1 or 0)
+        refresh(v,true)
+    end
+    v.horizontal = control(v.pane,"ACSShortcutModeHorizontal","横向分类",function() setMode("horizontal") end)
+    v.vertical = control(v.pane,"ACSShortcutModeVertical","纵向折叠",function() setMode("vertical") end)
+    v.tabs = CS.FairyGUI.GComponent()
+    v.tabs.name = "ACSShortcutTabs"
+    v.pane:AddChild(v.tabs)
     -- Retain untouched upstream rows (and their listeners) for a clean fallback.
     while list.numChildren > 0 do
         local row = list:GetChildAt(0)
@@ -325,7 +476,7 @@ function menu:CaptureReturn()
     end
     readScroll(v)
     commitScroll(v)
-    local ticket, y = {}, v.lastY or rememberedY or 0
+    local ticket,key,y = {},v.scrollKey,v.lastY or 0
     v.returnTicket = ticket
     return function()
         if not running or view ~= v or v.returnTicket ~= ticket or v.window.isDisposed
@@ -335,7 +486,7 @@ function menu:CaptureReturn()
         if not usable(v) then return false end
         v.showing = true
         refresh(v, true)
-        v.list.scrollPane:SetPosY(y, false)
+        if v.scrollKey==key then v.list.scrollPane:SetPosY(y,false) end
         readScroll(v)
         commitScroll(v)
         return true
