@@ -1,6 +1,7 @@
 local game = GameMain:GetMod("ACSQuenchGame")
 local rounds, badSave, windowType = {}, nil, nil
 local pending, busy = {}, {}
+local attemptedFlash,attemptedFlashNotice,storyClass
 
 local function result(status, message) return {status=status, message=message} end
 local function number(value)
@@ -176,16 +177,23 @@ local function complete(targets,values,card,basic)
     return true
 end
 
+local function bestCard(cards,id)
+    local best,bestLevel
+    for i=0,number(cards.Count)-1 do
+        local card=cards[i]
+        local level=number(card.Lv)
+        if card.Label==id and level and level>0 and (not bestLevel or level>bestLevel) then
+            best,bestLevel=card,level
+        end
+    end
+    return best
+end
+
 local function choose(targets,values,cards,bp,id)
     local manual=false
     for _,t in ipairs(targets) do
         if (values[t.id] or 0)<t.level then
-            local best
-            for i=0,number(cards.Count)-1 do
-                local c=cards[i]
-                local lv=number(c.Lv)
-                if c.Label==t.id and lv and lv>0 and (not best or lv>number(best.Lv)) then best=c end
-            end
+            local best=bestCard(cards,t.id)
             if best then
                 if number(bp:CheckAddLabel(id,best.Label))==0 then return best end
                 manual=true
@@ -203,6 +211,80 @@ local function getWindow()
         windowType=cls
     end
     if cls.HasInstance~=false then return cls.Instance end
+end
+
+local function topWindow(window)
+    if window.isTop~=nil then return window.isTop==true end
+    return CS.FairyGUI.GRoot.inst:GetTopWindow()==window
+end
+
+local function translated(text)
+    local ok,value=pcall(function() return CS.TFMgr.LuaGet(text) end)
+    return ok and type(value)=="string" and value or text
+end
+
+local function confirmFlashNotice(npc,part,live)
+    if not live or live.part~=part.id or live.yishan~=true then return end
+    local cls=CS.Wnd_StorySelect
+    local w=cls and cls.Newest
+    if not w or w==attemptedFlashNotice or not w.isShowing or not topWindow(w) then return end
+    if storyClass~=cls then
+        if xlua and xlua.private_accessible then pcall(xlua.private_accessible,cls) end
+        storyClass=cls
+    end
+    if w.fromnpc~=npc or w.clicked or w.title~=translated("淬体") then return end
+    local name=npc:GetName()
+    local message=translated("{0}在淬炼{1}时，突然感悟到体内远古的血脉被唤醒了。")
+        :gsub("{([01])}",function(i) return i=="0" and name or part.name end)
+    if w.desc~=message then return end
+    local options=w.selectlist
+    if not options or number(options.Count)~=1 or options[0]~=translated("知道了") then return end
+    local ui=w.UIInfo
+    local selection=ui and ui.m_selection
+    if selection then
+        if selection.enabled==false or number(selection.numChildren)~=1 then return end
+        local row=selection:GetChildAt(0)
+        if not row or row.visible==false or row.enabled==false or number(row.data)~=0 then return end
+        local onClick=selection.onClickItem
+        if onClick and type(onClick.Call)=="function" then
+            attemptedFlashNotice=w
+            onClick:Call(row)
+            return true
+        end
+    end
+    if type(w.ClickIndex)~="function" then return end
+    attemptedFlashNotice=w
+    w:ClickIndex(0)
+    return true
+end
+
+local function chooseFlash(window,flash,bp,part,live,targets,values)
+    local seeds,cards=flash.seeds,window.Labels
+    if not topWindow(window) then
+        return result("waiting","等待选卡窗口位于最上层。")
+    end
+    if not seeds or number(seeds.Count)~=1 or attemptedFlash==flash
+        or not cards or number(cards.Count)<1 or type(window.OnOK)~="function" then
+        return result("waiting","等待原版结算当前选卡。")
+    end
+    local id=part.id
+    local catalog=GameMain:GetMod("ACSQuenchCatalog",true)
+    local basic=catalog:BaseId(id,part.kind,part.baseCache)
+    if not basic or cards[0].Label~=basic then
+        return result("waiting","等待原版确认当前选卡。")
+    end
+    local choice=choose(targets,values,cards,bp,id) or bestCard(cards,basic)
+    if not choice or number(bp:CheckAddLabel(id,choice.Label))~=0 then
+        return result("waiting","当前词条需要原版确认。")
+    end
+    -- The bonus window owns its seed. OnOK pays the native rewards once.
+    attemptedFlash=flash
+    local ok=pcall(window.OnOK,window,choice,nil)
+    if not ok or number(seeds.Count)~=0 then
+        return result("waiting","等待原版结算当前选卡。")
+    end
+    if live and live.part==id and complete(targets,levels(bp,id)) then stopLoop(live) end
+    return result("picked","已选择并结算灵光一闪。")
 end
 
 local function regular(method)
@@ -357,6 +439,15 @@ local function step(npc,id,targets,settings)
     end
     local q=bp:GetDoingQuenching(id)
     local values=levels(bp,id)
+    local window=getWindow()
+    if window and window.isShowing and window.npc==npc and window.justData==true then
+        local flash=window.QData
+        if flash and flash~=q and flash.part==id and flash.method=="SYS_yishan" and flash.loop==false then
+            return chooseFlash(window,flash,bp,part,q,targets,values)
+        end
+    end
+    local noticeOk,confirmed=pcall(confirmFlashNotice,npc,part,q)
+    if noticeOk and confirmed then return result("waiting","等待灵光一闪选卡。") end
     local key=tostring(number(npc.ID))..":"..id
     local background=settleHistory(npc,bp,part,targets,settings,key,q)
     if background then return background end
@@ -389,7 +480,6 @@ local function step(npc,id,targets,settings)
         stopLoop(q)
         return result("blocked",why.." 已停止续炼，请更换计划或精华。")
     end
-    local window=getWindow()
     if not window and windowType then
         return result("waiting","请打开原生淬体选卡窗口。")
     end
@@ -500,7 +590,9 @@ function game:Step(npc,id,targets,settings)
     return result("unsupported","此版本未提供所需的淬体接口，请改用原版选卡。")
 end
 
-function game:Reset() windowType=nil end
+function game:Reset()
+    windowType,attemptedFlash,attemptedFlashNotice,storyClass=nil,nil,nil,nil
+end
 function game:Retry(npc,id)
     local batch=pending[tostring(number(npc.ID))..":"..id]
     if batch then batch.attempts=0 end
