@@ -9,7 +9,7 @@ end
 local mod = GameMain:GetMod("ACSQuenchPlan")
 local function fresh() return {version = 1, people = {}, rerolls = 3, notices = {}} end
 local state, unreadable, elapsed, lastTick = fresh(), nil, 0, nil
-local button,buttonPane,practiceClass
+local button,buttonPane
 
 local function clone(value)
     if type(value) ~= "table" then return value end
@@ -142,12 +142,13 @@ function mod:SetEnabled(npc,partId,enabled)
 end
 
 function mod:Open(npc,partId)
-    if not eligible(npc) then return false end
+    if not eligible(npc) then say("请先选择本门体修弟子。"); return false end
     if unreadable ~= nil then say("计划存档无法识别，已保留原数据。"); return false end
     local parts,reason=partsFor(npc)
     if not parts then say(reason); return false end
     local editor=service("ACSQuenchEditor")
-    local ok,opened=pcall(function() return editor:ShowFor(npc,parts,partId) end)
+    local ok,opened=pcall(function() return editor and editor:ShowFor(npc,parts,partId) end)
+    if not ok then print("[淬体计划] "..tostring(opened)) end
     if not ok or not opened then say("此版本暂时无法打开淬体计划触屏窗口。"); return false end
     return true
 end
@@ -263,43 +264,67 @@ local function removeButton()
 end
 local function nativeWindow()
     local cls=CS.Wnd_BodyPractice
-    if cls and cls.HasInstance~=false then
-        if practiceClass~=cls then
-            if xlua and xlua.private_accessible then pcall(xlua.private_accessible,cls) end
-            practiceClass=cls
-        end
-        return cls.Instance
-    end
+    if cls and cls.HasInstance~=false then return cls.Instance end
 end
+
+local function nativeChild(pane,name)
+    local child=pane:GetChild(name)
+    if child then return child end
+    local ok,generated=pcall(function() return pane["m_"..name] end)
+    if ok then return generated end
+end
+
+local function selectedPartId(pane)
+    -- The native tree stores the same NpcBodyPart in each row's public data.
+    local tree=nativeChild(pane,"n166")
+    local index=tree and tree.selectedIndex
+    if index==nil or not integer(index,0,tree.numChildren-1) then return end
+    local row=tree:GetChildAt(index)
+    local part=row and row.data
+    return part and part.def and part.def.Name
+end
+
 local function drawSettingsButton()
     local w=nativeWindow()
-    local pane=w and w.isShowing and w.contentPane
-    if button and (not pane or buttonPane~=pane or button.parent~=pane) then removeButton() end
+    local pane=w and w.isShowing and not w.isDisposed and w.contentPane
+    if button and (not pane or buttonPane~=pane or button.isDisposed or button.parent~=pane) then removeButton() end
     if not pane then return end
-    local start=pane.m_n172 or pane:GetChild("n172")
-    if not button and start then
-        local b=CS.FairyGUI.UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton
-        b.name,b.text="ACSBodyAutoPlan","自动淬体设置"
-        b:SetSize(128,38)
-        pane:AddChild(b)
-        button,buttonPane=b,pane
-        b.onClick:Add(function()
-            local current=nativeWindow()
-            if current~=w or not w.isShowing or button~=b then return end
-            local part=w.SelectPart
-            mod:Open(w.npc,part and part.def and part.def.Name)
-        end)
-    end
-    if button then
-        button.visible=start and start.visible~=false and w.SelectPart~=nil
-        if button.visible then
-            button:SetXY(math.max(0,math.min(start.x,pane.width-button.width)),
-                math.max(0,math.min(start.y+start.height+4,pane.height-button.height-4)))
+    if not button then
+        local b=CS.FairyGUI.UIPackage.CreateObject("InGame","WndBnt3").asButton
+        b.name,b.title="ACSBodyAutoPlan","自动淬体设置"
+        b:SetSize(142,38)
+        local function openSettings(context)
+            if button~=b or not w.isShowing or w.contentPane~=pane or b.parent~=pane then return end
+            if context then context:StopPropagation() end
+            local ok,partId=pcall(selectedPartId,pane)
+            mod:Open(w.npc,ok and partId or nil)
         end
+        local ok,reason=pcall(function()
+            b.onClick:Add(openSettings)
+            pane:AddChild(b)
+        end)
+        if not ok then
+            b:Dispose()
+            error(reason,0)
+        end
+        button,buttonPane=b,pane
     end
+    local start=nativeChild(pane,"n172")
+    local maxX,maxY=math.max(0,pane.width-button.width-4),math.max(0,pane.height-button.height-4)
+    local x,y=math.min(12,maxX),math.max(0,maxY-8)
+    if start then
+        x=math.max(0,math.min(start.x,maxX))
+        y=start.y+start.height+4
+        if y>maxY then y=math.max(0,math.min(start.y-button.height-4,maxY)) end
+    end
+    if button.x~=x or button.y~=y then button:SetXY(x,y) end
 end
 function mod:OnRender()
-    pcall(drawSettingsButton)
+    local ok,reason=pcall(drawSettingsButton)
+    if not ok and self.settingsButtonError~=tostring(reason) then
+        self.settingsButtonError=tostring(reason)
+        print("[自动淬体设置] "..self.settingsButtonError)
+    end
     poll(nil)
 end
 
