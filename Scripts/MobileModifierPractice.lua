@@ -168,7 +168,7 @@ function mod:Choose(r,index)
     r.w:OnOK(card,slot)
 end
 local function dispose(b)
-    if b then pcall(function() b:RemoveFromParent();b:Dispose() end) end
+    if b then pcall(function() if b.parent then b:RemoveFromParent() end;b:Dispose() end) end
 end
 local function clearSummary()
     if not summary then return end
@@ -183,55 +183,120 @@ local function detach()
     if control then dispose(control.button);control=nil end
     clearSummary()
 end
-local function nativeButton(pane,name,label,x0,y0,width)
-    local b=CS.FairyGUI.UIPackage.CreateObjectFromURL("ui://ncbwb41mv6076").asButton
-    b.name,b.text=name,label
-    b:SetSize(width,40);b:SetXY(x0,y0)
-    pane:AddChild(b)
+local function child(pane,name)
+    local found=pane:GetChild(name)
+    if found then return found end
+    local ok,value=pcall(function() return pane["m_"..name] end)
+    if ok then return value end
+end
+
+local function nativeButton(name,label,tip)
+    local gui=CS.FairyGUI
+    local b=gui.UIPackage.CreateObject("InGame","WndBnt3").asButton
+    b.name,b.title,b.tooltips=name,label,tip
+    local field=b:GetTextField()
+    if field then
+        field.singleLine,field.autoSize=true,gui.AutoSizeType.Shrink
+        field.align,field.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
+        local format=field.textFormat
+        format.size=16
+        field.textFormat=format
+    end
     return b
 end
+
+local function placeButton(pane,b,x0,y0,width,height)
+    width,height=math.max(1,math.min(width,pane.width-8)),math.max(1,math.min(height,pane.height-8))
+    x0,y0=math.max(4,math.min(x0,pane.width-width-4)),math.max(4,math.min(y0,pane.height-height-4))
+    if b.width~=width or b.height~=height then b:SetSize(width,height) end
+    if b.x~=x0 or b.y~=y0 then b:SetXY(x0,y0) end
+end
+
 local function attachRefresh()
     local r=currentRound()
-    local pane=r and r.w.contentPane
-    if control and (not pane or control.pane~=pane or control.button.parent~=pane) then
+    local pane=r and type(r.w.ShowData)=="function" and r.w.contentPane
+    if control and (not pane or control.pane~=pane or control.window~=r.w or control.button.parent~=pane) then
         dispose(control.button);control=nil
     end
-    if not pane or control or type(r.w.ShowData)~="function" then return end
-    local b=nativeButton(pane,"ACSModifierLabelTools","刷新本轮",12,pane.height-48,116)
-    control={pane=pane,button=b}
-    b.onClick:Add(function()
-        local ok,why=pcall(function()
-            local latest=currentRound()
-            if latest and latest.w.contentPane==pane then mod:Refresh(latest) end
+    if not pane then return end
+    if not control then
+        local b=nativeButton("ACSModifierLabelTools","刷新本轮","在当前页重抽候选词条")
+        local current={pane=pane,window=r.w,button=b}
+        b.onClick:Add(function()
+            if control~=current or current.window.isTop==false then return end
+            local ok,why=pcall(function()
+                local latest=currentRound()
+                if latest and latest.w==current.window and latest.w.contentPane==pane then mod:Refresh(latest) end
+            end)
+            if not ok then print("[淬体刷新] "..tostring(why)) end
+            b.title=ok and "刷新本轮" or "刷新失败 · 重试"
         end)
-        if not ok then print("[淬体刷新] "..tostring(why)) end
-    end)
+        pane:AddChild(b)
+        control=current
+    end
+    local height=36
+    local cards=child(pane,"n71")
+    local y=pane.height-height-8
+    if cards and cards.y and cards.height then
+        -- Use the free band above the native list if its lower edge reaches the footer.
+        if cards.y+cards.height+5>y then y=cards.y-height-5 end
+    end
+    placeButton(pane,control.button,12,y,142,height)
 end
+
+local function closeRequested(v)
+    if v.closeAfter~=nil then return v.closeAfter end
+    return quickClose==true
+end
+
+local function summaryIdentity(w)
+    local ok,npc,part=pcall(function() return w.me,w.part end)
+    if ok then return npc,part end
+end
+
 local function updateSummary()
     local w=resultWindow()
     local pane=w and w.isShowing and w.contentPane
-    if summary and (not pane or summary.pane~=pane or summary.window~=w or summary.button.parent~=pane) then
-        clearSummary()
-    end
+    local npc,part
+    if pane then npc,part=summaryIdentity(w) end
+    if summary and (not pane or summary.pane~=pane or summary.window~=w
+        or summary.npc~=npc or summary.part~=part or summary.button.parent~=pane) then clearSummary() end
     if not pane then return end
+    local nativeClose=child(pane,"n86")
+    local ready=nativeClose and nativeClose.enabled==true
     if not summary then
-        local button=nativeButton(pane,"ACSQuenchCloseResult","结算后关闭",12,pane.height-48,126)
-        local grip=nativeButton(pane,"ACSQuenchDragResult","拖动结算窗",12,7,126)
-        local current={window=w,pane=pane,button=button,grip=grip,dragArea=w.dragArea}
+        local button=nativeButton("ACSQuenchCloseResult","结算后关闭","等待游戏结算完成后关闭")
+        local grip=nativeButton("ACSQuenchDragResult","拖动","按住拖动结算窗口")
+        local current={window=w,pane=pane,button=button,grip=grip,dragArea=w.dragArea,npc=npc,part=part}
+        button.onClick:Add(function()
+            if summary~=current or not w.isShowing or w.isTop==false then return end
+            local actor,bodyPart=summaryIdentity(w)
+            if current.npc~=actor or current.part~=bodyPart then return end
+            local finish=child(pane,"n86")
+            current.closeAfter=(finish and finish.enabled==true) or not closeRequested(current)
+            local ok,why=pcall(updateSummary)
+            if not ok then print("[淬体结算] "..tostring(why)) end
+        end)
+        pane:AddChild(button)
+        pane:AddChild(grip)
         summary=current
         w.dragArea=grip
-        button.onClick:Add(function()
-            if summary==current and w.isShowing then
-                current.close=true
-                button.text="结算后自动关闭"
-                pcall(updateSummary)
-            end
-        end)
     end
+    local requested=closeRequested(summary)
+    summary.button.title=ready and "快速关闭" or (requested and "等待结算 · 取消" or "结算后关闭")
+    local width,height=146,38
+    local x0,y0=12,pane.height-height-8
+    if nativeClose and nativeClose.x and nativeClose.y then
+        y0=nativeClose.y
+        if nativeClose.x>=width+14 then x0=nativeClose.x-width-8
+        elseif nativeClose.x+nativeClose.width+width+14<=pane.width then x0=nativeClose.x+nativeClose.width+8
+        else y0=nativeClose.y-height-6 end
+    end
+    placeButton(pane,summary.button,x0,y0,width,height)
+    placeButton(pane,summary.grip,12,8,90,32)
     -- The stock coroutine can already have removed a paid batch from native
-    -- history. Wait for its original close control to be enabled again.
-    local nativeClose=pane.m_n86 or pane:GetChild("n86")
-    if (summary.close or quickClose) and nativeClose and nativeClose.enabled==true and w.isTop~=false then
+    -- history. Wait for its original close control and the topmost window.
+    if requested and ready and w.isTop~=false then
         if type(w.HideImmediately)=="function" then w:HideImmediately() else w:Hide() end
         clearSummary()
     end

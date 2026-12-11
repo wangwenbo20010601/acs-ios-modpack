@@ -240,7 +240,7 @@ local function newSlot(v)
     row:AddChild(title)
     row:AddChild(detail)
     local slot={btn=row,backdrop=backdrop,field=title,detail=detail,buttons={}}
-    for i=1,3 do
+    for i=1,(v.page.rowActionSlots or 3) do
         local button=compactButton("ACSScrollRowAction"..i)
         row:AddChild(button)
         slot.buttons[i]=button
@@ -258,17 +258,25 @@ end
 local function bindActions(v,slot,row,width)
     local rowHeight=v.rowHeight
     local actionList=row.actions or {}
+    local widths=v.page.rowActionWidths
     local buttonWidth=math.max(1,math.min(v.large and 168 or 118,math.floor((width-24)*0.18)))
     local left=width-8
+    local actionsY,actionsH=5,rowHeight-10
+    if v.stackedActions then
+        actionsH=27
+        actionsY=rowHeight-actionsH-3
+        buttonWidth=math.max(1,math.floor((width-12-4*(#slot.buttons-1))/#slot.buttons))
+    end
     for i=#slot.buttons,1,-1 do
         local button,action=slot.buttons[i],actionList[i]
         button.visible=action~=nil
         if action then
             button.title,button.grayed=action.label,action.enabled==false
             button.touchable=action.enabled~=false
-            left=left-buttonWidth
-            menuButton(button,left,5,buttonWidth,rowHeight-10,v.large and 23 or 16)
-            left=left-5
+            local w=not v.stackedActions and widths and widths[i] or buttonWidth
+            left=left-w
+            menuButton(button,left,actionsY,w,actionsH,v.large and 23 or 16)
+            left=left-4
         else
             button.touchable=false
             button:SetXY(0,0)
@@ -278,14 +286,15 @@ local function bindActions(v,slot,row,width)
     slot.backdrop.selected=row.selected==true
     local skin=slot.backdrop:GetChild("n109")
     if skin then place(skin,0,0,width,rowHeight) end
-    local textWidth=math.max(1,left-17)
+    local textWidth=math.max(1,(v.stackedActions and width-7 or left)-13)
+    local textHeight=v.stackedActions and actionsY or rowHeight
     slot.field.text,slot.detail.text=row.label,row.detail or ""
     font(slot.field,v.large and 25 or 18,row.selected)
     font(slot.detail,v.large and 19 or 14)
     local hasDetail=slot.detail.text~=""
-    local split=math.floor(rowHeight*0.54)
-    place(slot.field,10,hasDetail and 2 or 0,textWidth,hasDetail and split-2 or rowHeight)
-    place(slot.detail,10,split,textWidth,rowHeight-split-3)
+    local split=math.floor(textHeight*0.54)
+    place(slot.field,8,hasDetail and 1 or 0,textWidth,hasDetail and split-1 or textHeight)
+    place(slot.detail,8,split,textWidth,textHeight-split-2)
     slot.detail.visible=hasDetail
 end
 
@@ -299,7 +308,7 @@ local function bind(v,slot,row,x,y)
     if slot.row==row and slot.width==width and slot.generation==v.generation then return end
     slot.row,slot.width,slot.generation=row,width,v.generation
     if v.page.rowActions then bindActions(v,slot,row,width);return end
-    button.title=row.label
+    button.title,button.tooltips=row.label,row.tooltip
     button.selected=row.selected==true
     font(slot.field,v.large and 24 or slot.fontSize,row.selected)
     if slot.icon then slot.icon.visible=false end
@@ -371,6 +380,7 @@ local function filter(v,offset,focusId)
     end
     v.matches=matches
     v.generation=v.generation+1
+    v.empty.text=needle=="" and v.page.empty or "没有匹配的条目"
     v.empty.visible=#matches==0 and not (v.dock and v.page.picker)
     if v.clear then v.clear.grayed=q=="" end
     if offset==nil and focusId~=nil then
@@ -402,8 +412,8 @@ end
 local function layoutPicker(v,x,y,w,h)
     local page=v.page
     place(v.pane,x,y,w,h)
-    local header=v.large and 37 or 27
-    local input=v.large and 41 or 30
+    local header=v.compact and 23 or (v.large and 37 or 27)
+    local input=v.compact and 25 or (v.large and 41 or 30)
     local closeW=page.close and math.min(v.large and 90 or 59,math.floor(w*0.35)) or 0
     v.back.visible=page.close~=nil
     if v.back.visible then menuButton(v.back,w-closeW,0,closeW,header,v.large and 22 or 16) end
@@ -447,24 +457,40 @@ local function layoutCommands(v,left,top,width,height,size,columns)
     return top+math.ceil(#controls/columns)*(height+5)
 end
 
+local layoutFooter
+
+local function footerMetrics(footer,width,lineHeight,buttonHeight,compact)
+    if not footer then return 0,0,0 end
+    local detail=footer.detail or ""
+    local detailHeight=0
+    if detail~="" then
+        local lines=math.ceil(((utf8 and utf8.len(detail)) or #detail)*15/math.max(1,width-4))
+        detailHeight=lineHeight*math.min(compact and 1 or 2,lines)
+    end
+    local titleHeight=footer.input and math.max(lineHeight,buttonHeight) or lineHeight
+    return titleHeight+detailHeight+2+#(footer.groups or {})*(buttonHeight+gap),detailHeight,titleHeight
+end
+
 local function layoutWindow(v,x,y,w,h)
     local page=v.page
     v.x,v.y,v.w,v.h=x,y,w,h
     local large=page.large==true
+    local splitPlan=page.footer and page.picker and page.picker.side=="left"
     v.large,v.rowHeight=large,large and 62 or 46
     local width=math.min((large or page.grid) and w or page.wide and 1100 or 760,math.max(1,w-(large and 12 or 20)))
     local height=math.min((large or page.grid or page.wide) and h or 595,math.max(1,h-(large and 12 or 22)))
     v.win:SetSize(width,height)
     v.pane:SetSize(width,height)
     place(v.frame,0,0,width,height)
-    place(v.title,64,large and 8 or 18,math.max(1,width-128),large and 45 or 33)
+    place(v.title,64,splitPlan and 4 or (large and 8 or 18),math.max(1,width-128),splitPlan and 30 or (large and 45 or 33))
     font(v.title,large and 32 or v.titleSize)
     if v.xButton then place(v.xButton,width-54,4,45,40) end
     v.win:SetXY(x+math.floor((w-width)/2),y+math.floor((h-height)/2))
-    local left,top=16,math.min(large and 56 or 59, math.floor(height/6))
+    local left,top=16,splitPlan and 34 or math.min(large and 56 or 59, math.floor(height/6))
     local controls=page.actions or {}
-    local toolbarH=math.max(26,math.min(large and 49 or 38, math.floor(height/8)))
-    local controlFont=large and 24 or nil
+    local toolbarH=splitPlan and (height<350 and 28 or 34)
+        or math.max(26,math.min(large and 49 or 38, math.floor(height/8)))
+    local controlFont=splitPlan and 17 or (large and 24 or nil)
     -- Return/search occupy the first row. Extra actions use their own strip.
     local backW=math.min(large and 125 or 96,math.floor(width/4))
     menuButton(v.back,left,top,backW,toolbarH,controlFont)
@@ -480,41 +506,114 @@ local function layoutWindow(v,x,y,w,h)
         menuButton(v.clear,start+bw+6,top,cw,toolbarH,controlFont)
     end
     if page.back or page.searchable then top=top+toolbarH+5 end
-    top=layoutCommands(v,left,top,width-2*left,toolbarH,controlFont,math.max(1,#controls))
+    local body=math.max(1,width-2*left)
+    local commandY=top
+    local commandW=splitPlan and math.min(196,math.floor(body*0.42)) or body
+    top=layoutCommands(v,left,top,commandW,toolbarH,controlFont,math.max(1,#controls))
     v.note.visible=page.notice~=nil and page.notice~=""
     if v.note.visible then
         v.note.text=page.notice
-        font(v.note,large and 22 or v.noteSize)
-        local noticeHeight=large and math.min(34,toolbarH) or toolbarH
-        place(v.note,left,top,width-2*left,noticeHeight)
-        top=top+noticeHeight+3
+        font(v.note,splitPlan and 16 or (large and 22 or v.noteSize))
+        if splitPlan and #controls>0 then
+            place(v.note,left+commandW+8,commandY,math.max(1,body-commandW-8),toolbarH)
+        else
+            local noticeHeight=large and math.min(34,toolbarH) or toolbarH
+            place(v.note,left,top,body,noticeHeight)
+            top=top+noticeHeight+3
+        end
     end
-    local bottom=math.max(1,height-top-15)
-    local body=math.max(1,width-2*left)
+    local footerButtonH=splitPlan and math.min(30,toolbarH) or math.min(34,toolbarH)
+    local footerLineH=splitPlan and height<350 and 16 or 20
+    local footerH,detailH,footerTitleH=footerMetrics(page.footer,body,footerLineH,footerButtonH,height<350)
+    local footerTop=height-10-footerH
+    local bottom=math.max(1,footerTop-top-5)
     place(v.background,left-4,top-2,body+8,bottom+4)
+    local mainX=left
     if page.picker then
         local gutter=10
         local fraction=page.picker.fraction or 0.36
-        local pickerW=math.max(1,math.min(large and 560 or 302,math.floor(body*fraction)))
+        local pickerW=math.max(1,math.min(large and 560 or (splitPlan and 390 or 302),math.floor(body*fraction)))
         body=math.max(1,body-pickerW-gutter)
         v.picker.large,v.picker.rowHeight=large,v.rowHeight
-        layoutPicker(v.picker,left+body+gutter,top,pickerW,bottom)
+        v.picker.compact=splitPlan and height<350
+        if v.picker.compact then v.picker.rowHeight=36 end
+        local pickerX=left+body+gutter
+        if page.picker.side=="left" then
+            pickerX,mainX=left,left+pickerW+gutter
+        end
+        layoutPicker(v.picker,pickerX,top,pickerW,bottom)
     end
-    place(v.content,left,top,body,bottom)
-    place(v.empty,left,top,body,math.min(bottom,v.rowHeight))
+    v.stackedActions=page.rowActionWidths~=nil and body<320
+    if v.stackedActions then v.rowHeight=66 end
+    if page.listTitle then
+        if not v.listTitle then
+            v.listTitle=label("ACSScrollListTitle",18,CS.UnityEngine.Color.black)
+            v.pane:AddChild(v.listTitle)
+        end
+        v.listTitle.text,v.listTitle.visible=page.listTitle,true
+        font(v.listTitle,18,true)
+        local titleHeight=splitPlan and 25 or 27
+        place(v.listTitle,mainX+4,top,math.max(1,body-8),titleHeight)
+        top,bottom=top+titleHeight+3,math.max(1,bottom-titleHeight-3)
+    elseif v.listTitle then
+        v.listTitle.visible=false
+    end
+    place(v.content,mainX,top,body,bottom)
+    place(v.empty,mainX,top,body,math.min(bottom,v.rowHeight))
+    if page.footer or v.footerButtons then
+        layoutFooter(v,left,footerTop,width-2*left,footerTitleH,detailH,footerButtonH)
+    end
 end
 
-local function layoutFooter(v,left,top,width,lineHeight,detailHeight,buttonHeight)
+layoutFooter=function(v,left,top,width,lineHeight,detailHeight,buttonHeight)
     local footer=v.page.footer
     v.footerActions={}
+    if not v.footerButtons and footer then
+        v.footerButtons={}
+        v.footerTitle=label("ACSScrollFooterTitle",18,CS.UnityEngine.Color.black)
+        v.footerDetail=label("ACSScrollFooterDetail",15,CS.UnityEngine.Color.black)
+        v.footerDetail.singleLine=false
+        v.pane:AddChild(v.footerTitle)
+        v.pane:AddChild(v.footerDetail)
+    end
     if not footer then
+        if not v.footerButtons then return end
         v.footerTitle.visible,v.footerDetail.visible=false,false
+        if v.footerBar then v.footerBar.visible=false end
         for _,btn in ipairs(v.footerButtons) do btn.visible=false end
         return
     end
     v.footerTitle.visible,v.footerDetail.visible=true,detailHeight>0
     v.footerTitle.text,v.footerDetail.text=footer.title or "",footer.detail or ""
-    place(v.footerTitle,left,top,width,lineHeight)
+    local inputWidth=0
+    if footer.input then
+        if not v.footerBar then
+            v.footerBar=make("InputTextField").asCom
+            v.footerBar.name="ACSScrollFooterInput"
+            v.pane:AddChild(v.footerBar)
+            local dice=v.footerBar:GetChild("n2")
+            if dice then dice.visible=false end
+            v.footerInput=v.footerBar:GetChild("title").asTextInput
+            v.footerInput.onChanged:Add(function()
+                local spec=v.page.footer and v.page.footer.input
+                if spec and spec.change and active(v) and not v.settingFooterInput then
+                    invoke(v,spec.change,v.footerInput.text)
+                end
+            end)
+        end
+        inputWidth=math.min(156,math.floor(width/3))
+        v.settingFooterInput=true
+        v.footerInput.promptText=footer.input.placeholder or ""
+        if v.footerInput.text~=footer.input.text then v.footerInput.text=footer.input.text or "" end
+        v.settingFooterInput=false
+        v.footerBar.visible=true
+        place(v.footerBar,left+width-inputWidth,top,inputWidth,lineHeight)
+        place(v.footerInput,7,0,math.max(1,inputWidth-14),lineHeight)
+    elseif v.footerBar then
+        v.footerBar.visible=false
+    end
+    place(v.footerTitle,left,top,math.max(1,width-(inputWidth>0 and inputWidth+8 or 0)),lineHeight)
+    font(v.footerTitle,18,true)
     if detailHeight>0 then place(v.footerDetail,left,top+lineHeight,width,detailHeight) end
     local index=0
     local groups=footer.groups or {}
@@ -575,15 +674,7 @@ local function layoutDock(v,x,y,w,h)
     if tight then columns=4 end
     top=layoutCommands(v,left,top,body,buttonHeight,width<255 and 16 or 17,columns)
     local lineHeight=compact and 14 or (tight and 16 or 20)
-    local footerHeight,detailHeight=0,0
-    if page.footer then
-        local detail=page.footer.detail or ""
-        if detail~="" then
-            local lines=math.ceil((utf8.len(detail) or #detail)*15/math.max(1,body-4))
-            detailHeight=lineHeight*math.min(compact and 1 or 2,lines)
-        end
-        footerHeight=lineHeight+detailHeight+2+#(page.footer.groups or {})*(buttonHeight+gap)
-    end
+    local footerHeight,detailHeight,footerTitleHeight=footerMetrics(page.footer,body,lineHeight,buttonHeight,compact)
     local noticeHeight=(page.footer or (page.notice and page.notice~="")) and lineHeight or 0
     local footerTop=height-7-footerHeight-noticeHeight
     local bottom=math.max(1,footerTop-top-5)
@@ -595,7 +686,7 @@ local function layoutDock(v,x,y,w,h)
         v.picker.large,v.picker.rowHeight=false,v.rowHeight
         layoutPicker(v.picker,left,top,body,bottom)
     end
-    layoutFooter(v,left,footerTop,body,lineHeight,detailHeight,buttonHeight)
+    layoutFooter(v,left,footerTop,body,footerTitleHeight,detailHeight,buttonHeight)
     v.note.visible=page.notice~=nil and page.notice~=""
     if v.note.visible then
         v.note.text=page.notice
@@ -712,14 +803,7 @@ local function build(v)
     v.note=pane:GetChild("n34").asTextField
     style(v.note)
     v.noteSize=v.note.textFormat.size or 18
-    if v.dock then
-        v.footerButtons={}
-        v.footerTitle=label("ACSScrollFooterTitle",18,CS.UnityEngine.Color.black)
-        v.footerDetail=label("ACSScrollFooterDetail",15,CS.UnityEngine.Color.black)
-        v.footerDetail.singleLine=false
-        pane:AddChild(v.footerTitle)
-        pane:AddChild(v.footerDetail)
-    elseif GameMain.ACSTrackWindow then
+    if not v.dock and GameMain.ACSTrackWindow then
         GameMain.ACSTrackWindow(v.win,function() close(v) end)
     end
 end
@@ -728,7 +812,7 @@ function menu:Show(owner,page)
     assert(owner and page and page.rows and (page.choose or page.rowActions),"缺少滚动菜单内容")
     local v=current
     if v and (v.owner~=owner or not showing(v) or v.dock~=(page.dock==true)
-        or (v.page.rowActions==true)~=(page.rowActions==true)) then close(v);v=nil end
+        or (v.page.rowActions==true)~=(page.rowActions==true) or v.page.rowActionSlots~=page.rowActionSlots) then close(v);v=nil end
     local ok,err=pcall(function()
         if not v then
             v={owner=owner,dock=page.dock==true,slots={},commands={},paths={},generation=0}

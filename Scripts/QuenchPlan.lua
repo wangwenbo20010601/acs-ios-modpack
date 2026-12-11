@@ -65,13 +65,24 @@ local function validSave(data)
 end
 
 local function service(name) return GameMain:GetMod(name, true) end
-local function numberId(id)
-    if id==nil then return end
-    return tonumber(id) or (Lib and Lib.ToNumber and Lib.ToNumber(id))
+local function numberId(value)
+    local id=tonumber(value)
+    if not id and value~=nil and Lib and Lib.ToNumber then
+        local ok,number=pcall(Lib.ToNumber,value)
+        if ok then id=number end
+    end
+    if type(id)=="number" and id>0 and id%1==0 then return math.floor(id) end
 end
-local function personId(n) return numberId(n and n.ID) end
+local function field(object,key)
+    if object==nil then return end
+    local ok,value=pcall(function() return object[key] end)
+    if ok then return value end
+end
+local function personId(n) return numberId(field(n,"ID")) end
 local function eligible(n)
-    return n and n.IsValid and not n.IsDeath and n.Camp == g_emFightCamp.Player and personId(n)~=nil
+    -- Match the base game's and the original mod's ownership check.
+    return field(n,"IsPlayerThing")==true and field(n,"IsValid")==true
+        and field(n,"IsDeath")~=true and personId(n)~=nil
 end
 local function partsFor(n)
     local engine = service("ACSQuenchGame")
@@ -268,20 +279,39 @@ local function nativeWindow()
 end
 
 local function nativeChild(pane,name)
-    local child=pane:GetChild(name)
-    if child then return child end
-    local ok,generated=pcall(function() return pane["m_"..name] end)
-    if ok then return generated end
+    local ok,child=pcall(function() return pane:GetChild(name) end)
+    return (ok and child) or field(pane,"m_"..name)
 end
 
-local function selectedPartId(pane)
-    -- The native tree stores the same NpcBodyPart in each row's public data.
+local function rowPart(tree,index)
+    local count=field(tree,"numChildren")
+    if type(count)~="number" or not integer(index,0,count-1) then return end
+    local ok,row=pcall(function() return tree:GetChildAt(index) end)
+    if ok then return field(row,"data") end
+end
+
+local function viewedQuenching(w,pane)
+    -- Wnd_BodyPractice uses NpcBodyPart values both in the tree nodes and in its rendered rows.
     local tree=nativeChild(pane,"n166")
-    local index=tree and tree.selectedIndex
-    if index==nil or not integer(index,0,tree.numChildren-1) then return end
-    local row=tree:GetChildAt(index)
-    local part=row and row.data
-    return part and part.def and part.def.Name
+    local mode=field(field(pane,"m_SelectPart"),"selectedIndex")
+    local ok,node=pcall(function() return tree:GetSelectedNode() end)
+    local part=(ok and field(node,"data")) or rowPart(tree,field(tree,"selectedIndex"))
+    if mode==0 and not part then part=field(w,"SelectPart") end
+    local owner=field(part,"Owner")
+    local npc=field(w,"npc") or field(w,"Npc")
+    if not personId(npc) then
+        npc=owner
+        if not npc then
+            local root=field(tree,"rootNode")
+            npc=field(rowPart(root,0),"Owner") or field(rowPart(tree,0),"Owner")
+        end
+    end
+    -- A native row can still be present during a character switch. Never use its
+    -- selected part with a different character's window.
+    if owner and npc~=owner and personId(npc)~=personId(owner) then part=nil end
+    if mode==1 then part=nil end
+    local id=field(field(part,"def"),"Name")
+    return npc,type(id)=="string" and id or nil
 end
 
 local function drawSettingsButton()
@@ -296,8 +326,12 @@ local function drawSettingsButton()
         local function openSettings(context)
             if button~=b or not w.isShowing or w.contentPane~=pane or b.parent~=pane then return end
             if context then context:StopPropagation() end
-            local ok,partId=pcall(selectedPartId,pane)
-            mod:Open(w.npc,ok and partId or nil)
+            local npc,partId=viewedQuenching(w,pane)
+            if not npc then
+                say("暂时读不到当前淬体页的弟子。可以点一下部位，或从弟子右侧打开「自动淬体」。")
+                return
+            end
+            mod:Open(npc,partId)
         end
         local ok,reason=pcall(function()
             b.onClick:Add(openSettings)
@@ -313,7 +347,7 @@ local function drawSettingsButton()
     local maxX,maxY=math.max(0,pane.width-button.width-4),math.max(0,pane.height-button.height-4)
     local x,y=math.min(12,maxX),math.max(0,maxY-8)
     if start then
-        x=math.max(0,math.min(start.x,maxX))
+        x=math.max(0,math.min(start.x+(start.width-button.width)/2,maxX))
         y=start.y+start.height+4
         if y>maxY then y=math.max(0,math.min(start.y-button.height-4,maxY)) end
     end
