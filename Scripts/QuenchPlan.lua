@@ -10,6 +10,7 @@ local mod = GameMain:GetMod("ACSQuenchPlan")
 local function fresh() return {version = 1, people = {}, rerolls = 3, notices = {}} end
 local state, unreadable, elapsed, lastTick = fresh(), nil, 0, nil
 local button,buttonPane
+local visibleFrame,visiblePlan
 
 local function clone(value)
     if type(value) ~= "table" then return value end
@@ -206,14 +207,63 @@ local function stepPart(engine,npc,partId,plan)
     else
         plan.status,plan.message=status,result.message
     end
-    return false
+    return false,(status=="picked" or status=="rerolled") and result.moreCards==true
 end
 
-local function advance()
-    local engine=service("ACSQuenchGame")
-    if not engine or not engine.Step then return end
+local function updateNotice(id,npc,parts,finished)
+    if not finished and not state.notices[id] then return end
+    for _,plan in pairs(parts) do
+        if plan.enabled or plan.status=="blocked" then
+            state.notices[id]=nil
+            return
+        end
+    end
+    local body=npc.PropertyMgr and npc.PropertyMgr.Practice and npc.PropertyMgr.Practice.BodyPracticeData
+    if body and body.DoQuenchingMap then
+        local count=body.DoQuenchingMap.Count
+        if (type(count)=="number" and count or Lib.ToNumber(count))~=0 then
+            state.notices[id]=true
+            return
+        end
+    end
+    state.notices[id]=nil
+    pcall(function() CS.XiaWorld.MainManager.Instance:Pause(false) end)
+    say(tostring(npc.Name or npc.ID).." 的淬体计划已达标。")
+end
+
+local function readVisibleRoll(engine)
+    if not engine.VisibleRoll then return end
+    local ok,npc,id,window=pcall(engine.VisibleRoll,engine)
+    if ok then return npc,id,window end
+end
+
+local function advanceVisible(engine,frame)
+    local npc,partId,window=readVisibleRoll(engine)
+    if not npc or type(partId)~="string" then return end
+    local id=tostring(personId(npc))
+    local parts=state.people[id]
+    local plan=parts and parts[partId]
+    if not plan or not plan.enabled then return end
+    if frame~=nil and visibleFrame==frame and visiblePlan==plan then return plan end
+    local ok,current=pcall(npcById,id)
+    if not ok or current~=npc then return end
+    visibleFrame,visiblePlan=frame,plan
+    for i=1,32 do
+        local finished,moreCards=stepPart(engine,npc,partId,plan)
+        if finished then
+            updateNotice(id,npc,parts,true)
+            break
+        end
+        if not moreCards then break end
+        local nextNpc,nextPart,nextWindow=readVisibleRoll(engine)
+        if nextNpc~=npc or nextPart~=partId or nextWindow~=window then break end
+    end
+    return plan
+end
+
+local function advance(engine,skip)
     local function runnable(id,partId,plan)
-        return plan.enabled or (plan.status=="blocked" and engine.CanRecover and engine:CanRecover(id,partId))
+        return plan~=skip and (plan.enabled or (plan.status=="blocked" and engine.CanRecover and engine:CanRecover(id,partId)))
     end
     for id,parts in pairs(state.people) do
         local any=false
@@ -228,27 +278,7 @@ local function advance()
                         if stepPart(engine,npc,partId,plan) then finished=true end
                     end
                 end
-                if finished or state.notices[id] then
-                    finished=true
-                    for _,plan in pairs(parts) do
-                        if plan.enabled or plan.status=="blocked" then finished=false; break end
-                    end
-                end
-                if finished then
-                    local idle=true
-                    local body=npc.PropertyMgr and npc.PropertyMgr.Practice and npc.PropertyMgr.Practice.BodyPracticeData
-                    if body and body.DoQuenchingMap then
-                        local count=body.DoQuenchingMap.Count
-                        idle=(type(count)=="number" and count or Lib.ToNumber(count))==0
-                    end
-                    state.notices[id]=not idle and true or nil
-                    if idle then
-                        pcall(function() CS.XiaWorld.MainManager.Instance:Pause(false) end)
-                        say(tostring(npc.Name or npc.ID).." 的淬体计划已达标。")
-                    end
-                elseif state.notices[id] then
-                    state.notices[id]=nil
-                end
+                updateNotice(id,npc,parts,finished)
             end
         end
     end
@@ -256,9 +286,15 @@ end
 
 local function poll(dt)
     if not next(state.people) then return end
-    -- The native roll window can pause the simulation. Render and Step share
-    -- one real-time gate so the same native choice is never dispatched twice.
+    local engine=service("ACSQuenchGame")
+    if not engine or not engine.Step then return end
     local ok,now=pcall(function() return CS.UnityEngine.Time.realtimeSinceStartup end)
+    local frameOk,frame=pcall(function() return CS.UnityEngine.Time.frameCount end)
+    if not frameOk or type(frame)~="number" then frame=ok and type(now)=="number" and now or nil end
+    -- A visible roll can pause simulation. Handle that plan immediately and
+    -- keep the rest of the work on the existing background interval.
+    local skip
+    if dt==nil or frame~=nil then skip=advanceVisible(engine,frame) end
     if ok and type(now)=="number" then
         if lastTick and now>=lastTick and now-lastTick<0.5 then return end
         lastTick=now
@@ -268,7 +304,7 @@ local function poll(dt)
         if elapsed<0.5 then return end
         elapsed=0
     end
-    advance()
+    advance(engine,skip)
 end
 function mod:OnStep(dt) poll(dt) end
 local function removeButton()
@@ -377,6 +413,7 @@ end
 
 local function resetTransient()
     elapsed,lastTick=0,nil
+    visibleFrame,visiblePlan=nil,nil
     removeButton()
     local editor=service("ACSQuenchEditor")
     if editor and editor.Close then pcall(editor.Close,editor) end

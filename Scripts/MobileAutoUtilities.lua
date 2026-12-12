@@ -83,6 +83,15 @@ end
 local function flipCards()
     local w=CS.Wnd_BodyRollLabel.Instance
     if not w or not w.isShowing then return end
+    local engine=GameMain:GetMod("ACSQuenchGame",true)
+    local planner=GameMain:GetMod("ACSQuenchPlan",true)
+    if engine and engine.VisibleRoll and planner and planner.GetPlan then
+        local ok,npc,part,window=pcall(engine.VisibleRoll,engine)
+        if ok and npc and window==w then
+            local plan=planner:GetPlan(npc.ID,part)
+            if plan and plan.enabled then return end
+        end
+    end
     local pane=w.contentPane
     local cards=pane and (pane.m_n71 or pane:GetChild("n71"))
     if not cards then return end

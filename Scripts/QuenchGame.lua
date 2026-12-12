@@ -213,6 +213,14 @@ local function getWindow()
     if cls.HasInstance~=false then return cls.Instance end
 end
 
+local function instantPicker(window,callback)
+    local read,previous=pcall(function() return window.im end)
+    local changed=read and previous==false and pcall(function() window.im=true end)
+    local ok=pcall(callback)
+    if changed then pcall(function() window.im=previous end) end
+    return ok
+end
+
 local function topWindow(window)
     if window.isTop~=nil then return window.isTop==true end
     return CS.FairyGUI.GRoot.inst:GetTopWindow()==window
@@ -279,7 +287,7 @@ local function chooseFlash(window,flash,bp,part,live,targets,values)
     end
     -- The bonus window owns its seed. OnOK pays the native rewards once.
     attemptedFlash=flash
-    local ok=pcall(window.OnOK,window,choice,nil)
+    local ok=instantPicker(window,function() window:OnOK(choice,nil) end)
     if not ok or number(seeds.Count)~=0 then
         return result("waiting","等待原版结算当前选卡。")
     end
@@ -294,6 +302,46 @@ local function regular(method)
 end
 local function nextSeed(seed)
     return (seed+1000000000+104729)%1999999999-1000000000
+end
+
+local function needsReroll(choice,targets,basic)
+    return not choice or (#targets==1 and targets[1].id==basic and number(choice.Lv)<8)
+end
+
+local function previewRerolls(npc,bp,q,targets,values,basic,seed,count,budget)
+    local mgr=CS.XiaWorld.PracticeMgr.Instance
+    local method=mgr:GetBodyQuenchingMethodDef(q.method)
+    local width=method and number(method.LabelMoreCount)
+    if not width or width<0 then return end
+    local must=count==1 and q.mustcache or nil
+    for used=1,budget do
+        seed=nextSeed(seed)
+        local cards=mgr:GetRandomQuenchingLabelList(npc,seed,q.part,q.item,q.method,1+width,must)
+        local size=cards and number(cards.Count)
+        if not size or size<1 or cards[0].Label~=basic or (number(cards[0].Lv) or 0)<1 then return end
+        local choice,manual=choose(targets,values,cards,bp,q.part)
+        -- A native single-card completion or confirmation has its own settlement path.
+        if size==1 or (manual and not choice) then return {seed=seed,used=used} end
+        if not needsReroll(choice,targets,basic) or used==budget then
+            if not choice and number(bp:CheckAddLabel(q.part,basic))~=0 then
+                return {seed=seed,used=used}
+            end
+            return {seed=seed,used=used,cards=cards,choice=choice}
+        end
+    end
+end
+
+local function stageCards(window,seeds,newSeed,newCards)
+    local previousCards,previousSeed=window.Labels,number(seeds[0])
+    local ok=pcall(function()
+        window.Labels=newCards
+        seeds[0]=newSeed
+        assert(window.Labels==newCards and number(seeds[0])==newSeed)
+    end)
+    if ok then return true end
+    pcall(function() if window.Labels~=previousCards then window.Labels=previousCards end end)
+    pcall(function() if number(seeds[0])~=previousSeed then seeds[0]=previousSeed end end)
+    return false,window.Labels==previousCards and number(seeds[0])==previousSeed
 end
 local function resultPopupShowing()
     local cls=CS.Wnd_BodyRollShow
@@ -522,33 +570,49 @@ local function step(npc,id,targets,settings)
         stopLoop(q)
         return result("blocked","本轮的目标需要游戏确认，已停止续炼，请手动选卡。")
     end
-    local weakBasic=choice and #targets==1 and targets[1].id==basic and number(choice.Lv)<8
     local allowed=complete(targets,values) and 0 or math.max(0,math.min(3,math.floor(settings.rerolls or 0)))
-    if (not choice or weakBasic) and record.used<allowed and type(window.ShowData)=="function" then
-        -- Rebuild the same paid round. Never add/remove seeds or grant labels.
-        -- A fixed next seed means reloading cannot obtain an extra set of candidates.
-        local seed=nextSeed(head)
-        record.used=record.used+1
-        record.locked=true
-        local wasLoop=q.loop
-        stopLoop(q)
-        local ok=pcall(function()
-            seeds[0]=seed
-            assert(number(seeds[0])==seed)
-            record.seed=seed
-            window:ShowData()
-        end)
-        if not ok then
-            stopLoop(q)
-            return result("blocked","原生刷新未能确认，已停止续炼。请手动处理本轮。")
+    if needsReroll(choice,targets,basic) and record.used<allowed then
+        local ok,preview=pcall(previewRerolls,npc,bp,q,targets,values,basic,head,count,allowed-record.used)
+        if not ok then preview=nil end
+        local staged=false
+        if preview and preview.cards then
+            local restored
+            staged,restored=stageCards(window,seeds,preview.seed,preview.cards)
+            if not staged and (not restored or type(window.ShowData)~="function") then
+                stopLoop(q)
+                return result("blocked","无法加载最终候选，请在原版窗口手动选择。")
+            end
         end
-        if q.seeds==seeds and number(seeds.Count)==record.count and number(seeds[0])==seed and window.isShowing and window.QData==q and window.Labels==cards then
+        if staged then
+            head,original,choice=preview.seed,preview.cards[0],preview.choice
+            record.seed,record.used=head,record.used+preview.used
+        elseif type(window.ShowData)=="function" then
+            -- Stock handles single-card rewards, confirmations and read-only card fields.
+            local seed=(preview and preview.seed) or nextSeed(head)
+            record.used=record.used+((preview and preview.used) or 1)
+            record.locked=true
+            local wasLoop=q.loop
             stopLoop(q)
-            return result("blocked","原生窗口未更新候选，已停止续炼。请手动处理本轮。")
+            local refreshed=instantPicker(window,function()
+                seeds[0]=seed
+                assert(number(seeds[0])==seed)
+                record.seed=seed
+                window:ShowData()
+            end)
+            if not refreshed then
+                stopLoop(q)
+                return result("blocked","原生刷新未能确认，已停止续炼。请手动处理本轮。")
+            end
+            if q.seeds==seeds and number(seeds.Count)==record.count and number(seeds[0])==seed and window.isShowing and window.QData==q and window.Labels==cards then
+                stopLoop(q)
+                return result("blocked","原生窗口未更新候选，已停止续炼。请手动处理本轮。")
+            end
+            resumePendingLoop(bp,id,q,wasLoop,targets)
+            record.locked=false
+            local outcome=result("rerolled","原版已处理第 "..record.used.." 次刷新。")
+            outcome.moreCards=window.isShowing and window.QData==q and q.seeds==seeds and number(seeds.Count)>0
+            return outcome
         end
-        resumePendingLoop(bp,id,q,wasLoop,targets)
-        record.locked=false
-        return result("rerolled","原版已处理第 "..record.used.." 次刷新。")
     end
     choice=choice or original
     -- OnOK validates the chosen card only. A capped *bonus* base card does
@@ -563,9 +627,13 @@ local function step(npc,id,targets,settings)
     local guard=q.loop and (finishing or count>1)
     if guard then stopLoop(q) end
     record.locked=true
-    local ok=pcall(window.OnOK,window,choice,nil)
+    local ok=instantPicker(window,function() window:OnOK(choice,nil) end)
     if not ok then
         stopLoop(q)
+        if window.isShowing and window.QData==q and q.seeds==seeds and number(seeds.Count)==count
+            and number(seeds[0])==head and window.Labels~=cards then
+            instantPicker(window,function() window:OnShowUpdate() end)
+        end
         return result("blocked","选卡结果未能确认，已停止续炼；不会重试该次结算。")
     end
     if complete(targets,levels(bp,id)) then
@@ -577,7 +645,21 @@ local function step(npc,id,targets,settings)
         return result("blocked","原生窗口尚未消费本轮，请手动确认。")
     end
     resumePendingLoop(bp,id,q,guard and not finishing,targets)
-    return result("picked","已交由游戏结算本轮选卡。")
+    local outcome=result("picked","已交由游戏结算本轮选卡。")
+    outcome.moreCards=window.isShowing and window.QData==q and q.seeds==seeds
+        and number(seeds.Count)>0 and number(seeds.Count)<count
+    return outcome
+end
+
+function game:VisibleRoll()
+    local window=getWindow()
+    if not window or not window.isShowing or not topWindow(window) then return end
+    local q=window.QData
+    local owner=window.npc
+    if q and owner and (window.justData==false or q.method=="SYS_yishan")
+        and q.seeds and (number(q.seeds.Count) or 0)>0 then
+        return owner,q.part,window
+    end
 end
 
 function game:Step(npc,id,targets,settings)
