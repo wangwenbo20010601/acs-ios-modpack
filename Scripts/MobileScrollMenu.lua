@@ -194,6 +194,14 @@ local function iconFor(v, slot, row)
     return true
 end
 
+local function paintIcon(v,slot,row)
+    if slot.icon then slot.icon.visible=false end
+    if not row.iconDef and not v.page.iconDef and not slot.icon then return end
+    local ok,painted=pcall(iconFor,v,slot,row)
+    if ok and painted then return v.rowHeight+3 end
+    if slot.icon then pcall(function() slot.icon.url=nil end) end
+end
+
 local function rowTap(v,slot,button,fn)
     local pressed
     button.onTouchBegin:Add(function()
@@ -240,6 +248,9 @@ local function newSlot(v)
     row:AddChild(title)
     row:AddChild(detail)
     local slot={btn=row,backdrop=backdrop,field=title,detail=detail,buttons={}}
+    rowTap(v,slot,backdrop,function()
+        if v.page.tapRow then invoke(v,v.page.choose,slot.row,v.query,v.scroller.posY) end
+    end)
     for i=1,(v.page.rowActionSlots or 3) do
         local button=compactButton("ACSScrollRowAction"..i)
         row:AddChild(button)
@@ -284,17 +295,24 @@ local function bindActions(v,slot,row,width)
     end
     place(slot.backdrop,0,0,width,rowHeight)
     slot.backdrop.selected=row.selected==true
+    slot.backdrop.touchable=v.page.tapRow==true
     local skin=slot.backdrop:GetChild("n109")
     if skin then place(skin,0,0,width,rowHeight) end
-    local textWidth=math.max(1,(v.stackedActions and width-7 or left)-13)
+    local inset=8
+    if v.stackedActions then
+        if slot.icon then slot.icon.visible=false end
+    else
+        inset=paintIcon(v,slot,row) or inset
+    end
+    local textWidth=math.max(1,(v.stackedActions and width-7 or left)-inset-5)
     local textHeight=v.stackedActions and actionsY or rowHeight
     slot.field.text,slot.detail.text=row.label,row.detail or ""
     font(slot.field,v.large and 25 or 18,row.selected)
     font(slot.detail,v.large and 19 or 14)
     local hasDetail=slot.detail.text~=""
     local split=math.floor(textHeight*0.54)
-    place(slot.field,8,hasDetail and 1 or 0,textWidth,hasDetail and split-1 or textHeight)
-    place(slot.detail,8,split,textWidth,textHeight-split-2)
+    place(slot.field,inset,hasDetail and 1 or 0,textWidth,hasDetail and split-1 or textHeight)
+    place(slot.detail,inset,split,textWidth,textHeight-split-2)
     slot.detail.visible=hasDetail
 end
 
@@ -312,13 +330,7 @@ local function bind(v,slot,row,x,y)
     button.title,button.tooltips=row.label,row.tooltip
     button.selected=row.selected==true
     font(slot.field,v.large and 24 or slot.fontSize,row.selected)
-    if slot.icon then slot.icon.visible=false end
-    local ok,painted=pcall(iconFor,v,slot,row)
-    local left=ok and painted and rowHeight+3 or 10
-    if slot.icon and not (ok and painted) then
-        slot.icon.visible=false
-        pcall(function() slot.icon.url=nil end)
-    end
+    local left=paintIcon(v,slot,row) or 10
     place(slot.field,left,0,math.max(1,width-left-7),rowHeight)
 end
 
@@ -440,7 +452,8 @@ local function layoutPicker(v,x,y,w,h)
     end
     v.title.text=page.title
     font(v.title,v.large and 24 or 17)
-    local top=header+4
+    v.title.visible=not page.categories
+    local top=page.categories and 0 or header+4
     local searchable=page.searchable~=false
     local inlineSearch=v.inlineSearch and searchable and closeW==0 and actionW==0 and w>=118
     local titleWidth=math.max(1,w-closeW-actionW-9)
@@ -570,6 +583,11 @@ local function layoutWindow(v,x,y,w,h)
         v.picker.compact=splitPlan and height<350
         v.picker.inlineSearch=splitPlan and height<315
         if v.picker.compact then v.picker.rowHeight=40 end
+        if page.picker.categories then
+            -- Keep All, Weapons and Selected in reach even in landscape.
+            v.picker.rowHeight=math.max(25,math.min(42,math.floor((bottom-2*gap)/3)))
+            if bottom<96 then v.rowHeight=40 end
+        end
         local pickerX=left+body+gutter
         if page.picker.side=="left" then
             pickerX,mainX=left,left+pickerW+gutter
