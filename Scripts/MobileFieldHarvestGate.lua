@@ -2,6 +2,7 @@ local gate = GameMain:GetMod("ACSFieldHarvestGate")
 local fieldTypes = {"Plant", "DisciplePlant"}
 local enabled, batches, parked, elapsed = false, {}, {}, 0
 local lastError, ripeEvent, harvestEvent
+local dirty, sweep = {}, {}
 
 local function number(value)
     if type(value)=="number" then return value end
@@ -134,7 +135,8 @@ local function reconcile(map, area, visited)
     return batch~=nil, growing
 end
 
-local function scan(map)
+local function scan(map,incremental)
+    sweep={}
     local mgr=CS.XiaWorld.AreaMgr.Instance
     local areas, plants={}, {}
     for _,kind in ipairs(fieldTypes) do
@@ -142,16 +144,20 @@ local function scan(map)
         for i=0,(list and number(list.Count) or 0)-1 do
             local area=list[i]
             if isField(map,area) then
-                areas[number(area.ID)]=true
-                reconcile(map,area,plants)
+                areas[number(area.ID)]=area
+                if incremental then sweep[#sweep+1]=area
+                else reconcile(map,area,plants) end
             end
         end
     end
     for id in pairs(batches) do
         if not areas[id] then batches[id]=nil end
     end
-    for plant in pairs(parked) do
-        if not plants[plant] then release(plant,false) end
+    for plant,record in pairs(parked) do
+        local area=record.area
+        local present=incremental and areas[number(area.ID)]==area and plant.IsValid
+            and plant.SpaceThing and plant.SpaceThing.ParentArea==area and plant.SpaceThing.CurThing==plant
+        if not present and not plants[plant] then release(plant,false) end
     end
 end
 
@@ -166,7 +172,12 @@ end
 local function forgetCrop(plant)
     local id=number(plant.ID)
     if not id then return end
-    for _,batch in pairs(batches) do batch[id]=nil end
+    for areaId,batch in pairs(batches) do
+        if batch[id] then
+            batch[id]=nil
+            dirty[areaId]=true
+        end
+    end
 end
 
 local function onRipen(_,plant)
@@ -179,7 +190,7 @@ local function onRipen(_,plant)
         -- Park this order synchronously, then check the whole field once in
         -- OnStep even when many plants mature during a single game tick.
         run(function() waitForBatch(area,plant,command(plant),ripe(plant)) end)
-        elapsed=1
+        dirty[number(area.ID)]=true
     end
 end
 
@@ -214,13 +225,17 @@ end
 function gate:RecordHarvest(plant)
     if not enabled or not plant then return end
     run(function()
-        if not plant.IsValid or not ripe(plant) then forgetCrop(plant) end
+        if not plant.IsValid or not ripe(plant) then
+            forgetCrop(plant)
+            local area=plant.IsValid and plant.SpaceThing and plant.SpaceThing.ParentArea
+            if area and isField(plant.map,area) then dirty[number(area.ID)]=true end
+        end
     end)
 end
 
 function gate:Toggle()
     enabled=not enabled
-    if enabled then self:OnAfterLoad() else releaseAll();batches={} end
+    if enabled then self:OnAfterLoad() else releaseAll();batches,dirty,sweep={},{},{} end
     return enabled
 end
 
@@ -231,16 +246,47 @@ function gate:OnEnter()
     if harvestEvent then events:RegisterEvent(harvestEvent,onHarvest,self) end
 end
 
+local function scanDirty(map)
+    local changed=dirty
+    dirty={}
+    local mgr=CS.XiaWorld.AreaMgr.Instance
+    for _,kind in ipairs(fieldTypes) do
+        local list=mgr:GetAreas(kind)
+        for i=0,(list and number(list.Count) or 0)-1 do
+            local area=list[i]
+            if isField(map,area) and changed[number(area.ID)] then run(reconcile,map,area) end
+        end
+    end
+end
+
 function gate:OnStep(dt)
     if not enabled then return end
     elapsed=elapsed+(dt or 0)
-    if elapsed>=1 then
+    local interval=ripeEvent and (GameMain.ACSBackgroundInterval and GameMain.ACSBackgroundInterval(15) or 15) or 1
+    if elapsed<interval and not next(dirty) and #sweep==0 then return end
+    local map=homeMap()
+    if not map then return end
+    if elapsed>=interval and #sweep==0 then
         elapsed=0
-        self:OnAfterLoad()
+        if not ripeEvent then
+            dirty={}
+            run(scan,map)
+            return
+        end
+        run(scan,map,true)
+    end
+    local pending=dirty
+    if next(pending) then run(scanDirty,map) end
+    if #sweep>0 then
+        -- Other fields still need the occasional pass even during a long
+        -- run of crop events. Avoid reconciling the same field twice.
+        local area=table.remove(sweep)
+        if isField(map,area) and not pending[number(area.ID)] then run(reconcile,map,area) end
     end
 end
 
 function gate:OnAfterLoad()
+    dirty,sweep,elapsed={},{},0
     local map=enabled and homeMap()
     if map then run(scan,map) end
 end
@@ -261,6 +307,7 @@ function gate:OnLoad(data)
     run(releaseAll)
     enabled=type(data)=="table" and data.enabled==true
     batches,parked,elapsed,lastError={},{},0,nil
+    dirty,sweep={},{}
     if enabled and type(data.batches)=="table" then
         for _,record in ipairs(data.batches) do
             if type(record)=="table" and type(record.area)=="number" and type(record.plants)=="table" then

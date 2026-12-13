@@ -125,6 +125,7 @@ function utilities:OnRender()
     nextCards=now+0.35
     run("cards",flipCards)
 end
+function utilities:HasFailed(id) return failures and failures[id] end
 function utilities:IsEnabled(id) return enabled[id]==true end
 function utilities:SetEnabled(id,value)
     if not captions[id] or type(value)~="boolean" then return false end

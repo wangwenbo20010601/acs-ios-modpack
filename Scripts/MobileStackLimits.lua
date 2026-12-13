@@ -10,6 +10,12 @@ local function num(value)
     return type(value)=="number" and value or Lib.ToNumber(value)
 end
 
+local function remote(item)
+    if item.IsInRemote then return true end
+    local tags=item.TagData
+    return tags and tags.CheckTag and (num(tags:CheckTag("_Remote")) or 0)>0
+end
+
 local function native()
     local e=CS.XiaWorld
     return e.ThingMgr and e.ThingMgr.Instance,e.g_emThingType and e.g_emThingType.Item
@@ -22,7 +28,7 @@ local function definition(which)
         local def=mgr:GetDef(kind,which,false)
         if def and def.Name==which then return def end
     elseif which and which.IsValid and which.ThingType==kind and which.AtG
-        and which.map==CS.XiaWorld.World.Instance.map and not which.IsFaBao and not which.IsArt then
+        and not remote(which) and which.map==CS.XiaWorld.World.Instance.map and not which.IsFaBao and not which.IsArt then
         return which.def
     end
 end
@@ -81,7 +87,7 @@ function limits:SetLimit(which,value)
         local largest=0
         for i=0,num(all.Count)-1 do
             local item=all[i]
-            if item and item.IsValid and item.def and item.def.Name==def.Name then
+            if item and item.IsValid and item.def and not remote(item) and item.def.Name==def.Name then
                 largest=math.max(largest,num(item.Count))
             end
         end
@@ -122,7 +128,7 @@ local function apply(preserveStacks)
         local all=mgr:GetThingList(kind)
         if all then for i=0,num(all.Count)-1 do
             local item=all[i]
-            if item and item.IsValid and item.def then
+            if item and item.IsValid and item.def and not remote(item) then
                 local def=item.def
                 local qty=num(item.Count)
                 local want=targets[def.Name] or num(def.MaxStack)

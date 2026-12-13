@@ -226,7 +226,13 @@ local function available(map,item,id)
     if not item or not item.AtG or not item.IsValid or item.map~=map or item.def.Name~=id or item.IsInRemote
         or item.IsEnemyThing or item.LockSelf or item.IsArt or item.IsFaBao or num(item.InWhoseBag)>0
         or num(item.InWhoseHand)>0 or num(item.EquipByWho)>0 or num(item.TaskFlag)~=0
-        or num(item.Bind2Npc)~=0 then return 0 end
+        or num(item.Bind2Npc)~=0 or item.ActDisable or item.ActLogicDisable or item.Actable==false
+        or item.IsHide or item.IsMiBao or item.pAnimal or item.HelianValue
+        or num(item.NoStackFlag or 0)~=0 or num(item.StoryCMD or 0)~=0 or num(item.FSItemState or 0)~=0 then return 0 end
+    local tags=item.TagData
+    if tags and tags.CheckTag and (num(tags:CheckTag("_Remote")) or 0)>0 then return 0 end
+    local spirits=x().TongLingMgr
+    if spirits and spirits.Instance and spirits.Instance:GetTongLingData(num(item.ID)) then return 0 end
     local key=num(item.Key)
     if key<=0 or not map:KeyVaild(key) or map:IsInDark(key,true) or map.Things:GetItemAtGrid(key)~=item then return 0 end
     local space=item.SpaceThing

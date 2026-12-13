@@ -5,6 +5,11 @@ local render
 local function service(name) return GameMain:GetMod(name,true) end
 local function displayPart(part) return part.name or part.id end
 
+local function remainingCards(s)
+    local engine=service("ACSQuenchGame")
+    return s.draft and engine and engine.Remaining and engine:Remaining(s.npc.ID,s.draft.part.id) or 0
+end
+
 local function refreshProgress(s,draft)
     local engine=service("ACSQuenchGame")
     local ok,levels=pcall(function() return engine and engine:Levels(s.npc,draft.part.id) end)
@@ -37,6 +42,7 @@ local function progress(draft,id)
 end
 
 local function remember(s,fromPicker,q,y)
+    if s.confirm then return end
     local menu=service("ACSMobileScrollMenu")
     local _,mainY=menu:Position(s)
     local pickQuery,pickY=menu:Position(s,true)
@@ -80,22 +86,50 @@ local function applyLevel(s,preset)
         s.note="请输入 1 至 "..edit.max.." 的整数。"
         return false
     end
-    edit.target.level=value
-    s.draft.dirty=true
+    if edit.target.level~=value then
+        edit.target.level=value
+        s.draft.dirty=true
+    end
     s.edit=nil
     return true
 end
 
-local function save(s,draft)
-    if not applyLevel(s) then return end
+local function dirtyDrafts(s)
+    local changed={}
+    for _,part in ipairs(s.parts) do
+        local draft=s.drafts[part.id]
+        if draft and (draft.dirty or (draft==s.draft and s.edit and s.edit.text~=tostring(s.edit.target.level))) then
+            changed[#changed+1]=draft
+        end
+    end
+    return changed
+end
+
+local function savePart(s,draft)
     local plan=service("ACSQuenchPlan")
     local ok,reason=plan:Configure(s.npc,draft.part.id,draft.targets,s.rerolls)
-    if not ok then s.note=reason or "淬体设置未能保存。";return end
+    if not ok then s.note=displayPart(draft.part).." · "..(reason or "未能保存。");return false end
     draft.saved=plan:GetPlan(s.npc.ID,draft.part.id)
     draft.dirty=false
     refreshProgress(s,draft)
-    s.note=#draft.targets>0 and "已保存。回到原版淬体页，选精华后点「开始淬体」。"
-        or "已保存。此部位暂无自动淬体目标。"
+    return true
+end
+
+local function saveAll(s,close)
+    if not applyLevel(s) then return end
+    local changed=dirtyDrafts(s)
+    for _,draft in ipairs(changed) do
+        if not savePart(s,draft) then
+            selectPart(s,draft.part)
+            return
+        end
+    end
+    if #changed==0 and not service("ACSQuenchPlan"):SetRerolls(s.rerolls) then
+        s.note="重抽次数未能保存。"
+        return
+    end
+    if close then editor:Close();return end
+    s.note=#changed>0 and ("已保存 "..#changed.." 个部位。") or "已保存全局重抽上限。"
 end
 
 render=function(s)
@@ -107,6 +141,7 @@ render=function(s)
         return function(q,y)
             if not active() then return end
             remember(s,fromPicker,q,y)
+            s.confirm=nil
             s.view=nil
             s.note=nil
             local ok,err=pcall(fn)
@@ -123,6 +158,11 @@ render=function(s)
     local plan=service("ACSQuenchPlan")
     local catalogue=service("ACSQuenchCatalog")
     local d=s.draft
+    local dirty=dirtyDrafts(s)
+    local changedRerolls=s.rerolls~=plan:Rerolls()
+    local unsaved=#dirty+(changedRerolls and 1 or 0)
+    local remaining=remainingCards(s)
+    s.remaining=remaining
     local rows={}
     local chosen={}
     if d then
@@ -190,7 +230,13 @@ render=function(s)
         end}
     local catalogueReady=d and #d.catalogue>0
     local status="全局重抽上限 "..s.rerolls.." 次"
-    local saveAction=action("保存设置",function() save(s,d) end,catalogueReady==true)
+    local saveAction=action("保存本部位",function()
+        if applyLevel(s) and savePart(s,d) then
+            local left=#dirtyDrafts(s)
+            s.note=left>0 and ("本部位已保存，另有 "..left.." 个部位未保存。")
+                or (#d.targets>0 and "已保存。回原版选精华，点「开始淬体」。" or "已清空本部位，已消耗精华的批次仍会结算。")
+        end
+    end,catalogueReady==true)
     saveAction.primary=true
     local controls={
         action("重抽 −",function() s.rerolls=math.max(0,s.rerolls-1) end,s.rerolls>0),
@@ -215,6 +261,7 @@ render=function(s)
     elseif d then
         controls[#controls+1]=saveAction
     end
+    controls[#controls+1]=action("保存全部（"..unsaved.."）",function() saveAll(s,false) end,unsaved>0)
     local footer={title=status,groups={controls}}
     if s.edit then
         local edit=s.edit
@@ -231,6 +278,23 @@ render=function(s)
             saveAction,apply
         }}
     end
+    if s.confirm then
+        local changed={}
+        for _,draft in ipairs(dirty) do
+            changed[#changed+1]={id=draft.part.id,part=draft.part,label=displayPart(draft.part)}
+        end
+        if changedRerolls then changed[#changed+1]={id="rerolls",label="全局重抽上限 · "..s.rerolls.." 次"} end
+        picker={side="left",fraction=0.38,title="尚未保存（"..unsaved.."）",rows=changed,
+            searchPrompt="查找未保存的部位",choose=function(row,q,y)
+                dispatch(function()
+                    if row.part and applyLevel(s) then selectPart(s,row.part) end
+                end,true)(q,y)
+            end}
+        local finish=action("保存全部并关闭",function() saveAll(s,true) end)
+        finish.primary=true
+        footer={title="左侧更改尚未保存，关闭前要保存吗？",groups={{
+            action("继续编辑",function() end),action("放弃并关闭",function() editor:Close() end),finish}}}
+    end
     local name=tostring(s.npc.Name or s.npc.ID)
     local partName=d and displayPart(d.part)
     local focus=d and d.focusId
@@ -238,21 +302,27 @@ render=function(s)
     if d then d.focusId=nil end
     local ok,why=service("ACSMobileScrollMenu"):Show(s,{
         title="自动淬体计划 · "..name,wide=true,pause=false,rows=rows,active=active,
-        listTitle=partName and "目标词条 · "..partName or "目标词条",
+        listTitle=(partName and "目标词条 · "..partName or "目标词条")
+            ..(remaining>0 and (" · 还有 "..remaining.." 张待结算") or ""),
         empty=d and (catalogueReady and "暂无目标\n点左侧词条即可添加" or "此部位暂无可编辑的目标")
             or "先选择一个身体部位",
         offset=not focus and d and d.targetY or nil,focusId=focus,
         rowActions=true,rowActionSlots=4,rowActionWidths={66,32,32,48},rowActionStackWidth=425,picker=picker,footer=footer,
-        notice=s.note or (s.edit and ("输入最终层数 1–"..s.edit.max.."，再点应用或保存。"))
+        notice=s.note or (s.confirm and "点左侧部位可继续编辑。")
+            or (s.edit and ("输入最终层数 1–"..s.edit.max.."，再点应用或保存。"))
+            or (remaining>0 and "清空或停用后，已消耗精华的批次仍会结算。")
             or (d and d.saved and d.saved.message)
             or (picking and (secretTitle and secretTitle.." · 点部位查看需求。" or "点部位查看词条和目标。"))
             or (d and not catalogueReady and "词条暂不可用，可重新读取或更换部位。")
-            or ((d.dirty or s.rerolls~=plan:Rerolls()) and "有未保存的设置。")
+            or (unsaved>0 and "有未保存的设置。")
             or (secretTitle and secretTitle.."。带「需」的词条按秘体层数填入。")
             or "点词条加目标。保存后回原版开始淬体。",
         actions={action(picking and d and "回到词条库" or partName and ("部位 · "..partName) or "选择部位",
             function() if d then s.pickPart=not s.pickPart end end,d~=nil)},
-        close=function() if active() then editor:Close() end end
+        close=dispatch(function()
+            if #dirtyDrafts(s)>0 or s.rerolls~=plan:Rerolls() then s.confirm=true
+            else editor:Close() end
+        end)
     })
     if not ok then
         editor:Close()
@@ -282,6 +352,13 @@ function editor:Close()
 end
 
 function editor:OnRender()
+    local s=session
+    if not s then return end
     local menu=service("ACSMobileScrollMenu")
-    if session and menu and menu.IsOpen and not menu:IsOpen(session) then self:Close() end
+    if not menu or (menu.IsOpen and not menu:IsOpen(s)) then self:Close();return end
+    if not s.draft or s.edit or s.confirm or s.remaining==remainingCards(s) then return end
+    remember(s)
+    refreshProgress(s,s.draft)
+    s.draft.saved=service("ACSQuenchPlan"):GetPlan(s.npc.ID,s.draft.part.id)
+    render(s)
 end

@@ -430,15 +430,74 @@ function replay:OnEnter()
     end
 end
 
+-- Use a system pause so a manually paused game stays paused on exit.
+-- No native dialogue is opened while another mod or the game is loading.
+local function release(job)
+    if job.pane then pcall(function() job.pane:Dispose() end) end
+    if job.clock then pcall(function() job.clock:Play(0,true) end) end
+end
+local function openProgress(job)
+    local gui=CS.FairyGUI
+    local root=gui.GRoot.inst
+    local pane=gui.GComponent()
+    job.pane=pane
+    pane.name,pane.opaque,pane.sortingOrder="ACSLayoutProgress",true,10000
+    pane:SetSize(root.width,root.height)
+    local label=gui.GTextField()
+    pane:AddChild(label)
+    label.autoSize,label.singleLine=gui.AutoSizeType.Shrink,true
+    label.align,label.verticalAlign=gui.AlignType.Center,gui.VertAlignType.Middle
+    label:SetSize(root.width*0.9,54)
+    label:SetXY(root.width*0.05,root.height*0.12)
+    local format=label.textFormat
+    format.size,format.bold,format.color=26,true,CS.UnityEngine.Color.white
+    label.textFormat=format
+    label.stroke,label.strokeColor=2,CS.UnityEngine.Color.black
+    job.label=label
+    root:AddChild(pane)
+    local clock=CS.XiaWorld.MainManager.Instance
+    clock:Pause(true)
+    job.clock=clock
+end
+local function finish(self,ok,detail)
+    local job=self.layoutJob
+    self.layoutJob=nil
+    release(job)
+    if not ok then
+        world:ShowMsgBox("同图新开未完成，已保留预约。"..tostring(detail),title)
+        return
+    end
+    local cleared=pcall(store,"")
+    world:ShowMsgBox("已还原并核对："..detail.."\n地形、区域和作物已按原图还原。门派与弟子沿用本次新开局，请另存为新档。"
+        ..(cleared and "" or " 预约标记未能清除，请在地图工具中手动取消。"),title)
+end
+local function cancelJob(self)
+    local job=self.layoutJob
+    if not job then return end
+    self.layoutJob=nil
+    -- Resume a suspended read-only phase just to unwind the busy guard.
+    if job.thread then coroutine.resume(job.thread,false) end
+    release(job)
+end
+local function advance(self)
+    local job=self.layoutJob
+    local ok,detail=coroutine.resume(job.thread,true)
+    if self.layoutJob==job and (not ok or coroutine.status(job.thread)=="dead") then finish(self,ok,detail) end
+end
+
+local function sameLaunch(job,w,game)
+    return w==job.watch and game==job.game and not (w.LoadFile and w.LoadFile~="")
+        and not (w.ReplayFile and w.ReplayFile~="") and not (game.ReplayFile and game.ReplayFile~="")
+        and not w.ChangePack and not w.NewbeeMode and not (w.LoadTeachKey and w.LoadTeachKey~="")
+end
+
 -- The character picker may already have called OnEnter. Rebuild the layout
 -- once the new main map and its chosen starting party are actually present.
 local function restoreWhenReady(self)
     local nextGame=self.pendingLayout
     if not nextGame then return end
     local e,w,game=CS.XiaWorld,CS.GameWatch.Instance,CS.GameMain.Instance
-    if w~=nextGame.watch or game~=nextGame.game or (w.LoadFile and w.LoadFile~="")
-        or (w.ReplayFile and w.ReplayFile~="") or (game.ReplayFile and game.ReplayFile~="")
-        or w.ChangePack or w.NewbeeMode or (w.LoadTeachKey and w.LoadTeachKey~="") then
+    if not sameLaunch(nextGame,w,game) then
         self.pendingLayout=nil
         return
     end
@@ -448,28 +507,49 @@ local function restoreWhenReady(self)
     local party=map.Things:GetPlayerActiveNpcs(e.g_emNpcRaceType.Wisdom)
     if not party or numeric(party.Count)<1 then return end
     self.pendingLayout=nil
-    local ok,detail=pcall(function()
+    local job={map=map,watch=w,game=game}
+    self.layoutJob=job
+    local function validate()
         assert(CS.UnityEngine.PlayerPrefs.GetString(pendingKey,"")==nextGame.raw,"地图预约已经改变")
         local r=nextGame.record
         assert(map.Seed==r.seed and mapLevel(numeric(map.Size))==r.level,"新图的种子或尺寸与预约不符")
+    end
+    local function progress(text)
+        job.label.text=title.."  "..text
+        assert(coroutine.yield(),"已取消地图还原")
+        validate()
+    end
+    local function restore()
+        validate()
         local layout=transfer()
-        local restored,counts=layout:Restore(map,nextGame.marker,nextGame.header)
+        local restored,counts=layout:Restore(map,nextGame.marker,nextGame.header,job.thread and progress)
         assert(restored and counts,"地图建筑和物资的还原结果未核实")
         return counts
-    end)
-    if not ok then
-        world:ShowMsgBox("同图新开未完成，已保留预约。"..tostring(detail),title)
-        return
     end
-    local cleared=pcall(store,"")
-    world:ShowMsgBox("已还原并核对："..detail.."\n地形、区域和作物已按原图还原。门派与弟子沿用本次新开局，请另存为新档。"
-        ..(cleared and "" or " 预约标记未能清除，请在地图工具中手动取消。"),title)
+    if coroutine and coroutine.create and _VERSION~="Lua 5.1" and pcall(openProgress,job) then
+        job.thread=coroutine.create(restore)
+        advance(self)
+    else
+        -- Older clients without the UI bridge still run the same checks.
+        finish(self,pcall(restore))
+    end
 end
 
 function replay:OnStep() if self.pendingLayout then restoreWhenReady(self) end end
-function replay:OnRender() if self.pendingLayout then restoreWhenReady(self) end end
+function replay:OnRender()
+    local job=self.layoutJob
+    if job then
+        local current=CS.XiaWorld.World.Instance
+        local w=CS.GameWatch.Instance
+        if not sameLaunch(job,w,CS.GameMain.Instance) or not current or current.map~=job.map
+            or w.TrueQuit or GameMain:IsLoading() then
+            cancelJob(self)
+        else advance(self) end
+    elseif self.pendingLayout then restoreWhenReady(self) end
+end
 
 function replay:OnLeave()
     self.pendingLayout=nil
+    cancelJob(self)
     GameMain:GetMod("_Event"):UnRegisterEvent(g_emEvent.SelectNpc, self)
 end

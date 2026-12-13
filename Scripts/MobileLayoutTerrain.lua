@@ -55,12 +55,14 @@ end
 
 -- The palette identifies the exact native SL_TerrainData fields. Run lengths
 -- address row-major keys, including the unused origin when it has no terrain.
-function layout:Capture(map)
+function layout:Capture(map,view)
     local n = dimensions(map)
+    local boundary=view and {}
     local palette, ids, runs = {}, {}, {}
     local previous, count
     for key = 0, n*n-1 do
         local top, under, stuff, dir = state(map.Terrain:GetTerrainDataUnit(key))
+        if boundary then boundary[key+1]=top~="" end
         assert(not (top..under..stuff):find("[\t\r\n]"), "地形定义名含有控制字符")
         local row = table.concat({top, under, stuff, dir}, "\t")
         local id = ids[row]
@@ -76,6 +78,7 @@ function layout:Capture(map)
     end
     runs[#runs+1] = count.."*"..previous
     local soil=fertility(map)
+    if view then view.boundary=boundary end
     return table.concat({"T2", n, #palette, table.concat(palette,"\n"), table.concat(runs,","),soil}, "\n")
 end
 
@@ -86,7 +89,7 @@ local function terrainDef(name)
     return def
 end
 
-function layout:Plan(map, payload)
+function layout:Plan(map, payload, view)
     local n = dimensions(map)
     assert(type(payload) == "string", "地形快照已损坏")
     local size, total, pos = payload:match("^T2\n(%d+)\n(%d+)\n()")
@@ -121,8 +124,13 @@ function layout:Plan(map, payload)
     end
     assert(#cells == n*n, "地形快照不完整")
     for i, row in ipairs(cells) do
-        local unit = map.Terrain:GetTerrainDataUnit(i-1)
-        assert((row.surface ~= nil) == (unit ~= nil and unit.Top ~= nil), "新旧地图的有效边界不同")
+        local valid
+        if view and view.map==map and view.boundary then valid=view.boundary[i]
+        else
+            local unit=map.Terrain:GetTerrainDataUnit(i-1)
+            valid=unit~=nil and unit.Top~=nil
+        end
+        assert((row.surface ~= nil) == valid, "新旧地图的有效边界不同")
     end
     local soil={}
     local extra=payload:sub(last+1)

@@ -198,13 +198,24 @@ end
 function training:OnStep(dt)
     if not entered or not next(options) then return end
     elapsed = elapsed+(number(dt) or 0)
-    if elapsed < 1 then return end
+    if elapsed < (GameMain.ACSBackgroundInterval and GameMain.ACSBackgroundInterval(1) or 1) then return end
     elapsed = 0
     local ok, reason = pcall(tick)
+    if ok then self.error=nil end
     if not ok and self.error ~= tostring(reason) then
         self.error = tostring(reason)
         print("[ACSSpiritPetTraining] "..self.error)
     end
+end
+
+function training:AutomationStatus()
+    local spirit,fierce=0,0
+    for _,s in pairs(options) do
+        if s.direction=="spirit" then spirit=spirit+1 elseif s.direction=="fierce" then fierce=fierce+1 end
+    end
+    if self.error then return "最近检查失败，请查看灵宠培养设置" end
+    if spirit+fierce==0 then return "未设置 · 点灵宠选择培养方向" end
+    return "偏灵 "..spirit.." 类 · 偏煞 "..fierce.." 类"
 end
 
 function training:OnSave()

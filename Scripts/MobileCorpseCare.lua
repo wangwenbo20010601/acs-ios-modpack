@@ -16,6 +16,7 @@ local function home()
         and (w.GameMode == modes.Normal or w.GameMode == modes.HardCore) then return w.map end
 end
 function care:IsEnabled(option) return enabled[option]==true end
+function care:LastCheckFailed() return warned end
 function care:Toggle(option)
     if enabled[option]==nil then return false end
     enabled[option]=not enabled[option]
@@ -185,7 +186,7 @@ end
 function care:OnStep(dt)
     if not entered or not (enabled.search or enabled.nurture) then return end
     elapsed=elapsed+(dt or 0)
-    if elapsed<5 then return end
+    if elapsed<(GameMain.ACSBackgroundInterval and GameMain.ACSBackgroundInterval(5) or 5) then return end
     elapsed=0
     local map=home()
     if not map then return end

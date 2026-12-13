@@ -300,12 +300,13 @@ end
 
 local function bind(v,slot,row,x,y)
     local button,width,rowHeight=slot.btn,v.cellWidth,v.rowHeight
+    local sameHeight=slot.height==rowHeight
     if slot.x~=x or slot.y~=y or slot.width~=width or slot.height~=rowHeight then
         place(button,x,y,width,rowHeight)
         slot.x,slot.y,slot.height=x,y,rowHeight
     end
     button.visible=true
-    if slot.row==row and slot.width==width and slot.generation==v.generation then return end
+    if sameHeight and slot.row==row and slot.width==width and slot.generation==v.generation then return end
     slot.row,slot.width,slot.generation=row,width,v.generation
     if v.page.rowActions then bindActions(v,slot,row,width);return end
     button.title,button.tooltips=row.label,row.tooltip
@@ -340,7 +341,8 @@ local function visibleRows(v, y)
     -- Invisible FairyGUI children may still contribute to native bounds.
     local first=math.max(0,math.floor(math.min(y,math.max(0,height-scroll.viewHeight))/pitch)-1)
     local last=math.min(lines-1,first+math.ceil(scroll.viewHeight/pitch)+2)
-    if first==v.first and last==v.last and cols==v.cols and v.cellWidth==v.renderWidth and v.drawn==v.generation then return end
+    if first==v.first and last==v.last and cols==v.cols and v.cellWidth==v.renderWidth and v.renderHeight==v.rowHeight and v.drawn==v.generation then return end
+    v.renderHeight=v.rowHeight
     v.first,v.last,v.cols,v.renderWidth,v.drawn=first,last,cols,v.cellWidth,v.generation
     v.updating=true
     v.extent:SetXY(0,height-1)
@@ -597,7 +599,7 @@ local function layoutWindow(v,x,y,w,h)
 end
 
 layoutFooter=function(v,left,top,width,lineHeight,detailHeight,buttonHeight,inline)
-    local footer=v.page.footer
+    local footer=not v.hideFooter and v.page.footer
     v.footerActions={}
     if not v.footerButtons and footer then
         v.footerButtons={}
@@ -715,6 +717,21 @@ local function layoutDock(v,x,y,w,h)
     local footerHeight,detailHeight,footerTitleHeight=footerMetrics(page.footer,body,lineHeight,buttonHeight,compact)
     local noticeHeight=(page.footer or (page.notice and page.notice~="")) and lineHeight or 0
     local footerTop=height-7-footerHeight-noticeHeight
+    -- On short screens give the category list its own search and the
+    -- entire dock body. Keep the underlying item, query and quantity.
+    v.hideFooter=page.picker and footerTop-top-5 < 65+2*v.rowHeight
+    if v.hideFooter then
+        v.searchBar.visible,v.clear.visible=false,false
+        for _,button in ipairs(v.commands) do button.visible=false end
+        top,footerTop=header+2,height-6
+        footerHeight,noticeHeight=0,0
+    elseif footerTop-top-5<v.rowHeight then
+        footerTop=footerTop+detailHeight
+        footerHeight,detailHeight=footerHeight-detailHeight,0
+        if footerTop-top-5<v.rowHeight and noticeHeight>0 then
+            footerTop,noticeHeight=footerTop+noticeHeight,0
+        end
+    end
     local bottom=math.max(1,footerTop-top-5)
     place(v.background,left-3,top-2,body+6,bottom+4)
     place(v.content,left,top,body,bottom)
@@ -725,7 +742,7 @@ local function layoutDock(v,x,y,w,h)
         layoutPicker(v.picker,left,top,body,bottom)
     end
     layoutFooter(v,left,footerTop,body,footerTitleHeight,detailHeight,buttonHeight)
-    v.note.visible=page.notice~=nil and page.notice~=""
+    v.note.visible=noticeHeight>0 and page.notice~=nil and page.notice~=""
     if v.note.visible then
         v.note.text=page.notice
         font(v.note,16)

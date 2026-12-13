@@ -9,6 +9,9 @@ local function number(value)
     if value==nil then return nil end
     return tonumber(value) or (Lib and Lib.ToNumber and Lib.ToNumber(value))
 end
+local function partKey(npcId,id)
+    return tostring(math.tointeger(number(npcId) or 0))..":"..id
+end
 local function copy(t)
     if type(t)~="table" then return t end
     local out={}
@@ -436,7 +439,10 @@ local function settleHistory(npc,bp,part,targets,settings,key,q)
             local possible=catalog:Reachable(id,part.kind,part.baseCache,first.m,first.i)
             local invalid=planError(catalog,bp,part,targets,levels(bp,id),possible,basic)
             assert(not invalid,invalid)
-            batch={method=first.m,item=first.i,seeds=historySeeds(number(first.s),count),index=1,attempts=0}
+            -- Paid draws own their choice policy even if the player later
+            -- edits, disables or deletes the plan before this batch ends.
+            batch={method=first.m,item=first.i,seeds=historySeeds(number(first.s),count),index=1,attempts=0,
+                targets=copy(targets),rerolls=settings.rerolls or 0}
             batch.receipt=prepareReceipt(mgr,npc,bp,id,targets,basic,batch,method,settings)
             -- Generate the first receipt before transferring the paid entry.
             -- No game API which can award a label runs while both copies exist.
@@ -447,7 +453,7 @@ local function settleHistory(npc,bp,part,targets,settings,key,q)
         local method=mgr:GetBodyQuenchingMethodDef(batch.method)
         assert(regular(method),"本轮原版淬体方法变更")
         if not batch.receipt then
-            batch.receipt=prepareReceipt(mgr,npc,bp,id,targets,basic,batch,method,settings)
+            batch.receipt=prepareReceipt(mgr,npc,bp,id,batch.targets or targets,basic,batch,method,batch.targets and batch or settings)
         end
         applyReceipt(npc,bp,id,batch.receipt)
         batch.index,batch.receipt,batch.attempts=batch.index+1,nil,0
@@ -464,7 +470,8 @@ local function settleHistory(npc,bp,part,targets,settings,key,q)
         return result("blocked","后台淬体已暂停。已付费结果仍保留，可重新启用本部位继续处理。")
     end
     if complete(targets,levels(bp,id)) then stopLoop(q) end
-    return result("picked","已结算一张后台候选，剩余已付费结果继续处理。")
+    local left=#batch.seeds-batch.index+1
+    return result("picked",left>0 and ("本批还剩 "..left.." 张待结算。") or "本批已结算。")
 end
 
 -- The game may settle a filtered draw inside ShowData without displaying it.
@@ -496,11 +503,15 @@ local function step(npc,id,targets,settings)
     end
     local noticeOk,confirmed=pcall(confirmFlashNotice,npc,part,q)
     if noticeOk and confirmed then return result("waiting","等待灵光一闪选卡。") end
-    local key=tostring(number(npc.ID))..":"..id
+    local key=partKey(npc.ID,id)
     local background=settleHistory(npc,bp,part,targets,settings,key,q)
     if background then return background end
     local archived=historyEntry(bp,id)
-    if pending[key] or (archived and (not q or not q.seeds or number(q.seeds.Count)==0)) then
+    -- A second native batch can appear while the first has paid receipts.
+    -- Only let the exact live picker through the ordinary checks below.
+    local livePicker=window and window.isShowing and window.npc==npc and window.justData==false
+        and q and window.QData==q and q.seeds and (number(q.seeds.Count) or 0)>0
+    if (pending[key] or archived) and not livePicker then
         return result("waiting","等待当前原版淬体窗口退出。")
     end
     if q then
@@ -624,7 +635,7 @@ local function step(npc,id,targets,settings)
     -- OnOK consumes one seed and also awards card zero. Prevent the native
     -- end-of-batch repeat from charging another round when this pick finishes.
     local finishing=complete(targets,values,choice,original)
-    local guard=q.loop and (finishing or count>1)
+    local guard=q.loop and (finishing or count>1 or pending[key]~=nil or archived~=nil)
     if guard then stopLoop(q) end
     record.locked=true
     local ok=instantPicker(window,function() window:OnOK(choice,nil) end)
@@ -638,7 +649,7 @@ local function step(npc,id,targets,settings)
     end
     if complete(targets,levels(bp,id)) then
         stopLoop(bp:GetDoingQuenching(id))
-        if number(seeds.Count)==0 and not archived then return result("done","实际词条层数已达标，该部位不再续炼。") end
+        if number(seeds.Count)==0 and not archived and not pending[key] then return result("done","实际词条层数已达标，该部位不再续炼。") end
     end
     if window.isShowing and window.QData==q and number(seeds.Count)==record.count and number(seeds[0])==head then
         stopLoop(q)
@@ -663,7 +674,7 @@ function game:VisibleRoll()
 end
 
 function game:Step(npc,id,targets,settings)
-    local key=tostring(number(npc and npc.ID))..":"..id
+    local key=partKey(npc and npc.ID,id)
     if busy[key] then return result("waiting","结算仍在进行。") end
     busy[key]=true
     local ok,value=pcall(step,npc,id,targets,settings)
@@ -672,16 +683,65 @@ function game:Step(npc,id,targets,settings)
     return result("unsupported","此版本未提供所需的淬体接口，请改用原版选卡。")
 end
 
+function game:HasPending(runnableOnly)
+    if badSave~=nil or next(pending)==nil then return false end
+    if not runnableOnly then return true end
+    for _,batch in pairs(pending) do if batch.attempts<3 then return true end end
+    return false
+end
+function game:Remaining(npcId,id)
+    local batch=pending[partKey(npcId,id)]
+    return batch and (#batch.seeds-batch.index+1) or 0
+end
+function game:PendingParts()
+    local jobs={}
+    for key,batch in pairs(pending) do
+        local person,id=key:match("^(%d+):(.+)$")
+        if person then
+            jobs[#jobs+1]={person=person,id=id,remaining=#batch.seeds-batch.index+1,blocked=batch.attempts>=3}
+        end
+    end
+    return jobs
+end
+
+-- This path cannot claim another history entry, pick a new live card, or
+-- start another batch. Older saves without a plan fall back to 百炼.
+function game:FinishPending(npc,id,plan,rerolls)
+    local key=partKey(npc.ID,id)
+    local batch=pending[key]
+    if badSave or busy[key] or not batch or batch.attempts>=3 then return end
+    busy[key]=true
+    local ok,outcome=pcall(function()
+        local bp,anatomy=body(npc)
+        local part=bp and anatomy and partInfo(anatomy:GetPart(id))
+        if not part or part.id~=id then return end
+        local q=plan and plan.enabled and bp:GetDoingQuenching(id) or nil
+        if q and (q.part~=id or not regular(CS.XiaWorld.PracticeMgr.Instance:GetBodyQuenchingMethodDef(q.method))) then q=nil end
+        return settleHistory(npc,bp,part,plan and plan.targets or {},{rerolls=rerolls},key,q)
+    end)
+    busy[key]=nil
+    if ok then return outcome end
+    if pending[key]==batch then batch.attempts=batch.attempts+1 end
+    if batch.attempts>=3 then
+        print("[淬体计划] "..tostring(outcome))
+        return result("blocked","未能读取淬体部位，已保留待结算结果。")
+    end
+    return result("recovering","正在恢复已消耗精华的结算。")
+end
+
 function game:Reset()
     windowType,attemptedFlash,attemptedFlashNotice,storyClass=nil,nil,nil,nil
 end
 function game:Retry(npc,id)
-    local batch=pending[tostring(number(npc.ID))..":"..id]
+    local batch=pending[partKey(npc.ID,id)]
     if batch then batch.attempts=0 end
 end
-function game:CanRecover(npcId,id)
-    local batch=pending[tostring(number(npcId))..":"..id]
-    return batch and batch.attempts<3
+function game:StopPaidLoop(npc,id)
+    local batch=pending[partKey(npc.ID,id)]
+    if not batch then return end
+    local bp=body(npc)
+    local q=bp and bp:GetDoingQuenching(id)
+    if q and q.part==id and q.method==batch.method and (q.item or "")==(batch.item or "") then stopLoop(q) end
 end
 function game:OnSave()
     if badSave~=nil then return badSave end
@@ -705,11 +765,25 @@ function game:OnLoad(data)
         end
         if data.pending~=nil and type(data.pending)~="table" then rounds,badSave={},data;return end
         for key,batch in pairs(data.pending or {}) do
-            if type(key)~="string" or type(batch)~="table" or type(batch.method)~="string"
+            -- Some old XLua builds serialized an integral ID as e.g. 42.0.
+            if type(key)=="string" then key=key:gsub("^(%d+)%.0+:","%1:") end
+            if type(key)~="string" or not key:match("^%d+:.+$") or pending[key] or type(batch)~="table" or type(batch.method)~="string"
                 or type(batch.seeds)~="table" or #batch.seeds<1 or #batch.seeds>32
                 or type(batch.index)~="number" or batch.index%1~=0 or batch.index<1 or batch.index>#batch.seeds
                 or (batch.item~=nil and type(batch.item)~="string") then
                 rounds,pending,badSave={},{},data;return
+            end
+            if batch.targets~=nil then
+                if type(batch.targets)~="table" or #batch.targets==0 or type(batch.rerolls)~="number"
+                    or batch.rerolls%1~=0 or batch.rerolls<0 or batch.rerolls>3 then
+                    rounds,pending,badSave={},{},data;return
+                end
+                for _,target in ipairs(batch.targets) do
+                    if type(target)~="table" or type(target.id)~="string" or target.id==""
+                        or type(target.level)~="number" or target.level%1~=0 or target.level<1 then
+                        rounds,pending,badSave={},{},data;return
+                    end
+                end
             end
             for _,seed in ipairs(batch.seeds) do
                 if type(seed)~="number" or seed%1~=0 or seed< -999999999 or seed>999999998 then

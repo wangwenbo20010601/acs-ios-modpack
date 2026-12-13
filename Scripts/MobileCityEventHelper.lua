@@ -207,6 +207,8 @@ function advisor:AutoWay(region)
     if ok then return result end
 end
 
+function advisor:IsEnabled() return auto end
+function advisor:Toggle() auto=not auto end
 function advisor:OnSave() return {auto=auto} end
 function advisor:OnLoad(data) auto=type(data)~="table" or data.auto~=false end
 function advisor:OnSyncSave() return self:OnSave() end
@@ -282,7 +284,7 @@ function advisor:Settings()
     local rows={{label="优先选择有利选项 · "..(auto and "开" or "关")}}
     show({title="智能代理人",rows=rows,close=close,back=close,
         notice="未手选的势力事件到期时优先用明确有利的选项。关闭后沿用固定的默认方案。",
-        choose=function() auto=not auto;self:Settings() end})
+        choose=function() self:Toggle();self:Settings() end})
 end
 local function register()
     local a=GameMain:GetMod("Jai_HotkeyAdapter",true)

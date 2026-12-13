@@ -464,29 +464,41 @@ local function transfer(map, source, count, key, target, space, harvest)
     return false, err
 end
 
-local function appendMatching(snapshot, map, name)
-    local manager = CS.XiaWorld.ThingMgr.Instance
-    if type(manager.GetThingList) ~= "function" then
-        local ids = map.Things:GetNameItemList(name)
-        if ids then for i = 0, numberField(ids, "Count") - 1 do snapshot[#snapshot + 1] = numberValue(ids[i], "ID") end end
-    else
-        local items = manager:GetThingList(CS.XiaWorld.g_emThingType.Item, name)
-        if not items then return end
+local function matchingIds(map, name)
+    local snapshot, missing = {}, {}
+    local manager, kind = CS.XiaWorld.ThingMgr.Instance, CS.XiaWorld.g_emThingType.Item
+    local function append(recipe)
+        -- Some builds expose GetThingList(type,name) but return nil for
+        -- items. The map index contains IDs, while manager lists hold objects.
+        local ids = type(map.Things.GetNameItemList) == "function" and map.Things:GetNameItemList(recipe)
+        if ids then
+            for i = 0, numberField(ids, "Count") - 1 do snapshot[#snapshot + 1] = numberValue(ids[i], "ID") end
+            return
+        end
+        local ok, items = pcall(manager.GetThingList, manager, kind, recipe)
+        if not ok or not items or numberField(items, "Count") == 0 then missing[recipe] = true; return end
         for i = 0, numberField(items, "Count") - 1 do
             local item = items[i]
-            if item and item.IsValid and item.map == map and item.def.Name == name then
+            if item and item.IsValid and item.map == map and item.def.Name == recipe then
                 snapshot[#snapshot + 1] = numberField(item, "ID")
             end
         end
     end
-end
-
-local function matchingIds(map, name)
-    local snapshot = {}
-    appendMatching(snapshot, map, name)
+    append(name)
     if meals[name] then
         for _, recipe in ipairs(mealNames) do
-            if recipe ~= name then appendMatching(snapshot, map, recipe) end
+            if recipe ~= name then append(recipe) end
+        end
+    end
+    if next(missing) and type(manager.GetThingList) == "function" then
+        local ok, items = pcall(manager.GetThingList, manager, kind)
+        if ok and items then
+            for i = 0, numberField(items, "Count") - 1 do
+                local item = items[i]
+                if item and item.IsValid and item.map == map and missing[item.def.Name] then
+                    snapshot[#snapshot + 1] = numberField(item, "ID")
+                end
+            end
         end
     end
     return snapshot
@@ -786,6 +798,20 @@ local function harvestCell(map, source, key, area)
     if units < 1 or (units < total and (not stackable(source) or not canDivide(source))) then return 0, target end
     if not area and not target and not map:GirdCanDrop(key, units, source.def, false, nil) then return 0 end
     return units, target, area and space or nil
+end
+
+-- Reuse a destination scan only for ordinary interchangeable harvest
+-- stacks. Locks, area acceptance and quantity changes are checked again by
+-- harvestCell before every actual deposit.
+function mod:HarvestProfile(map, source, area)
+    if not available(source, map) or claimedHaul(source) or (area and not area:CheckItemVaild(source)) then
+        return false
+    end
+    if not stackable(source) or not canDivide(source) then return nil end
+    return table.concat({source.def.Name, tostring(source.StuffDef), numberField(source, "Rate"),
+        tostring(source.ElementKind), numberValue(source:GetQuality(), "GetQuality"),
+        numberField(source, "MaxHp"), perishable(source) and 0 or numberField(source, "Hp"),
+        tostring(source.m_szName)}, "\0")
 end
 
 function mod:HarvestCapacity(map, source, key, storageArea)

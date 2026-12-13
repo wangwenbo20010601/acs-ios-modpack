@@ -10,7 +10,18 @@ local mod = GameMain:GetMod("ACSQuenchPlan")
 local function fresh() return {version = 1, people = {}, rerolls = 3, notices = {}} end
 local state, unreadable, elapsed, lastTick = fresh(), nil, 0, nil
 local button,buttonPane
-local visibleFrame,visiblePlan
+local lastFrame,hasActive,resumePaid
+
+local function activePlans()
+    if hasActive~=nil then return hasActive end
+    for _,parts in pairs(state.people) do
+        for _,plan in pairs(parts) do
+            if plan.enabled then hasActive=true;return true end
+        end
+    end
+    hasActive=false
+    return false
+end
 
 local function clone(value)
     if type(value) ~= "table" then return value end
@@ -101,6 +112,31 @@ function mod:GetPlan(npcId,partId)
     return clone(parts and parts[partId])
 end
 function mod:Rerolls() return state.rerolls end
+function mod:SetRerolls(value)
+    if unreadable~=nil or not integer(value,0,3) then return false end
+    state.rerolls=value
+    return true
+end
+function mod:AutomationStatus()
+    if unreadable~=nil then return "计划存档无法识别，原数据已保留" end
+    local active,blocked,remaining=0,0,0
+    for _,parts in pairs(state.people) do
+        for _,plan in pairs(parts) do
+            if plan.enabled then active=active+1 elseif plan.status=="blocked" then blocked=blocked+1 end
+        end
+    end
+    local engine=service("ACSQuenchGame")
+    for _,job in ipairs(engine and engine.PendingParts and engine:PendingParts() or {}) do
+        remaining=remaining+job.remaining
+        local parts=state.people[job.person]
+        local plan=parts and parts[job.id]
+        if job.blocked and not (plan and plan.status=="blocked") then blocked=blocked+1 end
+    end
+    local text=active==0 and "未启用计划" or ("已启用 "..active.." 个部位")
+    if remaining>0 then text=text.." · 已消耗精华，剩余 "..remaining.." 张待结算" end
+    if blocked>0 then text=text.." · "..blocked.." 个部位需检查" end
+    return text
+end
 function mod:Configure(npc,partId,targets,rerolls)
     if unreadable ~= nil then return false,"计划存档无法识别，已保留原数据。" end
     if not eligible(npc) or not isArray(targets) or not integer(rerolls,0,3) then
@@ -136,9 +172,11 @@ function mod:Configure(npc,partId,targets,rerolls)
         saved[partId]={targets=clone(targets), enabled=true, status="ready"}
     end
     state.people[id]=next(saved) and saved or nil
+    hasActive=nil
     state.notices[id]=nil
     state.rerolls=rerolls
     local engine=service("ACSQuenchGame")
+    if #targets==0 and engine and engine.StopPaidLoop then pcall(engine.StopPaidLoop,engine,npc,partId) end
     if engine and engine.Retry then engine:Retry(npc,partId) end
     return true
 end
@@ -150,6 +188,9 @@ function mod:SetEnabled(npc,partId,enabled)
     if not plan then return false end
     if enabled then return self:Configure(npc,partId,plan.targets,state.rerolls) end
     plan.enabled,plan.status,plan.message=false,"disabled",nil
+    local engine=service("ACSQuenchGame")
+    if engine and engine.StopPaidLoop then pcall(engine.StopPaidLoop,engine,npc,partId) end
+    hasActive=nil
     return true
 end
 
@@ -197,15 +238,20 @@ local function stepPart(engine,npc,partId,plan)
     local ok,result,why=pcall(engine.Step,engine,npc,partId,plan.targets,{rerolls=state.rerolls})
     local status=ok and type(result)=="table" and result.status
     if status=="done" then
+        hasActive=nil
         plan.enabled,plan.status,plan.message=false,"done",nil
         return true
     end
     if not status or status=="blocked" or status=="unsupported" then
+        hasActive=nil
         plan.enabled,plan.status=false,"blocked"
         plan.message=(type(result)=="table" and result.message) or (ok and why) or "无法读取或处理原生淬体任务。"
         say(tostring(npc.Name or npc.ID).." 的 "..partId.." 已暂停自动选择。\n"..tostring(plan.message))
     else
         plan.status,plan.message=status,result.message
+        if status=="picked" and engine.Remaining and engine:Remaining(npc.ID,partId)>0 then
+            resumePaid=true
+        end
     end
     return false,(status=="picked" or status=="rerolled") and result.moreCards==true
 end
@@ -237,17 +283,15 @@ local function readVisibleRoll(engine)
     if ok then return npc,id,window end
 end
 
-local function advanceVisible(engine,frame)
+local function advanceVisible(engine)
     local npc,partId,window=readVisibleRoll(engine)
     if not npc or type(partId)~="string" then return end
     local id=tostring(personId(npc))
     local parts=state.people[id]
     local plan=parts and parts[partId]
     if not plan or not plan.enabled then return end
-    if frame~=nil and visibleFrame==frame and visiblePlan==plan then return plan end
     local ok,current=pcall(npcById,id)
     if not ok or current~=npc then return end
-    visibleFrame,visiblePlan=frame,plan
     for i=1,32 do
         local finished,moreCards=stepPart(engine,npc,partId,plan)
         if finished then
@@ -263,7 +307,7 @@ end
 
 local function advance(engine,skip)
     local function runnable(id,partId,plan)
-        return plan~=skip and (plan.enabled or (plan.status=="blocked" and engine.CanRecover and engine:CanRecover(id,partId)))
+        return plan~=skip and plan.enabled and (not engine.Remaining or engine:Remaining(id,partId)==0)
     end
     for id,parts in pairs(state.people) do
         local any=false
@@ -274,7 +318,6 @@ local function advance(engine,skip)
                 local finished=false
                 for partId,plan in pairs(parts) do
                     if runnable(id,partId,plan) then
-                        plan.enabled=true
                         if stepPart(engine,npc,partId,plan) then finished=true end
                     end
                 end
@@ -284,27 +327,73 @@ local function advance(engine,skip)
     end
 end
 
+local function realtime() return CS.UnityEngine.Time.realtimeSinceStartup end
+
+-- Use one shared frame budget, even with many disciples. Only revisit a
+-- waiting window, missing character or interrupted receipt on a slow tick.
+local function finishPaid(engine,now)
+    local budget=16
+    for _,job in ipairs(engine:PendingParts()) do
+        if not job.blocked then
+            local ok,npc=pcall(npcById,job.person)
+            local parts=state.people[job.person]
+            local plan=parts and parts[job.id]
+            if ok and npc then
+                for i=1,job.remaining do
+                    if budget==0 then return true end
+                    if now and budget<16 then
+                        local timed,current=pcall(realtime)
+                        if timed and type(current)=="number" and current-now>=0.003 then return true end
+                    end
+                    budget=budget-1
+                    local outcome=engine:FinishPending(npc,job.id,plan,state.rerolls)
+                    if not outcome then break end
+                    if plan and plan.enabled then
+                        plan.status,plan.message=outcome.status,outcome.message
+                        if outcome.status=="blocked" then
+                            plan.enabled=false
+                            hasActive=nil
+                        end
+                    end
+                    if outcome.status=="blocked" then
+                        say(tostring(npc.Name or npc.ID).." · "..job.id.."\n"..outcome.message)
+                    end
+                    if outcome.status~="picked" then break end
+                end
+            end
+        end
+    end
+    return false
+end
 local function poll(dt)
-    if not next(state.people) then return end
     local engine=service("ACSQuenchGame")
     if not engine or not engine.Step then return end
-    local ok,now=pcall(function() return CS.UnityEngine.Time.realtimeSinceStartup end)
+    local active=activePlans()
+    local paid=engine.HasPending and engine:HasPending(true)
+    if not active and not paid and not next(state.notices) then return end
+    local ok,now=pcall(realtime)
+    if not ok or type(now)~="number" then now=nil end
     local frameOk,frame=pcall(function() return CS.UnityEngine.Time.frameCount end)
-    if not frameOk or type(frame)~="number" then frame=ok and type(now)=="number" and now or nil end
+    if not frameOk or type(frame)~="number" then frame=now end
+    if frame~=nil and lastFrame==frame then return end
+    lastFrame=frame
     -- A visible roll can pause simulation. Handle that plan immediately and
     -- keep the rest of the work on the existing background interval.
     local skip
-    if dt==nil or frame~=nil then skip=advanceVisible(engine,frame) end
-    if ok and type(now)=="number" then
-        if lastTick and now>=lastTick and now-lastTick<0.5 then return end
-        lastTick=now
-    else
-        if type(dt)~="number" or dt<=0 then return end
+    if active and (dt==nil or frame~=nil) then skip=advanceVisible(engine) end
+    local due=false
+    if now then
+        due=not lastTick or now<lastTick or now-lastTick>=0.5
+        if due then lastTick=now end
+    elseif type(dt)=="number" and dt>0 then
         elapsed=elapsed+dt
-        if elapsed<0.5 then return end
-        elapsed=0
+        due=elapsed>=0.5
+        if due then elapsed=0 end
     end
-    advance(engine,skip)
+    if paid and (due or resumePaid or skip) then resumePaid=finishPaid(engine,now) end
+    if due and (active or next(state.notices)) then
+        advance(engine,skip)
+    end
 end
 function mod:OnStep(dt) poll(dt) end
 local function removeButton()
@@ -413,7 +502,7 @@ end
 
 local function resetTransient()
     elapsed,lastTick=0,nil
-    visibleFrame,visiblePlan=nil,nil
+    lastFrame,hasActive,resumePaid=nil,nil,nil
     removeButton()
     local editor=service("ACSQuenchEditor")
     if editor and editor.Close then pcall(editor.Close,editor) end

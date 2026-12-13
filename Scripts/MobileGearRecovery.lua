@@ -215,6 +215,12 @@ local function resolve(mgr,map,record)
     return true
 end
 
+function mod:AutomationStatus()
+    local count=0
+    for _ in pairs(pending) do count=count+1 end
+    return "待办 "..count.." 件"..(lastError and " · 本局有过拾取异常" or " · 按原物品编号找回")
+end
+
 function mod:IsEnabled() return enabled end
 
 function mod:Toggle()

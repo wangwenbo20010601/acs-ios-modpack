@@ -6,6 +6,7 @@ local model = GameMain:GetMod("ACSShortcutGroups")
 local categories = {
     {id="general", name="通用", rules={
         {"修改器", "打开修改器"},
+        {"自动化", "自动化管理"},
         {"葵花手册", "阅读手册"},
         {"触屏调速", "暂停", "1 倍速", "2 倍速", "3 倍速", "4 倍速", "5 倍速", "10 倍速", "15 倍速",
             "20 倍速", "25 倍速", "40 倍速", "60 倍速"},

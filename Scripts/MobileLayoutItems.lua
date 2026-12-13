@@ -195,7 +195,7 @@ local function heldByNpc(item)
     return num(item.InWhoseHand)>0 or num(item.EquipByWho)>0
 end
 
-local function survey(map)
+local function survey(map,view)
     local rows,owners,seen={},{},{}
     local geometry=assert(GameMain:GetMod("ACSLayoutBuildings",true),"缺少地图物件索引模块")
     geometry:VisitPlaced(map,function(t)
@@ -205,8 +205,10 @@ local function survey(map)
         owners[key]=owners[key] or {}
         -- Two same-def fixtures can legally share a cell. An occupied ambiguous
         -- bag cannot be rebound by stable identity in a new game.
-        if owners[key][def] then owners[key][def]=false
-        elseif owners[key][def]==nil then owners[key][def]=t end
+        if not (view and view.sites and view.sites[t]) then
+            if owners[key][def] then owners[key][def]=false
+            elseif owners[key][def]==nil then owners[key][def]=t end
+        end
         each(bag.m_lisItems,function(item,i)
             if item.IsValid and not heldByNpc(item) then
                 assert(num(item.InWhoseBag)==num(t.ID),"建筑容器与物品所属不一致："..def)
@@ -221,7 +223,7 @@ local function survey(map)
             rows[#rows+1]={item=item,key=num(item.Key),owner="",slot=0}
             seen[num(item.ID)]=true
         end
-    end)
+    end,view)
     return rows,owners
 end
 
@@ -230,10 +232,18 @@ local function record(key,owner,slot,name,data,book,skill)
     return field(key)..field(owner)..field(slot)..field(name)..field(data)..field(book)..field(skill)
 end
 
-function layout:Capture(map)
-    local objects,owners=survey(map)
-    local rows={}
+function layout:Capture(map,view)
+    local objects,owners=survey(map,view)
+    local rows,occupied={},{}
     for _,r in ipairs(objects) do
+        if r.owner=="" then occupied[r.key]=true end
+    end
+    for _,r in ipairs(objects) do
+        if r.holder and view and view.sites and view.sites[r.holder] then
+            local geometry=GameMain:GetMod("ACSLayoutBuildings",true)
+            r.key=geometry:MaterialDrop(map,r.key,view.plans,occupied)
+            r.owner,r.slot="",0
+        end
         assert(r.owner=="" or owners[r.key][r.owner],"同格有多个同名且装有物品的容器："..r.owner)
         local ok,data,book,skill=pcall(encodeItem,r.item)
         assert(ok,"无法保存物品 "..r.item.def.Name.."（格子 "..r.key.."）："..tostring(data))
@@ -540,9 +550,9 @@ local function itemName(def,name)
     return name
 end
 
-function layout:Verify(map,plan)
+function layout:Verify(map,plan,view)
     if plan.map~=map then return false,"物资清单对应另一张地图" end
-    local actual,owners=survey(map)
+    local actual,owners=survey(map,view)
     local groups={}
     local function groupKey(row,name)
         return field(row.key)..field(row.owner)..field(row.slot)..field(name)

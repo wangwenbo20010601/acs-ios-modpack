@@ -4,6 +4,8 @@ local allHotkey = "ACS_HarvestAllFields"
 local active, busy, nextUpdate, registered, host, shown
 local button, allButton, destinationButton, gateButton, wallsButton
 local uncertain = {}
+local job
+local cellsPerFrame=64
 
 local function number(v) return type(v)=="number" and v or Lib.ToNumber(v) end
 local function mapNow()
@@ -107,7 +109,7 @@ local function destinationRoute(map)
     if not movement or not movement.HarvestCapacity or not movement.DepositHarvest then
         return nil,"当前无法使用收成直送。请重新加载模组，或先恢复就近落地。"
     end
-    local route={movement=movement,keys={}}
+    local route={movement=movement,keys={},profiles={},config=config,spec=spec}
     if spec.kind=="storage" then
         route.storage=target
         local cells=target.m_lisGrids
@@ -149,71 +151,108 @@ local function itemOnMap(item,map)
         and item.ThingType==CS.XiaWorld.g_emThingType.Item and item.def
 end
 
+-- Item lookup by (kind,name) returns nil on some builds even though the
+-- overload exists. Prefer the map ID index, and scan the all-items overload
+-- at most once for the names still missing from this pass.
 local function visitNamed(map,manager,names,visit)
-    local typed=type(manager.GetThingList)=="function"
+    local kind=CS.XiaWorld.g_emThingType.Item
+    local index=type(map.Things.GetNameItemList)=="function" and type(manager.FindThingByID)=="function"
+    local missing={}
     for name in pairs(names) do
-        local list=typed and manager:GetThingList(CS.XiaWorld.g_emThingType.Item,name)
-            or (not typed and map.Things:GetNameItemList(name))
-        if list then
+        local ids=index and map.Things:GetNameItemList(name)
+        local ok,list
+        if not ids then ok,list=pcall(manager.GetThingList,manager,kind,name) end
+        list=ids or (ok and list)
+        if list and (ids or number(list.Count)>0) then
             for i=0,number(list.Count)-1 do
                 local item=list[i]
-                if not typed then item=manager:FindThingByID(number(item)) end
+                if ids then item=manager:FindThingByID(number(item)) end
                 if itemOnMap(item,map) and item.def.Name==name then visit(item) end
             end
+        else
+            missing[name]=true
+        end
+    end
+    if next(missing) then
+        local ok,list=pcall(manager.GetThingList,manager,kind)
+        if ok and list then
+            for i=0,number(list.Count)-1 do
+                local item=list[i]
+                if itemOnMap(item,map) and missing[item.def.Name] then visit(item) end
+            end
+        else
+            return missing
         end
     end
 end
 
-local function capture(map,plant)
-    local manager=CS.XiaWorld.ThingMgr.Instance
+local function capture(map,batch,plant)
+    if not batch then
+        local manager=CS.XiaWorld.ThingMgr.Instance
+        local mid=manager.mid
+        batch={names={},before={},unreadable={},returned={},firstId=mid and number(mid),manager=manager}
+    end
     local data=plant.def.Harvest
-    local names,before={},{}
+    local point=GridMgr:Key2P(number(plant.Key))
+    local origin={number(point[0]),number(point[1])}
+    local added={}
     local function namesFrom(list)
         if not list or not list.Count then return end
         for i=0,number(list.Count)-1 do
             local entry=list[i]
             local name=entry and entry.ThingDef
-            if type(name)=="string" and name~="" then names[name]=true end
+            if type(name)=="string" and name~="" then
+                if not batch.names[name] then batch.names[name]={}; added[name]=true end
+                local origins=batch.names[name]
+                origins[#origins+1]=origin
+            end
         end
     end
     namesFrom(data.HarvestItems)
     namesFrom(data.HighHarvestItems)
-    visitNamed(map,manager,names,function(item) before[number(item.ID)]=number(item.Count) end)
-    local mid=manager.mid
-    return {names=names,before=before,firstId=mid and number(mid),manager=manager,key=number(plant.Key)}
+    if next(added) then
+        local failed=visitNamed(map,batch.manager,added,function(item)
+            batch.before[number(item.ID)]=number(item.Count)
+        end)
+        if failed then for name in pairs(failed) do batch.unreadable[name]=true end end
+    end
+    return batch
 end
 
-local function capturedDrops(map,snapshot,returned)
+local function capturedDrops(map,batch,stats)
     local result,seen={},{}
-    local function add(item)
+    local function add(item,returned)
         if not itemOnMap(item,map) then return end
         local id=number(item.ID)
         if seen[id] then return end
-        local before=snapshot.before[id]
-        if not before and (snapshot.names[item.def.Name] or (snapshot.firstId and id>=snapshot.firstId)) then
+        local before=batch.before[id]
+        local name=item.def.Name
+        if not before then
+            -- Missing from both queries is not proof that a stack is new.
+            if (batch.firstId and id<batch.firstId)
+                or (not batch.firstId and (not batch.names[name] or batch.unreadable[name])) then
+                if returned then stats.unverified=stats.unverified+1 end
+                return
+            end
             before=0
         end
-        if before then
-            local amount=number(item.Count)-before
-            if amount>0 then
-                seen[id]=true
-                result[#result+1]={item=item,count=amount,new=before==0}
-            end
-        end
-    end
-    if returned then for i=0,number(returned.Count)-1 do add(returned[i]) end end
-    -- Native returns the regular list. Some versions also emit a separate
-    -- high-quality drop list without returning it. Track only declared
-    -- harvest definitions and positive count changes in the native radius.
-    local origin=GridMgr:Key2P(snapshot.key)
-    local x,y=number(origin[0]),number(origin[1])
-    visitNamed(map,snapshot.manager,snapshot.names,function(item)
-        local id=number(item.ID)
-        if not seen[id] and number(item.Count)>(snapshot.before[id] or 0) then
+        local amount=number(item.Count)-before
+        if amount<=0 then return end
+        -- High-quality rolls are sometimes absent from the return list.
+        -- Only accept declared drops near a crop producing this exact item.
+        if not returned then
             local point=GridMgr:Key2P(number(item.Key))
-            if math.abs(number(point[0])-x)<=50 and math.abs(number(point[1])-y)<=50 then add(item) end
+            local x,y,near=number(point[0]),number(point[1]),false
+            for _,origin in ipairs(batch.names[name]) do
+                if math.abs(x-origin[1])<=50 and math.abs(y-origin[2])<=50 then near=true;break end
+            end
+            if not near then return end
         end
-    end)
+        seen[id]=true
+        result[#result+1]={item=item,count=amount,new=before==0}
+    end
+    for item in pairs(batch.returned) do add(item,true) end
+    visitNamed(map,batch.manager,batch.names,add)
     table.sort(result,function(a,b) return number(a.item.ID)<number(b.item.ID) end)
     return result
 end
@@ -225,6 +264,27 @@ local function clearUnclaimedCarry(item)
     end
 end
 
+-- Build the physical slot index once per command. Full and unrelated
+-- stacks need no expensive reservation checks. Each compatibility profile
+-- advances its own cursor over these shared lists.
+local function indexSlots(map,route)
+    route.occupied,route.empty,route.filled={},{},{}
+    local kind=CS.XiaWorld.g_emThingType.Item
+    for _,key in ipairs(route.keys) do
+        if key~=route.point then
+            local occupant=map.Things:GetThingAtGrid(key,kind)
+            if not occupant then
+                route.empty[#route.empty+1]=key
+            elseif occupant.def and (not occupant.def.MaxStack or number(occupant.Count)<number(occupant.def.MaxStack)) then
+                local name=occupant.def.Name
+                local list=route.occupied[name] or {}
+                list[#list+1]=key
+                route.occupied[name]=list
+            end
+        end
+    end
+end
+
 local function deliver(map,route,drop)
     local item,remaining=drop.item,drop.count
     local inStorage=route.storage and item.SpaceThing and item.SpaceThing.ParentArea==route.storage
@@ -232,7 +292,6 @@ local function deliver(map,route,drop)
         if drop.new then clearUnclaimedCarry(item) end
         return remaining
     end
-    local empty={}
     local problem
     local function send(key)
         local moved,why=route.movement:DepositHarvest(map,item,key,route.storage,remaining)
@@ -244,21 +303,45 @@ local function deliver(map,route,drop)
         if remaining>0 and drop.new and itemOnMap(item,map) then clearUnclaimedCarry(item) end
         return inStorage and drop.count or drop.count-remaining,problem
     end
-    if route.point and route.movement:HarvestCapacity(map,item,route.point)>0 then
+    local movement=route.movement
+    if route.point and movement:HarvestCapacity(map,item,route.point)>0 then
         if not send(route.point) or remaining<=0 then return finish() end
     end
-    for _,key in ipairs(route.keys) do
-        if key~=route.point then
-            local room,occupied=route.movement:HarvestCapacity(map,item,key,route.storage)
-            if room>0 then
-                if occupied then
-                    if not send(key) or remaining<=0 then return finish() end
-                elseif not inStorage then empty[#empty+1]=key end
-            end
-        end
+    local profile=item.def.Name
+    if movement.HarvestProfile then profile=movement:HarvestProfile(map,item,route.storage) end
+    if profile==false then return finish() end
+    -- An item already inside the warehouse excludes its own slot from
+    -- capacity checks. Do not share that exclusion with outside sources.
+    if inStorage then profile=nil end
+    if not route.occupied then indexSlots(map,route) end
+    local name=item.def.Name
+    local occupied=route.occupied[name] or {}
+    route.occupied[name]=occupied
+    local slots=profile and route.profiles[profile]
+    if not slots then
+        slots={first=1,free=1}
+        if profile then route.profiles[profile]=slots end
     end
-    for _,key in ipairs(empty) do
-        if not send(key) or remaining<=0 then break end
+    while slots.first<=#occupied do
+        local key=occupied[slots.first]
+        if movement:HarvestCapacity(map,item,key,route.storage)>0 then
+            if not send(key) or remaining<=0 then return finish() end
+        end
+        slots.first=slots.first+1
+    end
+    while not inStorage and slots.free<=#route.empty do
+        local key=route.empty[slots.free]
+        slots.free=slots.free+1
+        if not route.filled[key] and movement:HarvestCapacity(map,item,key,route.storage)>0 then
+            local before=remaining
+            local ok=send(key)
+            if before>remaining then
+                -- Future drops try this new pile before using another slot.
+                route.filled[key]=true
+                occupied[#occupied+1]=key
+            end
+            if not ok or remaining<=0 then break end
+        end
     end
     return finish()
 end
@@ -275,7 +358,38 @@ local function collect(area,map,route,gate,npc,factor,stats)
         local key=number(area.m_lisGrids[i])
         if not seen[key] then keys[#keys+1]=key; seen[key]=true end
     end
+    local batch
+    local function flush()
+        if not batch then return end
+        local drops=capturedDrops(map,batch,stats)
+        batch=nil
+        for _,drop in ipairs(drops) do
+            local delivered,amount,why=pcall(deliver,map,route,drop)
+            if delivered then
+                stats.sent=stats.sent+amount
+                stats.left=stats.left+drop.count-amount
+            end
+            if not delivered or why then
+                stats.deliveryErrors=stats.deliveryErrors+1
+                print("[ACSFieldHarvest] "..tostring(delivered and why or amount))
+            end
+        end
+    end
+    local function spaceAvailable(key)
+        if canHarvestHere(map,key,types.Item) then return true end
+        -- Native harvest may have occupied the last nearby space during this
+        -- frame. Deliver already rolled drops and check again before skipping.
+        if batch then flush();return canHarvestHere(map,key,types.Item) end
+        return false
+    end
     for _,key in ipairs(keys) do
+        if job.cells>=cellsPerFrame then
+            -- Never let inventory changes from another frame enter the delta.
+            flush()
+            job.npc,job.route=npc,route
+            coroutine.yield()
+        end
+        job.cells=job.cells+1
         local space=map.Things:GetThingAtGrid(key,types.Space)
         local plant=space and space.ParentArea==area and space.CurThing
         if plant and plant.ThingType==types.Plant and plant.IsValid and plant.map==map
@@ -292,10 +406,10 @@ local function collect(area,map,route,gate,npc,factor,stats)
                     stats.failed=stats.failed+1
                 elseif order and (order.IsLocked or order.OnlyWorkOn) then
                     stats.working=stats.working+1
-                elseif not canHarvestHere(map,key,types.Item) then
+                elseif not spaceAvailable(key) then
                     stats.blocked=stats.blocked+1
                 else
-                    local snapshot=route and capture(map,plant)
+                    if route then batch=capture(map,batch,plant) end
                     -- DoHarvest itself rolls and places all drops, then consumes or resets the plant.
                     -- Keep this ID if native work throws after dropping but before resetting maturity.
                     uncertain[id]=true
@@ -307,32 +421,25 @@ local function collect(area,map,route,gate,npc,factor,stats)
                         uncertain[id]=nil
                         stats.done=stats.done+1
                         if gate and gate.RecordHarvest then gate:RecordHarvest(plant) end
-                        local drops=route and capturedDrops(map,snapshot,ok and result)
+                        if batch and ok and result then
+                            for i=0,number(result.Count)-1 do
+                                local item=result[i]
+                                if item then batch.returned[item]=true end
+                            end
+                        end
                         if order and plant.IsValid and plant:CheckCommandSingle("Harvest",false)==order then
                             plant:RemoveCommand("Harvest")
-                        end
-                        if drops then
-                            for _,drop in ipairs(drops) do
-                                local delivered,amount,why=pcall(deliver,map,route,drop)
-                                if delivered then
-                                    stats.sent=stats.sent+amount
-                                    stats.left=stats.left+drop.count-amount
-                                end
-                                if not delivered or why then
-                                    stats.deliveryErrors=stats.deliveryErrors+1
-                                    print("[ACSFieldHarvest] "..tostring(delivered and why or amount))
-                                end
-                            end
                         end
                     end
                 end
             end
         end
     end
+    flush()
 end
 
 local function newStats()
-    return {done=0,blocked=0,working=0,failed=0,sent=0,left=0,deliveryErrors=0}
+    return {done=0,blocked=0,working=0,failed=0,sent=0,left=0,deliveryErrors=0,unverified=0}
 end
 
 local function describe(msg,stats,route)
@@ -342,6 +449,7 @@ local function describe(msg,stats,route)
     if route then
         msg=msg.." 已直接送往"..route.name.." "..stats.sent.." 个。"
         if stats.left>0 then msg=msg.." "..stats.left.." 个放不下或仓库不接收，保留在收获处。" end
+        if stats.unverified>0 then msg=msg.." "..stats.unverified.." 堆无法确认新增数量，保留在收获处。" end
         if stats.deliveryErrors>0 then msg=msg.." "..stats.deliveryErrors.." 堆的送达状态未能确认，请核对。" end
     end
     return msg
@@ -352,15 +460,41 @@ local function checkGate(gate,map,area)
     return true
 end
 
-local function run(caption,action)
-    busy=true
-    local ok,msg=pcall(action)
-    busy=false
+local function checkJob(current)
+    local npc,route=current.npc,current.route
+    if npc and (not npc.IsValid or not npc.IsAlive or npc.map~=current.map or not npc.AtG
+        or npc.IsDeath or not npc.IsPlayerThing) then return "结算弟子已离开" end
+    if route and route.config:Resolve(current.map,route.spec)~=(route.storage or route.point) then
+        return "收获去向已失效"
+    end
+end
+
+local function resumeJob()
+    local current=job
+    if mapNow()~=current.map or (GameMain.IsLoading and GameMain:IsLoading()) then
+        busy,job=false,nil
+        return
+    end
+    current.cells=0
+    local ok,msg=pcall(checkJob,current)
+    if ok and msg then
+        msg=msg.."，收获已停止。已完成的作物保留。"
+    elseif ok then
+        ok,msg=coroutine.resume(current.thread)
+        if ok and coroutine.status(current.thread)~="dead" then return end
+    end
+    busy,job=false,nil
     if not ok then
         print("[ACSFieldHarvest] "..tostring(msg))
         msg="收获中断，已完成的作物保留。"
     end
-    world:ShowMsgBox(msg,caption)
+    world:ShowMsgBox(msg,current.caption)
+end
+
+local function run(caption,action)
+    busy=true
+    job={thread=coroutine.create(action),map=mapNow(),caption=caption}
+    repeat resumeJob() until active or not job
 end
 
 function harvest:Run(map,area)
@@ -433,7 +567,10 @@ function harvest:OnHotKey(id,state)
 end
 
 function harvest:OnSave() return {uncertain=uncertain} end
-function harvest:OnLoad(data) uncertain=(data and data.uncertain) or {} end
+function harvest:OnLoad(data)
+    busy,job=false,nil
+    uncertain=(data and data.uncertain) or {}
+end
 function harvest:OnEnter()
     active=true
     nextUpdate=nil
@@ -448,7 +585,7 @@ local function disposeButtons()
     button,allButton,destinationButton,gateButton,wallsButton,host=nil,nil,nil,nil,nil,nil
 end
 function harvest:OnLeave()
-    active,busy,shown,uncertain=false,false,nil,{}
+    active,busy,shown,uncertain,job=false,false,nil,{},nil
     disposeButtons()
 end
 local function addButton(ui,name,caption,action)
@@ -534,6 +671,7 @@ local function update()
 end
 function harvest:OnRender()
     if not active then return end
+    if job then resumeJob() end
     local clock=CS.UnityEngine and CS.UnityEngine.Time
     local now=clock and clock.realtimeSinceStartup
     if type(now)=="number" then

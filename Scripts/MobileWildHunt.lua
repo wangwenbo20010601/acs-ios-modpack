@@ -406,11 +406,14 @@ function hunt:OnEnter()
 end
 function hunt:OnStep(dt)
     if not entered then return end
+    local haul = GameMain:GetMod("ACSCorpseHaul", true)
+    local enabled = not haul or not haul.AutoSlaughter or haul:AutoSlaughter()
+    if not enabled and not owner and not legacyTarget then dirty = true;return end
     local map = currentMap()
     local mgr = manager()
     if not map or not mgr or type(mgr.GetThingList) ~= "function" or not g_emThingType then return end
     tickTime, scanTime = tickTime+(dt or 0), scanTime+(dt or 0)
-    local scanDue = dirty or scanTime >= 5
+    local scanDue = dirty or scanTime >= (GameMain.ACSBackgroundInterval and GameMain.ACSBackgroundInterval(5) or 5)
     if legacyTarget and scanDue then
         -- 2.3 saved only the quarry. Retire its unclaimed public order and
         -- leave an already working native hunter to finish the original job.
@@ -428,7 +431,9 @@ function hunt:OnStep(dt)
             if not ok then stop("狩猎指令失败："..tostring(err)) end
         end
     end
-    if scanDue then
+    if not enabled and not legacyTarget then dirty = true end
+    if scanDue and not enabled and legacyTarget then dirty, scanTime = false, 0 end
+    if enabled and scanDue then
         dirty, scanTime = false, 0
         local ok, err = pcall(function() scanCorpses(map, npcs(map)) end)
         if not ok and not scanWarning then message("自动屠宰检查失败："..tostring(err)) end

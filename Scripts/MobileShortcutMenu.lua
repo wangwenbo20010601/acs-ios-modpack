@@ -76,20 +76,82 @@ local function sizeButton(button,label,width,height)
     label:SetSize(math.max(1,width-8),height)
 end
 
+-- Store registered identities, never translated captions or callbacks.
+local pinned,recent
+local function actionKey(a)
+    local key=#a.source..":"..a.source..a.name
+    return (key:gsub("%%","%%25"):gsub("\n","%%0A"):gsub("\r","%%0D"))
+end
+
+local function history(name)
+    local prefs,values = CS.UnityEngine.PlayerPrefs,{}
+    local saved=prefs and prefs.GetString and prefs.GetString(prefix..name,"") or ""
+    for key in saved:gmatch("[^\n]+") do values[#values+1]=key end
+    return values
+end
+
+local function indexOf(values,key)
+    for i,value in ipairs(values) do if value==key then return i end end
+end
+
+local function updateHistory(values,name,key,limit)
+    local i=indexOf(values,key)
+    if limit and i==1 then return end
+    if i then table.remove(values,i) end
+    if limit then
+        table.insert(values,1,key)
+        if #values>limit then table.remove(values) end
+    elseif not i then values[#values+1]=key end
+    local prefs=CS.UnityEngine.PlayerPrefs
+    if prefs and prefs.SetString then
+        prefs.SetString(prefix..name,table.concat(values,"\n"))
+        prefs.Save()
+    end
+end
+
+local function quickActions(groups)
+    local available,rows={},{}
+    for _,group in ipairs(groups) do
+        for _,a in ipairs(group.actions) do available[actionKey(a)]=a end
+    end
+    local function append(keys,mark)
+        for _,key in ipairs(keys) do
+            local a=available[key]
+            if a then
+                rows[#rows+1]={source=a.source,name=a.name,label=mark..a.label}
+                available[key]=nil
+            end
+        end
+    end
+    append(pinned,"★ ")
+    append(recent,"最近 · ")
+    return rows
+end
+
 local function buttonFor(v, section, action)
     local button = section.sub:AddItemFromPool()
-    local label = prepareButton(button, action.label)
+    local key=actionKey(action)
+    local function title()
+        return v.editing and ((indexOf(pinned,key) and "★ " or "☆ ")..action.label) or action.label
+    end
+    local label = prepareButton(button, title())
     label.singleLine = false
     button.tooltips = action.source.." · "..action.name
     button.onClick:Add(function()
         if not tappable(v) or v.byName[section.group.id] ~= section or not section.sub.visible then return end
         local group = v.adapter.data and v.adapter.data:get(action.source)
         local run = group and group:get(action.name)
+        if run and v.editing then
+            updateHistory(pinned,"Pinned",key)
+            button.title=title()
+            return
+        end
         if run then
             v.returnTicket = nil
             readScroll(v)
             commitScroll(v)
             local ok, err = pcall(run)
+            if ok then updateHistory(recent,"Recent",key,6) end
             if not ok then world:ShowMsgBox(tostring(err), "快捷键连接器") end
         end
     end)
@@ -228,7 +290,7 @@ local function buildTabs(v)
     local tabs = v.tabs
     while tabs.numChildren>0 do tabs:GetChildAt(tabs.numChildren-1):Dispose() end
     v.tabButtons = {}
-    if v.mode~="horizontal" then return end
+    if v.mode~="horizontal" or v.quick then return end
     for _,group in ipairs(v.groups) do
         local id = group.id
         local tab = control(tabs,"ACSShortcutTab."..id,group.name,function()
@@ -252,10 +314,12 @@ end
 local function layoutChrome(v)
     local width = math.max(1,viewportWidth(v.list))
     local base, gap, modeH, tabH = v.base,6,32,34
-    local modeW = math.max(1,math.min(124,math.floor((width-gap)/2)))
-    caption(v.horizontal,"横向分类",v.mode=="horizontal")
-    caption(v.vertical,"纵向折叠",v.mode=="vertical")
-    for i,control in ipairs({v.horizontal,v.vertical}) do
+    local modeW = math.max(1,math.min(124,math.floor((width-3*gap)/4)))
+    caption(v.horizontal,"横向分类",not v.quick and preferredMode=="horizontal")
+    caption(v.vertical,"纵向折叠",not v.quick and preferredMode=="vertical")
+    caption(v.quickButton,"常用",v.quick)
+    caption(v.editButton,v.editing and "完成收藏" or "编辑收藏",v.editing)
+    for i,control in ipairs({v.horizontal,v.vertical,v.quickButton,v.editButton}) do
         sizeButton(control.button,control.label,modeW,modeH)
         control.button:SetXY(base.x+(i-1)*(modeW+gap),base.y)
     end
@@ -282,17 +346,23 @@ end
 
 refresh = function(v, first)
     local groups = getGroups(v.adapter)
+    if v.quick then
+        local rows=quickActions(groups)
+        if #rows>0 then groups={{id="quick",name="常用",actions=rows}}
+        else v.quick=false end
+    end
+    local mode=v.quick and "horizontal" or preferredMode
     local category = groups[1] and groups[1].id
     for _,group in ipairs(groups) do if group.id==preferredTab then category=group.id;break end end
-    local changed = not sameGroups(v.groups,groups) or preferredMode~=v.mode or category~=v.category
-    local key = preferredMode=="horizontal" and "Scroll."..(category or "none") or "ScrollY"
+    local changed = not sameGroups(v.groups,groups) or mode~=v.mode or category~=v.category or v.wasEditing~=v.editing
+    local key = mode=="horizontal" and "Scroll."..(category or "none") or "ScrollY"
     local y = position(key)
     if not first and v.ready and v.scrollKey==key then y=v.list.scrollPane.posY end
     if changed then
         readScroll(v)
         commitScroll(v)
         clearSections(v)
-        v.mode,v.category,v.groups=preferredMode,category,groups
+        v.mode,v.category,v.groups,v.wasEditing=mode,category,groups,v.editing
         for _,group in ipairs(groups) do
             if v.mode=="vertical" or group.id==category then
                 local section = addSection(v,group)
@@ -346,7 +416,7 @@ local function detach()
         v.border:SetXY(v.base.borderX,v.base.borderY)
         v.border:SetSize(v.base.borderW,v.base.borderH)
     end
-    for _,obj in pairs({v.backButton,v.horizontal and v.horizontal.button,v.vertical and v.vertical.button,v.tabs}) do
+    for _,obj in pairs({v.backButton,v.horizontal and v.horizontal.button,v.vertical and v.vertical.button,v.quickButton and v.quickButton.button,v.editButton and v.editButton.button,v.tabs}) do
         if not obj.isDisposed then obj:Dispose() end
     end
     clearSections(v)
@@ -362,6 +432,7 @@ end
 
 local function attach(v)
     local list = v.list
+    pinned,recent=history("Pinned"),history("Recent")
     if not preferredMode then preferredMode = preference("Layout",1)==0 and "vertical" or "horizontal" end
     if not preferredTab then
         local prefs = CS.UnityEngine.PlayerPrefs
@@ -386,7 +457,8 @@ local function attach(v)
     sizeButton(back.button,back.label,108,38)
     back.button:SetXY(list.x,math.max(0,(list.y-38)/2))
     local function setMode(mode)
-        if not tappable(v) or preferredMode==mode then return end
+        if not tappable(v) or (preferredMode==mode and not v.quick) then return end
+        v.quick=false
         readScroll(v)
         commitScroll(v)
         v.returnTicket=nil
@@ -396,6 +468,20 @@ local function attach(v)
     end
     v.horizontal = control(v.pane,"ACSShortcutModeHorizontal","横向分类",function() setMode("horizontal") end)
     v.vertical = control(v.pane,"ACSShortcutModeVertical","纵向折叠",function() setMode("vertical") end)
+    v.quickButton=control(v.pane,"ACSShortcutQuick","常用",function()
+        if not tappable(v) then return end
+        if not v.quick and #quickActions(v.groups)==0 then
+            world:ShowMsgBox("点「编辑收藏」，再点功能添加星标。这里也会显示最近用过的功能。","常用")
+            return
+        end
+        v.quick,v.editing=not v.quick,false
+        refresh(v,true)
+    end)
+    v.editButton=control(v.pane,"ACSShortcutEdit","编辑收藏",function()
+        if not tappable(v) then return end
+        v.quick,v.editing=false,not v.editing
+        refresh(v,false)
+    end)
     v.tabs = CS.FairyGUI.GComponent()
     v.tabs.name = "ACSShortcutTabs"
     v.pane:AddChild(v.tabs)
@@ -449,7 +535,7 @@ local function poll()
         track(view)
     else
         local reopened = not view.showing
-        if reopened then view.returnTicket = nil;track(view) end
+        if reopened then view.returnTicket,view.editing = nil,false;track(view) end
         view.showing = true
         refresh(view, reopened)
     end

@@ -587,6 +587,17 @@ function mod:OnStep(delta)
     end
 end
 
+function mod:AutomationStatus()
+    if not enabled then return "关闭 · 点小乾坤界调整自动收纳" end
+    local map=currentMap()
+    local ring=storage(map)
+    if not ring then return "已开启 · 等待小乾坤界可用" end
+    if not portalReady(ring:GetFirstWorkThing(),map) then return "已开启 · 等待入口正常工作" end
+    local held,stamp=0,now()
+    for _,expires in pairs(protected) do if expires>stamp then held=held+1 end end
+    return "每 "..interval.." 秒收纳 · 取出保护中 "..held.." 类"
+end
+
 function mod:OnSave()
     local copy={}
     for id,rule in pairs(rules) do copy[id]={enabled=rule.enabled,custom=rule.custom} end

@@ -70,7 +70,21 @@ end
 -- for a virtual building (wall lamps etc.); it never enters GetThingsAtGrid.
 -- A collider can index the same object on several tiles. Read live placement
 -- for every transaction step; never keep this index after a mutation.
-function layout:VisitPlaced(map,visitBuilding,visitItem)
+function layout:VisitPlaced(map,visitBuilding,visitItem,view)
+    -- The coordinator supplies one short-lived view per read-only phase.
+    -- Never reuse it for clearing the map, placement, or rollback.
+    if view then
+        assert(view.map==map,"地图索引已过期")
+        if not view.placed then
+            local placed={buildings={},items={}}
+            self:VisitPlaced(map,function(t) table.insert(placed.buildings,t) end,
+                function(t) table.insert(placed.items,t) end)
+            view.placed=placed
+        end
+        if visitBuilding then for _,t in ipairs(view.placed.buildings) do visitBuilding(t) end end
+        if visitItem then for _,t in ipairs(view.placed.items) do visitItem(t) end end
+        return
+    end
     local data=assert(map.Things,"当前地图没有物件索引")
     local engine=CS.XiaWorld
     local types=engine.g_emThingType
@@ -81,10 +95,17 @@ function layout:VisitPlaced(map,visitBuilding,visitItem)
         if t and t.ThingType==types.Building then return visitBuilding end
         if t and t.ThingType==types.Item then return visitItem end
     end
+    local function notGround(t)
+        if t.ThingType~=types.Item then return false end
+        if t.IsInRemote or n(t.InWhoseBag)>0 or n(t.InWhoseHand)>0 or n(t.EquipByWho)>0 then return true end
+        -- RemoteStorage.Create also registers a placeholder ItemThing.
+        local tags=t.TagData
+        return tags and tags.CheckTag and n(tags:CheckTag("_Remote"))>0
+    end
     local function record(t)
         local visit=receiver(t)
         if not visit or not t.IsValid then return end
-        if t.ThingType==types.Item and (n(t.InWhoseBag)>0 or n(t.InWhoseHand)>0 or n(t.EquipByWho)>0) then return end
+        if notGround(t) then return end
         assert(t.map==map and t.AtG and map:KeyVaild(n(t.Key)),"地图物件位置尚未就绪，请返回地图后重试")
         local id=n(t.ID)
         assert(id>0,"地图物件编号无效")
@@ -137,7 +158,7 @@ function layout:VisitPlaced(map,visitBuilding,visitItem)
         local id=n(t.ID)
         if seen[id] then assert(seen[id]==t,"不同地图物件使用同一编号");return end
         local k=n(t.Key)
-        if t.ThingType==types.Item and (n(t.InWhoseBag)>0 or n(t.InWhoseHand)>0 or n(t.EquipByWho)>0) then return end
+        if notGround(t) then return end
         scan(k,false)
         if t.ThingType==types.Building and not seen[id] then
             scan(k,true)
@@ -161,8 +182,8 @@ function layout:VisitPlaced(map,visitBuilding,visitItem)
     if visitBuilding and countedBuildings==0 then allTiles(true) end
 end
 
-local function buildings(map,visit)
-    layout:VisitPlaced(map,visit,nil)
+local function buildings(map,visit,view)
+    layout:VisitPlaced(map,visit,nil,view)
 end
 
 -- BuildFinish changes the visible state but doesn't cancel construction jobs
@@ -190,22 +211,26 @@ local function unfinished(t,row)
     if issue then return row.name.."（格 "..row.key.."）"..issue end
 end
 
-local function snapshot(map,verify)
+local function snapshot(map,verify,view)
     local lines,incomplete,problem={},0,nil
+    if view then view.sites={} end
     buildings(map,function(t)
         local row=readBuilding(map,t)
         if row then
             lines[#lines+1]=row.line
             if verify and not problem then problem=unfinished(t,row) end
-        else incomplete=incomplete+1 end
-    end)
+        else
+            incomplete=incomplete+1
+            if view then view.sites[t]=true end
+        end
+    end,view)
     table.sort(lines)
     table.insert(lines,1,"ACSB1\t"..n(map.Size).."\t"..#lines)
     return table.concat(lines,"\n"),incomplete,problem
 end
 
-function layout:Capture(map)
-    local payload=snapshot(map)
+function layout:Capture(map,view)
+    local payload=snapshot(map,false,view)
     return payload
 end
 
@@ -291,6 +316,22 @@ local function nearby(map,key,admit)
     end
 end
 
+-- A discarded blueprint is not a valid bag owner in the next game. Reserve
+-- one dry, vacant tile per stack, without touching anything on the source map.
+function layout:MaterialDrop(map,key,plans,occupied)
+    local function available(k)
+        if occupied[k] or not map:KeyVaild(k) or plans.Buildings.blocked[k]
+            or plans.Plants.blocked[k] or plans.Plants.byKey[k] then return false end
+        local row=plans.Terrain.cells[k+1]
+        return row and row.surface and not row.surface.IsWater and
+            (row.surface.PathCost==nil or n(row.surface.PathCost)<100)
+    end
+    local k=available(key) and key or nearby(map,key,available)
+    assert(k,"工地（格 "..key.."）的建材没有可用空地，请腾出空地后重新预约")
+    occupied[k]=true
+    return k
+end
+
 local function shelter(map,plan,extraBlocked)
     local engine=CS.XiaWorld
     local reserved,moves={},{}
@@ -340,24 +381,28 @@ function layout:Apply(map,plan,extraBlocked)
     assert(plan.map==map,"建筑方案对应另一张地图")
     local engine=CS.XiaWorld
     local mgr=engine.ThingMgr.Instance
-    local desired,remove={},{}
+    local desired,remove,present={},{},{}
     for _,row in ipairs(plan.rows) do desired[row.line]=(desired[row.line] or 0)+1 end
     buildings(map,function(t)
         local r=readBuilding(map,t)
         if r and (desired[r.line] or 0)>0 and not unfinished(t,r) then
             desired[r.line]=desired[r.line]-1
+            present[r.line]=(present[r.line] or 0)+1
         else remove[#remove+1]=t end
     end)
     shelter(map,plan,extraBlocked)
     for _,t in ipairs(remove) do
         if onMap(t,map) then mgr:RemoveThing(t,true,false) end
     end
-    -- Removing a wall also removes its native virtual fixtures. Reconcile live state again.
-    local present={}
-    buildings(map,function(t)
-        local r=readBuilding(map,t)
-        if r then present[r.line]=(present[r.line] or 0)+1 end
-    end)
+    -- Removing a wall also removes its native virtual fixtures. A map with
+    -- no removals needs no second reconciliation scan.
+    if #remove>0 then
+        present={}
+        buildings(map,function(t)
+            local r=readBuilding(map,t)
+            if r then present[r.line]=(present[r.line] or 0)+1 end
+        end)
+    end
     local states=engine.g_emBuildingState
     for _,row in ipairs(plan.rows) do
         if (present[row.line] or 0)>0 then present[row.line]=present[row.line]-1
@@ -391,9 +436,9 @@ function layout:Apply(map,plan,extraBlocked)
     return true
 end
 
-function layout:Verify(map,plan)
+function layout:Verify(map,plan,view)
     if plan.map~=map then return false end
-    local actual,incomplete,problem=snapshot(map,true)
+    local actual,incomplete,problem=snapshot(map,true,view)
     if problem then return false,problem end
     return actual==plan.payload and incomplete==0
 end
