@@ -20,7 +20,7 @@ local function targetPane()
     local search = hud and hud.SearchMainPanel
     local panel = search and search.UIInfo
     if search and search.isShowing and panel and not panel.isDisposed and panel.visible then
-        return panel
+        return panel,search
     end
 end
 
@@ -39,6 +39,225 @@ local function inventory(ring)
         end
     end
     return stock
+end
+
+-- The native food counter sums ground quantities for these exact labels.
+-- FoodCount is nutrition, not a number of items. Never add remote stock to
+-- GetItemLableCount / GetItemCountByLable: both already include it.
+local foodLabels={"Food","Ingredient","Meat"}
+local view
+
+local function groundCount(warehouse,tag)
+    local data=warehouse:GetItemLableData(tag)
+    if data==nil then return 0 end
+    return number(data[0])
+end
+
+local function countOf(fn,owner,key)
+    if fn and owner and key then
+        local ok,value=pcall(fn,owner,key)
+        if ok then return number(value) end
+    end
+end
+
+local function foodCounts(ring)
+    local warehouse=x.World.Instance.Warehouse
+    local helper=world or WorldLua
+    local stored,meals,total=0,0,0
+    for _,name in ipairs(foodLabels) do
+        local tag=x.g_emItemLable and x.g_emItemLable[name]
+        local here=warehouse and warehouse.GetItemLableData and countOf(groundCount,warehouse,tag)
+        local remote=countOf(ring.GetLabelCount,ring,tag)
+        local combined=here and remote and here+remote
+            or countOf(warehouse and warehouse.GetItemLableCount,warehouse,tag)
+            or countOf(helper and helper.GetItemCountByLable,helper,name)
+        if not combined then return end
+        total=total+combined
+        if not remote and here then remote=combined-here end
+        if stored and remote and remote>=0 and remote<=combined then
+            stored=stored+remote
+            if name=="Food" then meals=remote end
+        else
+            stored=nil
+        end
+    end
+    local detail="食物合计 "..total
+    if stored then
+        detail=detail.."\n地面 "..(total-stored).."    小乾坤界 "..stored
+            .."\n界内成品 "..meals.."    界内食材（含肉类） "..(stored-meals)
+    end
+    return total,detail,stored
+end
+
+local function detach()
+    local old=view
+    view=nil
+    if not old or not old.node or old.node.isDisposed then return end
+    local node=old.node
+    if old.tap then node.onClick:Remove(old.tap) end
+    if old.enableTap then node.touchable=false end
+    if node.tooltips==old.detail then node.tooltips=old.tip end
+    if node.title==old.shown then node.title=old.base end
+end
+
+local function showFood(v)
+    local node=v.node
+    if not node or node.isDisposed then return end
+    local total,detail,stored=foodCounts(v.ring)
+    if not total then return end
+    if stored then v.base=tostring(total-stored) end
+    v.shown,v.detail=tostring(total),detail
+    if node.title~=v.shown then node.title=v.shown end
+    if node.tooltips~=detail then node.tooltips=detail end
+    if not v.tap and node.onClick then
+        v.tap=function()
+            if view~=v or targetPane()~=v.panel or activeRing()~=v.ring then return end
+            local ok,_,text=pcall(foodCounts,v.ring)
+            local game=world or WorldLua
+            if ok and text and game then game:ShowMsgBox(text,"食物储量") end
+        end
+        node.onClick:Add(v.tap)
+        if node.touchable==false then node.touchable=true;v.enableTap=true end
+    end
+    return stored
+end
+
+local function field(obj,key)
+    local ok,value=pcall(function() return obj[key] end)
+    if ok and value~=nil then return value end
+    if xlua and xlua.access then
+        ok,value=pcall(xlua.access,obj,key)
+        if ok then return value end
+    end
+end
+
+-- The main search list recycles its cells. data is the zero-based logical
+-- index, not a thing ID. The separate selected-quantity list is untouched.
+local function iconId(url)
+    if type(url)=="string" then return tonumber(url:match("^thingid://(%d+)$")) end
+end
+
+local function syncRow(v,row,source,flat)
+    if not row or row.isDisposed or row.visible==false then return end
+    local location=row.m_PlaceState
+    if not location or number(location.selectedIndex)~=1 then return end
+    local button=row.m_n172
+    local label=button and button.m_n176
+    if not label then return end
+    local id=iconId(button.icon) or iconId(button.m_icon and button.m_icon.url)
+    local index=number(row.data)
+    local item
+    if source and index and index>=0 and index<(number(source.Count) or 0) then
+        local entry=source[index]
+        if flat then
+            item=entry
+        elseif entry and entry.inremotestorage and entry.Things and number(entry.Things.Count)>0 then
+            item=entry.Things[0]
+        end
+    end
+    -- Some mobile builds only expose the bound icon, including flat searches.
+    if id and (not item or number(item.ID)~=id) then
+        item=x.ThingMgr.Instance:FindThingByID(id)
+        if not item or not item.IsInRemote then return end
+    end
+    if not item or item.IsInRemote==false or not item.def then return end
+    local count=number(v.ring:GetItemCount(item.def.Name))
+    if not count or count<0 then return end
+    local text=item:GetName().."("..count..")"
+    if label.text~=text then label.text=text end
+end
+
+local function stockKindsChanged(v,stored)
+    local previous=v.stock
+    if previous and v.stored==stored and not v.dirty then return false end
+    local ok,stock=pcall(inventory,v.ring)
+    v.dirty,v.stored=false,stored
+    if not ok then return false end
+    v.stock=stock
+    if not previous then return false end
+    for id in pairs(previous) do if not stock[id] then return true end end
+    for id in pairs(stock) do if not previous[id] then return true end end
+    return false
+end
+
+local function syncList(v,search,stored)
+    local list=v.panel.m_n163
+    if not list or list.isDisposed or list.visible==false then return end
+    local kind=field(search,"type")
+    -- Rebuild only if result membership can have changed. Do not disturb a
+    -- drag, a pending command, the search input or the selected-quantity list.
+    if kind=="Food" and number(field(search,"Select"))==0 and search.UpdateList then
+        local scroll=list.scrollPane
+        if not (scroll and scroll.isDragged) and stockKindsChanged(v,stored) then
+            local offset=scroll and scroll.posY
+            search:UpdateList()
+            if offset and scroll.posY~=offset then scroll:SetPosY(offset,false) end
+        end
+    else
+        v.stock=nil
+    end
+    local flat=kind=="None"
+    local source=field(search,flat and "things" or "groups")
+    for i=0,number(list.numChildren)-1 do
+        local row=list:GetChildAt(i)
+        pcall(syncRow,v,row,source,flat)
+    end
+end
+
+local function syncNative(panel,search,ring)
+    if view and (view.panel~=panel or view.ring~=ring or view.node~=panel.m_n180) then
+        if panel and view.panel==panel and not ring and view.node and not view.node.isDisposed then
+            -- A portal may stop working during the same tick as a withdrawal.
+            local ground=0
+            for _,name in ipairs(foodLabels) do
+                local n=countOf(groundCount,x.World.Instance.Warehouse,x.g_emItemLable and x.g_emItemLable[name])
+                if not n then ground=nil;break end
+                ground=ground+n
+            end
+            if ground then view.base=tostring(ground) end
+        end
+        detach()
+    end
+    if not panel or not ring then return end
+    if not view then
+        local node=panel.m_n180
+        view={panel=panel,ring=ring,node=node,base=node and node.title,tip=node and node.tooltips,dirty=true}
+    end
+    local ok,stored=pcall(showFood,view)
+    syncList(view,search,ok and stored or nil)
+end
+
+local function foodLabel(id)
+    local def=x.ThingMgr.Instance:GetDef(x.g_emThingType.Item,id,false)
+    local label=def and def.Item and def.Item.Lable
+    if not label or not x.g_emItemLable then return true end
+    for _,name in ipairs(foodLabels) do
+        if label==x.g_emItemLable[name] then return true end
+    end
+    return false
+end
+
+local function stockChanged(_,_,args)
+    if not view or not view.stock or view.dirty then return end
+    -- Warehouse events also fire for ordinary ground stacks.
+    local id=args and args[0]
+    if type(id)=="string" then
+        local count=countOf(view.ring.GetItemCount,view.ring,id)
+        if count then
+            if (count>0)==(view.stock[id]~=nil) then return end
+            local ok,food=pcall(foodLabel,id)
+            if ok and not food then
+                view.stock[id]=count>0 and count or nil
+                return
+            end
+        end
+    end
+    view.dirty=true
+end
+
+function target:OnEnter()
+    local event=x.g_emEvent and x.g_emEvent.WarehouseItemChange
+    if event then GameMain:GetMod("_Event"):RegisterEvent(event,stockChanged,self) end
 end
 
 local function title(id)
@@ -69,7 +288,7 @@ function target:Open(panel,ring,query,offset)
     end
     menu:Show(self,{
         title="目标 · 乾坤界库存",rows=rows,active=valid,pause=false,
-        searchable=true,query=query,offset=offset,searchPrompt="搜索界内药品和材料",
+        searchable=true,query=query,offset=offset,searchPrompt="搜索界内食物、药品和材料",
         actions={{label="刷新",run=function(q,y) self:Open(panel,ring,q,y) end},
                  {label="打开乾坤界",run=viewNative}},
         choose=function(row,q,y)
@@ -90,7 +309,9 @@ local function remove()
 end
 
 local function update()
-    local panel,ring = targetPane(),activeRing()
+    local panel,search = targetPane()
+    local ring = activeRing()
+    syncNative(panel,search,ring)
     local anchor = panel and panel.m_n177
     if not anchor or not ring then remove();return end
     if not button or button.isDisposed or panel~=pane then
@@ -98,7 +319,7 @@ local function update()
         local gui = CS.FairyGUI
         local widget = gui.UIPackage.CreateObject("InGame","WndBnt3").asButton
         widget.name,widget.title = "ACSTargetStorage","界内库存"
-        widget.tooltips = "用当前关键词查找乾坤界的药品、材料和已收录物品。"
+        widget.tooltips = "用当前关键词查找乾坤界的食物、药品和材料。"
         widget.onClick:Add(function()
             local current = activeRing()
             if current and targetPane()==panel then
@@ -129,5 +350,8 @@ end
 
 function target:OnLeave()
     nextCheck = nil
+    local event=x.g_emEvent and x.g_emEvent.WarehouseItemChange
+    if event then GameMain:GetMod("_Event"):UnRegisterEvent(event,self) end
+    detach()
     remove()
 end
